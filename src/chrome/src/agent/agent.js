@@ -14,6 +14,13 @@ import { completionResultSnapshot, completionResultPixelRect } from './completio
 import { captureSemanticNavigationDocument, semanticCommitNavigationRequest, recordSemanticCommitNavigation, semanticCommitIsCurrent, canRecordSemanticCommitDispatch } from './semantic-commit-navigation.js';
 import { installPageFeedback, beforePageAgentDispatch, capturePageAgentInputCompletion, hasPageAgentDispatchOwner, pageFeedbackPendingResult } from './page-feedback.js';
 import { JEV_FAST_KEYS, JEV_CLASSIFIER_THRESHOLD, JEV_BROWSER_THRESHOLD, confidentChoice, buildJevBrowserRequest, decideJevBrowser, jevVisualInputRequiresMainModel, JevFastSession } from './systemone-fast.js';
+import {
+  applyResearchTriage,
+  buildResearchTriageRequest,
+  partitionToolCallsForExecution,
+  runWithConcurrency,
+  spanConcurrencyLimit,
+} from './parallel-tools.js';
 import { redactSystemOneText, wrapSystemOneData, boundedSystemOneText, systemOneStateBytes } from './systemone-evidence.js';
 import { createSystemOneJudge, isSystemOneResponseContractError, systemOneFailureReason, SYSTEM_ONE_COST_PROVIDER } from './systemone-judge.js';
 import { AUTO_MODE, AUTO_MODE_ASK_NOTE, autoModeGenerativeMediaNote, REQUEST_ACTION_MODE_TOOL_NAME, RUN_MODE_DECISION_NOTE, autoModeForChoice, autoModeHardRoute, autoModePlanForChoice, carriesUntrustedText, confirmedEscalationMode, isRunMode, modeEscalationRefusal, readModeEscalation, runModeDecisionNote, settleAutoModeRoute, withRoutedRuntimeMode } from './auto-mode.js';
@@ -16873,6 +16880,350 @@ Rules: no prose intro, no conclusion, no "this screenshot shows...", no layout d
     guard.pureCalculationToolScope = null;
   }
 
+  async _executeParallelSafeSpan(tabId, toolCalls, startIndex, spanCalls, {
+    messages,
+    onUpdate,
+    provider,
+    allowedToolNames,
+    step,
+    runOptions,
+    toolSchemas,
+    cancellationState,
+    calculationRequestScope,
+    promptTier,
+    completionBatchStartState,
+    failedApiMutationLoopKeysThisBatch,
+    recordPreparationFailure,
+    skipSteeredPermissionWait,
+  }) {
+    const preflight = [];
+    const seenPermGrants = new Map();
+    const curUrl = await this._currentUrl(tabId);
+    let gateDisabled = !!this._skipPermissionGate;
+    if (!gateDisabled) {
+      await this._ensureGateSetting();
+      gateDisabled = !!this._skipPermissionGate;
+    }
+    const permHydrated = { done: false };
+    const ensurePermHydrated = async () => {
+      if (permHydrated.done) return;
+      permHydrated.done = true;
+      await this.permissions?.hydrate?.();
+    };
+
+    for (let k = 0; k < spanCalls.length; k++) {
+      const toolIndex = startIndex + k;
+      const tc = spanCalls[k];
+      const fnName = tc.function?.name || '';
+      if (this._checkAbort(tabId)) {
+        const value = '[Stopped by user before executing requested tool calls.]';
+        this._appendSyntheticToolResults(tabId, toolCalls, toolIndex, messages, onUpdate, step, () => ({
+          success: false, cancelled: true, dispatched: false, noDispatch: true, outcomeUnknown: false, error: value,
+        }));
+        onUpdate('warning', { message: 'Stopped by user.' });
+        return { control: { action: 'abort', value } };
+      }
+      if (this._hasPendingSteering(tabId) || await this._refreshPageFeedbackForCall(tabId, tc, onUpdate)) {
+        this._appendSyntheticToolResults(tabId, toolCalls, toolIndex, messages, onUpdate, step, () => ({
+          success: false, skipped: true, dispatched: false, noDispatch: true,
+          pageFeedbackPending: this._hasPendingPageFeedback(tabId),
+          error: 'Skipped because the user steered the current task or the browser changed. Reconsider remaining actions using the latest feedback.',
+        }));
+        return { control: this._pageFeedbackRecoveryResult(tabId, messages, onUpdate) || { action: 'continue' } };
+      }
+
+      const parsedArgs = this._parseToolCallArgs(tc);
+      if (parsedArgs.error) {
+        preflight.push({ tc, fnName, fnArgs: {}, kind: 'prep_failure', result: this._invalidToolArgumentsResult(fnName, parsedArgs), repairHistory: true });
+        continue;
+      }
+      const calculationBlock = !this._hasPendingSteering(tabId)
+        ? this._pureCalculationToolBlock(tabId, fnName, parsedArgs.args, calculationRequestScope)
+        : null;
+      if (calculationBlock && !this._pureCalculationScopeAdvises(tabId, fnName, parsedArgs.args,
+          calculationRequestScope, this._trackGuardAdvisories([], tabId))) {
+        preflight.push({ tc, fnName, fnArgs: parsedArgs.args || {}, kind: 'prep_failure', result: calculationBlock });
+        continue;
+      }
+      const argRepair = this._repairToolCallArgs(fnName, parsedArgs.args, {});
+      if (argRepair.result) {
+        preflight.push({ tc, fnName, fnArgs: parsedArgs.args, kind: 'prep_failure', result: argRepair.result });
+        continue;
+      }
+      const fnArgs = this._toolCallArgsWithReplayMethod(tabId, fnName, argRepair.args);
+      const parameters = this._toolParametersForValidation(tabId, fnName, toolSchemas);
+      const argumentValidation = parameters ? validateToolArguments(fnName, fnArgs, parameters) : { ok: true };
+      if (!argumentValidation.ok) {
+        preflight.push({ tc, fnName, fnArgs, kind: 'prep_failure', result: argumentValidation.result });
+        continue;
+      }
+
+      const skillCallTool = this._activeSkillToolForName(tabId, fnName);
+      let capabilities = capabilitiesFor(fnName, fnArgs);
+      if (skillCallTool?.requiresDownloadPermission && !capabilities.includes(Capability.DOWNLOAD)) {
+        capabilities.push(Capability.DOWNLOAD);
+      }
+      const clarificationAuthorizationBlock = this._clarificationAuthorizationBlock(tabId, fnName, fnArgs, capabilities);
+      if (clarificationAuthorizationBlock) {
+        const blockedResult = clarificationAuthorizationBlock.result;
+        preflight.push({ tc, fnName, fnArgs, kind: 'direct_block', result: blockedResult, warning: `${blockedResult.error}` });
+        continue;
+      }
+      const skillEndpointRedirect = this._skillEndpointToolRedirect(fnName, fnArgs, tabId);
+      if (skillEndpointRedirect) {
+        preflight.push({ tc, fnName, fnArgs, kind: 'redirect', result: skillEndpointRedirect, warning: `Use ${skillEndpointRedirect.useTool} instead of ${fnName} for this skill endpoint.` });
+        continue;
+      }
+
+      let blocked = null;
+      let aborted = false;
+      let failClosed = false;
+      if (!gateDisabled && capabilities.length > 0 && this.permissions) {
+        await ensurePermHydrated();
+        for (const capability of capabilities) {
+          let gateArgs = this._skillPermissionArgsForCapability(skillCallTool, capability, fnArgs);
+          const hosts = requiredHosts(capability, gateArgs, curUrl, fnName);
+          if (hosts.length === 0) { failClosed = true; break; }
+          for (const host of hosts) {
+            const grantKey = `${capability}:${normalizeHost(host) || host}`;
+            if (seenPermGrants.has(grantKey)) {
+              const cached = seenPermGrants.get(grantKey);
+              if (cached === 'deny') { blocked = { capability, host }; break; }
+              if (cached === 'abort') { aborted = true; break; }
+              continue;
+            }
+            const verdict = this.permissions.check(host, capability, tabId);
+            if (verdict.allowed) {
+              seenPermGrants.set(grantKey, 'allow');
+              continue;
+            }
+            const choice = verdict.needsPrompt
+              ? await this._promptPermission(tabId, capability, host, onUpdate)
+              : 'deny';
+            if (choice === null || this._hasPendingSteering(tabId)) {
+              seenPermGrants.set(grantKey, 'abort');
+              aborted = true;
+              break;
+            }
+            if (choice === 'deny') {
+              if (verdict.needsPrompt) await this.permissions.record(host, capability, 'deny', 'once', tabId);
+              seenPermGrants.set(grantKey, 'deny');
+              blocked = { capability, host };
+              break;
+            }
+            if (await this._ensureGateSetting({ force: true })) {
+              gateDisabled = true;
+              seenPermGrants.set(grantKey, 'allow');
+              break;
+            }
+            await this.permissions.record(host, capability, 'allow', choice, tabId);
+            seenPermGrants.set(grantKey, 'allow');
+          }
+          if (gateDisabled || aborted || blocked || failClosed) break;
+        }
+      }
+      if (aborted) {
+        if (this._hasPendingSteering(tabId) && !this._checkAbort(tabId)) {
+          return { control: skipSteeredPermissionWait(toolIndex) };
+        }
+        const value = '[Stopped by user before executing requested tool calls.]';
+        this._appendSyntheticToolResults(tabId, toolCalls, toolIndex, messages, onUpdate, step, () => ({
+          success: false, cancelled: true, error: value,
+        }));
+        onUpdate('warning', { message: 'Stopped by user.' });
+        return { control: { action: 'abort', value } };
+      }
+      if (failClosed) {
+        preflight.push({
+          tc, fnName, fnArgs, kind: 'denied',
+          result: { success: false, denied: true, error: `Cannot run ${fnName}: the target host couldn't be identified for permission check.` },
+        });
+        continue;
+      }
+      if (blocked) {
+        preflight.push({
+          tc, fnName, fnArgs, kind: 'denied',
+          result: { success: false, denied: true, error: `The user denied permission to ${CAPABILITY_LABEL[blocked.capability]} ${blocked.host}. Do NOT retry this action on that site. Continue with what you can without it, or ask the user how to proceed.` },
+        });
+        continue;
+      }
+      preflight.push({ tc, fnName, fnArgs, kind: 'ready', capabilities, calculationScopeUsed: fnName === 'calculate' });
+    }
+
+    const executableIndices = [];
+    for (let k = 0; k < preflight.length; k++) {
+      const entry = preflight[k];
+      if (entry.kind === 'ready') {
+        if (entry.calculationScopeUsed) this._rememberPureCalculationAttempt(tabId, entry.fnArgs, calculationRequestScope);
+        onUpdate('tool_call', { name: entry.fnName, args: entry.fnArgs, outcomeUnknown: false });
+        executableIndices.push(k);
+      }
+    }
+
+    const abortSignal = this._runAbortSignal?.(tabId);
+    const concurrency = spanConcurrencyLimit(spanCalls);
+    const batchStartedAt = Date.now();
+    const executionSlots = await runWithConcurrency(
+      executableIndices,
+      concurrency,
+      async entryIdx => {
+        const entry = preflight[entryIdx];
+        const started = Date.now();
+        try {
+          const raw = await this.executeTool(tabId, entry.fnName, entry.fnArgs, onUpdate, {
+            completionBatchStartState,
+            traceStep: step,
+            promptTier,
+            _contentActionAbortSignal: abortSignal,
+          });
+          const normalized = this._normalizeToolResult(entry.fnName, raw, false);
+          return { toolName: entry.fnName, args: entry.fnArgs, result: normalized, latencyMs: Date.now() - started };
+        } catch (error) {
+          if (isControlFlowError(error)) throw error;
+          return {
+            toolName: entry.fnName,
+            args: entry.fnArgs,
+            result: { success: false, error: error?.message || String(error) },
+            latencyMs: Date.now() - started,
+          };
+        }
+      },
+      abortSignal,
+    );
+
+    // Optional Stage-1 research triage over >= 2 retrieved sources (never blocks or alters raw fields).
+    let triagedSlots = executionSlots;
+    try {
+      if (typeof this.evaluateSystemOne === 'function') {
+        const triageSettings = await this._jevSettings?.(tabId, provider, 'semantic');
+        const decisionCfg = triageSettings?.decisionConfig || null;
+        if (decisionCfg?.enabled) {
+          const triageReq = buildResearchTriageRequest(
+            this._latestTaskText?.(tabId) || '',
+            executionSlots,
+            decisionCfg.capabilities,
+          );
+          if (triageReq) {
+            const triageContext = this.systemOneContext?.(tabId);
+            const triageRes = await this.evaluateSystemOne(
+              tabId,
+              createSystemOneJudge({ timeoutMs: 1500, maxRetries: 0 }),
+              {
+                config: decisionCfg,
+                apiKey: triageSettings.typesafeApiKey,
+                state: triageReq.state,
+                questions: triageReq.questions,
+                signal: abortSignal,
+              },
+              triageContext,
+            );
+            if (triageRes?.answers) {
+              triagedSlots = applyResearchTriage(executionSlots, triageRes.answers);
+            }
+          }
+        }
+      }
+    } catch { /* triage is strictly best-effort */ }
+
+    const executedByPreflightIdx = new Map();
+    for (let idx = 0; idx < executableIndices.length; idx++) {
+      executedByPreflightIdx.set(executableIndices[idx], triagedSlots[idx]);
+    }
+    const batchDurationMs = Date.now() - batchStartedAt;
+    const sequentialEstimateMs = triagedSlots.reduce((sum, s) => sum + (Number(s?.latencyMs) || 0), 0);
+    const runId = this.currentRunId.get(tabId);
+
+    for (let k = 0; k < preflight.length; k++) {
+      const entry = preflight[k];
+      const toolIndex = startIndex + k;
+      const { tc, fnName, fnArgs } = entry;
+      if (entry.kind === 'prep_failure') {
+        if (entry.repairHistory) this._repairRejectedToolCallHistory(messages, tc);
+        const recovery = await recordPreparationFailure(toolIndex, fnName, fnArgs, entry.result, entry.result?.error);
+        if (recovery) return { control: recovery };
+        continue;
+      }
+      if (entry.kind === 'redirect' || entry.kind === 'denied' || entry.kind === 'direct_block') {
+        if (entry.kind === 'direct_block') onUpdate('tool_call', { name: fnName, args: fnArgs, outcomeUnknown: false });
+        if (entry.kind === 'direct_block') onUpdate('tool_result', { name: fnName, result: entry.result });
+        messages.push({ role: 'tool', tool_call_id: tc.id, content: JSON.stringify(entry.result) });
+        if (entry.warning) onUpdate('warning', { message: entry.warning });
+        if (runId && entry.kind === 'direct_block') {
+          await trace.recordToolCall(runId, step, { name: fnName, args: fnArgs, result: entry.result, latencyMs: 0 });
+        }
+        continue;
+      }
+
+      const slot = executedByPreflightIdx.get(k);
+      const toolResult = slot?.result || { success: false, error: 'Missing parallel tool result.' };
+      if (toolResult && typeof toolResult === 'object') {
+        delete toolResult._attachImage;
+        delete toolResult._attachDocument;
+      }
+      onUpdate('tool_result', { name: fnName, result: toolResult });
+      if (runId) {
+        try {
+          await trace.recordToolCall(runId, step, { name: fnName, args: fnArgs, result: toolResult, latencyMs: slot?.latencyMs || 0 });
+        } catch {}
+      }
+      if (toolResult?.success !== false && toolResult?.noDispatch !== true && toolResult?.dispatched !== false) {
+        this._resetPageFeedbackProgress(tabId);
+        this._guardRunState(tabId).refusals = null;
+      }
+      this._recordCompletionToolResult(tabId, fnName, fnArgs, toolResult, {
+        detectedSubmit: null, messageRecipientContext: {}, ownedReadRepairBatch: runOptions[OWNED_NATIVE_CHAT_READ_REPAIR] === true,
+      });
+      this._recordReadCompleteness(tabId, fnName, fnArgs, toolResult);
+      await this._recordPageReadCoverage(tabId, fnName, fnArgs, toolResult, STANDARD_TOOL_RESULT_CHARS);
+
+      let loopCheck = { kind: 'none' };
+      const loopKey = this._loopCallKey(fnName, fnArgs, toolResult);
+      const failedApiMutation = this._isFailedApiMutationForLoop(fnName, fnArgs, toolResult);
+      if (!failedApiMutation || !failedApiMutationLoopKeysThisBatch.has(loopKey)) {
+        if (failedApiMutation) failedApiMutationLoopKeysThisBatch.add(loopKey);
+        loopCheck = this._checkLoop(tabId, fnName, fnArgs, toolResult);
+      }
+      if (loopCheck.kind === 'stop') {
+        messages.push({
+          role: 'tool',
+          tool_call_id: tc.id,
+          content: this._wrapUntrusted(this._toolResultTrustName(fnName, toolResult), this._limitToolResult(toolResult, STANDARD_TOOL_RESULT_CHARS, { args: fnArgs })),
+        });
+        this._appendSyntheticToolResults(tabId, toolCalls, toolIndex + 1, messages, onUpdate, step,
+          () => ({ success: false, skipped: true, error: 'skipped: run stopped by loop detector' }));
+        if (runId) trace.recordError(runId, step, 'loop', loopCheck.message);
+        this._clearLoopState(tabId);
+        this._persist(tabId);
+        return { control: { action: 'recover', value: loopCheck.message, status: 'loop_stopped' } };
+      }
+
+      let resultContent = this._wrapUntrusted(
+        this._toolResultTrustName(fnName, toolResult),
+        this._limitToolResult(toolResult, STANDARD_TOOL_RESULT_CHARS, { args: fnArgs }),
+      );
+      if (loopCheck.kind === 'nudge') {
+        resultContent += '\n' + loopCheck.warning;
+        onUpdate('warning', { message: 'Loop detected — nudging the agent.' });
+      }
+      messages.push({ role: 'tool', tool_call_id: tc.id, content: resultContent });
+    }
+
+    if (runId && executableIndices.length >= 2) {
+      try {
+        trace.recordNote?.(runId, step, 'parallel_batch', {
+          count: executableIndices.length,
+          concurrency,
+          tools: executableIndices.map(idx => preflight[idx].fnName),
+          durationMs: batchDurationMs,
+          sequentialEstimateMs,
+        });
+      } catch {}
+    }
+    this._flushPredispatchTiming(cancellationState.active);
+    cancellationState.active = null;
+    return { control: null };
+  }
+
   async _executeToolBatchInner(tabId, toolCalls, messages, onUpdate, provider, partialAssistantText, allowedToolNames, step, runOptions, toolSchemas, cancellationState) {
     // Capture the request's private authority, not a later same-wording task.
     // Recommended/fast batches also pass this shared boundary.
@@ -16905,6 +17256,11 @@ Rules: no prose intro, no conclusion, no "this screenshot shows...", no layout d
     const navNotices = []; // accumulated for injection after the loop
     const failedApiMutationLoopKeysThisBatch = new Set();
     const navigatedBrowserBatches = new Set();
+    const parallelSpanByStart = new Map(
+      partitionToolCallsForExecution(toolCalls, allowedToolNames)
+        .filter(s => s.kind === 'parallel')
+        .map(s => [s.startIndex, s]),
+    );
     const skipSteeredPermissionWait = toolIndex => {
       this._appendSyntheticToolResults(tabId, toolCalls, toolIndex, messages, onUpdate, step, () => ({
         success: false, skipped: true, dispatched: false, noDispatch: true,
@@ -17038,6 +17394,21 @@ Rules: no prose intro, no conclusion, no "this screenshot shows...", no layout d
           }) + ']', 'native_chat_read_repair'));
         this._persist(tabId);
         return { action: 'continue' };
+      }
+
+      const parallelSpan = parallelSpanByStart.get(toolIndex);
+      if (parallelSpan) {
+        const spanOutcome = await this._executeParallelSafeSpan(
+          tabId, toolCalls, toolIndex, parallelSpan.calls,
+          {
+            messages, onUpdate, provider, allowedToolNames, step, runOptions, toolSchemas,
+            cancellationState, calculationRequestScope, promptTier, completionBatchStartState,
+            failedApiMutationLoopKeysThisBatch, recordPreparationFailure, skipSteeredPermissionWait,
+          },
+        );
+        if (spanOutcome?.control) return spanOutcome.control;
+        toolIndex += parallelSpan.calls.length - 1;
+        continue;
       }
 
       if (!this._hasPendingSteering(tabId)) {
@@ -51399,7 +51770,7 @@ Rules: no prose intro, no conclusion, no "this screenshot shows...", no layout d
       return await readPageSource(args.url, args, { tabId, signal: executionContext?._contentActionAbortSignal });
     }
     if (name === 'research_url') {
-      return await researchUrl(args.url, { ...args, sourceTabId: tabId });
+      return await researchUrl(args.url, { ...args, sourceTabId: tabId, abortSignal: executionContext?._contentActionAbortSignal || this._runAbortSignal?.(tabId) });
     }
     if (name === 'list_downloads') {
       return await listDownloads(args, { downloadIds: this._conversationDownloads.get(tabId) || [] });

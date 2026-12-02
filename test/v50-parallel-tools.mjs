@@ -1,0 +1,238 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs/promises';
+import { pathToFileURL } from 'node:url';
+import path from 'node:path';
+
+const ROOT = process.cwd();
+
+function setupGlobals(browserName) {
+  if (!globalThis.chrome) {
+    globalThis.chrome = {
+      storage: { local: { get: async () => ({}), set: async () => {} }, onChanged: { addListener() {} } },
+      runtime: { getManifest: () => ({ version: '50.0.0' }), onMessage: { addListener() {} } },
+      tabs: { get: async () => ({ id: 1, url: 'https://example.com' }) },
+    };
+  }
+  if (!globalThis.browser) {
+    globalThis.browser = globalThis.chrome;
+  }
+  return browserName;
+}
+
+test('Phase 2 parallel-tools module is byte-identical across Chrome and Firefox', async () => {
+  const chromeBytes = await fs.readFile(path.join(ROOT, 'src/chrome/src/agent/parallel-tools.js'));
+  const firefoxBytes = await fs.readFile(path.join(ROOT, 'src/firefox/src/agent/parallel-tools.js'));
+  assert.equal(chromeBytes.equals(firefoxBytes), true, 'parallel-tools.js must be byte-identical');
+});
+
+for (const build of ['chrome', 'firefox']) {
+  setupGlobals(build);
+  const parallelUrl = pathToFileURL(path.join(ROOT, `src/${build}/src/agent/parallel-tools.js`)).href;
+  const mod = await import(parallelUrl);
+
+  test(`${build}: isParallelSafeToolCall allows read-only tools and excludes mutations and batch items`, () => {
+    const allowed = new Set(['fetch_url', 'research_url', 'calculate', 'click_ax']);
+    assert.equal(mod.isParallelSafeToolCall({ function: { name: 'fetch_url', arguments: '{"url":"https://a.com"}' } }, allowed), true);
+    assert.equal(mod.isParallelSafeToolCall({ function: { name: 'fetch_url', arguments: '{"url":"https://a.com","method":"head"}' } }, allowed), true);
+    assert.equal(mod.isParallelSafeToolCall({ function: { name: 'fetch_url', arguments: '{"url":"https://a.com","method":"POST"}' } }, allowed), false);
+    assert.equal(mod.isParallelSafeToolCall({ function: { name: 'fetch_url', arguments: '{"url":"https://a.com","replayRequestId":"r1"}' } }, allowed), false);
+    assert.equal(mod.isParallelSafeToolCall({ _browserBatch: { index: 0, total: 2 }, function: { name: 'calculate', arguments: '{"expression":"1+1"}' } }, allowed), false);
+    assert.equal(mod.isParallelSafeToolCall({ function: { name: 'click_ax', arguments: '{"ref_id":"ref_1"}' } }, allowed), false);
+    assert.equal(mod.isParallelSafeToolCall({ function: { name: 'research_url', arguments: '{"url":"https://b.com"}' } }, allowed), true);
+  });
+
+  test(`${build}: partitionToolCallsForExecution groups contiguous >=2 parallel-safe spans and preserves sequential barriers`, () => {
+    const allowed = new Set(['fetch_url', 'research_url', 'calculate', 'click_ax', 'scroll']);
+    const calls = [
+      { id: '1', function: { name: 'fetch_url', arguments: '{"url":"https://a.com"}' } },
+      { id: '2', function: { name: 'fetch_url', arguments: '{"url":"https://b.com"}' } },
+      { id: '3', function: { name: 'click_ax', arguments: '{"ref_id":"ref_1"}' } },
+      { id: '4', function: { name: 'calculate', arguments: '{"expression":"2+2"}' } },
+      { id: '5', function: { name: 'scroll', arguments: '{"direction":"down"}' } },
+      { id: '6', function: { name: 'research_url', arguments: '{"url":"https://c.com"}' } },
+      { id: '7', function: { name: 'research_url', arguments: '{"url":"https://d.com"}' } },
+      { id: '8', function: { name: 'research_url', arguments: '{"url":"https://e.com"}' } },
+    ];
+    const segments = mod.partitionToolCallsForExecution(calls, allowed);
+    assert.equal(segments.length, 5);
+    assert.equal(segments[0].kind, 'parallel');
+    assert.deepEqual(segments[0].calls.map(c => c.id), ['1', '2']);
+    assert.equal(segments[1].kind, 'sequential');
+    assert.equal(segments[2].kind, 'sequential'); // lone calculate stays sequential
+    assert.equal(segments[3].kind, 'sequential');
+    assert.equal(segments[4].kind, 'parallel');
+    assert.deepEqual(segments[4].calls.map(c => c.id), ['6', '7', '8']);
+    assert.equal(mod.spanConcurrencyLimit(segments[4].calls), 4);
+    assert.equal(mod.spanConcurrencyLimit(segments[0].calls), 6);
+  });
+
+  test(`${build}: runWithConcurrency enforces limit, preserves order under out-of-order resolution, and aborts cleanly`, async () => {
+    let active = 0;
+    let peak = 0;
+    const delays = [60, 15, 45, 5, 30];
+    const out = await mod.runWithConcurrency(delays, 2, async (ms, idx) => {
+      active += 1;
+      peak = Math.max(peak, active);
+      await new Promise(r => setTimeout(r, ms));
+      active -= 1;
+      return `item_${idx}`;
+    });
+    assert.ok(peak <= 2, `peak concurrency ${peak} exceeded limit 2`);
+    assert.deepEqual(out, ['item_0', 'item_1', 'item_2', 'item_3', 'item_4']);
+
+    const ac = new AbortController();
+    ac.abort();
+    await assert.rejects(
+      () => mod.runWithConcurrency([1, 2], 2, async x => x, ac.signal),
+      err => err.name === 'AbortError',
+    );
+  });
+
+  test(`${build}: buildResearchTriageRequest and applyResearchTriage classify sources safely`, () => {
+    const raw = [
+      { toolName: 'fetch_url', args: { url: 'https://a.example' }, result: { success: true, title: 'Docs A', text: 'Answer to X' } },
+      { toolName: 'research_url', args: { url: 'https://b.example' }, result: { success: true, title: 'Paywall', text: 'Subscribe to read' } },
+    ];
+    const req = mod.buildResearchTriageRequest('Find X', raw, { maxTextBytes: 100_000 });
+    assert.ok(req);
+    assert.equal(req.questions.source_0.type, 'categorical');
+    assert.deepEqual(req.questions.source_0.options, ['relevant', 'duplicate', 'irrelevant', 'blocked_or_paywall']);
+
+    const updated = mod.applyResearchTriage(raw, {
+      source_0: { choice: 'relevant', confidence: 0.94 },
+      source_1: { choice: 'blocked_or_paywall', confidence: 0.89 },
+    });
+    assert.deepEqual(updated[0].result.triage, { verdict: 'relevant', confidence: 0.94 });
+    assert.deepEqual(updated[1].result.triage, { verdict: 'blocked_or_paywall', confidence: 0.89 });
+    assert.equal(updated[0].result.title, 'Docs A');
+  });
+
+  test(`${build}: _executeToolBatchInner runs contiguous parallel-safe spans concurrently, deduplicates host prompts, and preserves tool_call_id order`, async () => {
+    const agentUrl = pathToFileURL(path.join(ROOT, `src/${build}/src/agent/agent.js`)).href;
+    const { Agent } = await import(agentUrl);
+
+    const agent = new Agent({ provider: { model: 'gpt-4o', chat: async () => ({ content: '' }) } });
+    const tabId = 101;
+    agent._currentUrl = async () => 'https://example.com';
+    agent._skipPermissionGate = false;
+    agent._ensureGateSetting = async () => false;
+    agent._jevSettings = async () => ({
+      typesafeApiKey: 'test-key',
+      decisionConfig: { enabled: true, provider: 'typesafe', model: 'jev-1.14.0', capabilities: { maxTextBytes: 100_000 } },
+    });
+    agent.permissions = {
+      hydrate: async () => {},
+      check: (host, cap) => {
+        if (granted.has(`${cap}:${host}`)) return { allowed: true };
+        return { allowed: false, needsPrompt: true };
+      },
+      record: async (host, cap) => { granted.add(`${cap}:${host}`); },
+    };
+    const granted = new Set();
+    let promptCount = 0;
+    agent._promptPermission = async () => {
+      promptCount += 1;
+      return 'once';
+    };
+
+    const latencies = { 'https://same.example/1': 55, 'https://same.example/2': 10, 'https://other.example/3': 25 };
+    let activeExec = 0;
+    let maxExec = 0;
+    agent.executeTool = async (_tabId, fnName, args) => {
+      activeExec += 1;
+      maxExec = Math.max(maxExec, activeExec);
+      const ms = latencies[args.url] || 5;
+      await new Promise(r => setTimeout(r, ms));
+      activeExec -= 1;
+      return { success: true, url: args.url, title: args.url, text: `body of ${args.url}` };
+    };
+    agent.evaluateSystemOne = async (_tabId, _judge, req) => {
+      assert.ok(req.questions?.source_0, 'research triage must ask about source_0');
+      return {
+        answers: {
+          source_0: { choice: 'relevant', confidence: 0.92 },
+          source_1: { choice: 'duplicate', confidence: 0.88 },
+          source_2: { choice: 'relevant', confidence: 0.95 },
+        },
+      };
+    };
+
+    const messages = [];
+    const updates = [];
+    const calls = [
+      { id: 'c1', function: { name: 'fetch_url', arguments: '{"url":"https://same.example/1"}' } },
+      { id: 'c2', function: { name: 'fetch_url', arguments: '{"url":"https://same.example/2"}' } },
+      { id: 'c3', function: { name: 'fetch_url', arguments: '{"url":"https://other.example/3"}' } },
+    ];
+    const allowed = new Set(['fetch_url']);
+    await agent._executeToolBatchInner(
+      tabId, calls, messages, (type, data) => updates.push({ type, data }),
+      { model: 'gpt-4o' }, '', allowed, 1, {}, null,
+      { active: null },
+    );
+
+    assert.equal(promptCount, 2, 'same.example prompted once + other.example prompted once');
+    assert.ok(maxExec >= 2, `expected concurrent dispatch, got maxExec=${maxExec}`);
+    const toolMsgs = messages.filter(m => m.role === 'tool');
+    assert.deepEqual(toolMsgs.map(m => m.tool_call_id), ['c1', 'c2', 'c3'], 'tool results must stay in exact call order');
+    assert.match(toolMsgs[0].content, /"verdict":"relevant"/);
+    assert.match(toolMsgs[1].content, /"verdict":"duplicate"/);
+  });
+
+  test(`${build}: researchUrl enforces MAX_CONCURRENT_RESEARCH_TABS = 4 semaphore`, async () => {
+    const netUrl = pathToFileURL(path.join(ROOT, `src/${build}/src/network/network-tools.js`)).href;
+    const net = await import(netUrl);
+    assert.equal(net.MAX_CONCURRENT_RESEARCH_TABS, 4);
+
+    const api = build === 'chrome' ? globalThis.chrome : globalThis.browser;
+    const origTabs = { ...api.tabs };
+    const origWebRequest = api.webRequest;
+    const origScripting = api.scripting;
+    let activeTabs = 0;
+    let peakTabs = 0;
+    let nextTabId = 900;
+    const listeners = new Set();
+
+    api.webRequest = { onResponseStarted: { addListener() {}, removeListener() {} } };
+    api.tabs = {
+      get: async id => ({ id, url: 'https://93.184.216.34/page' }),
+      create: async props => {
+        const id = nextTabId++;
+        activeTabs += 1;
+        peakTabs = Math.max(peakTabs, activeTabs);
+        setTimeout(() => {
+          for (const fn of listeners) fn(id, { status: 'complete' });
+        }, 15);
+        return { id, url: props.url };
+      },
+      remove: async () => {
+        activeTabs = Math.max(0, activeTabs - 1);
+      },
+      onUpdated: {
+        addListener: fn => listeners.add(fn),
+        removeListener: fn => listeners.delete(fn),
+      },
+      ...(build === 'firefox' ? {
+        executeScript: async () => ([{ title: 'T', url: 'https://93.184.216.34/page', text: 'content', originalLength: 7, links: [] }]),
+      } : {}),
+    };
+    if (build === 'chrome') {
+      api.scripting = {
+        executeScript: async () => ([{ result: { title: 'T', url: 'https://93.184.216.34/page', text: 'content', originalLength: 7, links: [] } }]),
+      };
+    }
+
+    try {
+      const results = await Promise.all([1, 2, 3, 4, 5].map(i =>
+        net.researchUrl(`https://93.184.216.34/p${i}`, { timeout: 3000 }),
+      ));
+      assert.ok(peakTabs >= 2 && peakTabs <= 4, `expected 2..4 concurrent tabs, got ${peakTabs}`);
+      assert.equal(results.every(r => typeof r === 'object'), true);
+    } finally {
+      api.tabs = origTabs;
+      api.webRequest = origWebRequest;
+      api.scripting = origScripting;
+    }
+  });
+}
