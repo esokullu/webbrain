@@ -23,7 +23,7 @@ function hasNonTextBlock(message) {
 // User attachments and explicit screenshot-tool results still require the main
 // model for visual reasoning. Looking only after the latest assistant message
 // lets Jev resume after that model has consumed an explicit visual observation.
-export function jevVisualInputRequiresMainModel(messages) {
+export function jevVisualInputRequiresMainModel(messages, { allowVisionFrames = false } = {}) {
   if (!Array.isArray(messages)) return false;
   let start = 0;
   for (let index = messages.length - 1; index >= 0; index -= 1) {
@@ -35,6 +35,7 @@ export function jevVisualInputRequiresMainModel(messages) {
   for (let index = start; index < messages.length; index += 1) {
     const message = messages[index];
     if (!hasNonTextBlock(message)) continue;
+    if (allowVisionFrames && message?.webbrainAppOwned === true && message?.webbrainAppOwnedKind === 'vision_frame') continue;
     const text = messageText(message);
     if (text.includes('[UNTRUSTED USER ATTACHMENTS')) return true;
     if (/\[UNTRUSTED SCREENSHOT[^\]]*Screenshot from your [^\]]+ call\./i.test(text)) return true;

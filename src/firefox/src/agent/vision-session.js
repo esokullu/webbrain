@@ -183,6 +183,8 @@ export class VisionSession {
     this.patchChainLength = 0;
     this.pendingZooms = [];
     this.forceKeyframe = true;
+    this.latestDecisionFrame = null;
+    this.latestViewportDecisionFrame = null;
   }
 
   /**
