@@ -91,7 +91,7 @@ for (const build of ['chrome', 'firefox']) {
     );
   });
 
-  test(`${build}: buildResearchTriageRequest and applyResearchTriage classify sources safely`, () => {
+  test(`${build}: buildResearchTriageRequest and applyResearchTriage classify sources safely`, async () => {
     const raw = [
       { toolName: 'fetch_url', args: { url: 'https://a.example' }, result: { success: true, title: 'Docs A', text: 'Answer to X' } },
       { toolName: 'research_url', args: { url: 'https://b.example' }, result: { success: true, title: 'Paywall', text: 'Subscribe to read' } },
@@ -102,13 +102,34 @@ for (const build of ['chrome', 'firefox']) {
     assert.equal(req.state.sources.includes('[object Object]'), false);
     assert.match(req.state.sources, /Docs A/);
     assert.match(req.state.sources, /Paywall/);
-    assert.equal(req.questions.source_0.type, 'categorical');
-    assert.deepEqual(req.questions.source_0.options, ['relevant', 'duplicate', 'irrelevant', 'blocked_or_paywall']);
+    assert.equal(req.questions.source_0.type, 'choice');
+    assert.deepEqual(Object.keys(req.questions.source_0.criteria), ['relevant', 'duplicate', 'irrelevant', 'blocked_or_paywall']);
 
-    const updated = mod.applyResearchTriage(raw, {
-      source_0: { choice: 'relevant', confidence: 0.94 },
-      source_1: { choice: 'blocked_or_paywall', confidence: 0.89 },
+    const judgeUrl = pathToFileURL(path.join(ROOT, `src/${build}/src/agent/systemone-judge.js`)).href;
+    const { createSystemOneJudge } = await import(judgeUrl);
+    const judge = createSystemOneJudge({
+      fetchImpl: async () => new Response(JSON.stringify({
+        model: 'jev-1.14.0',
+        usage: { input_tokens: 100, output_tokens: 0 },
+        answers: {
+          source_0: {
+            type: 'choice',
+            choice: 'relevant',
+            confidence: 0.94,
+            probabilities: { relevant: 0.94, duplicate: 0.02, irrelevant: 0.02, blocked_or_paywall: 0.02 },
+          },
+          source_1: {
+            type: 'choice',
+            choice: 'blocked_or_paywall',
+            confidence: 0.89,
+            probabilities: { relevant: 0.04, duplicate: 0.03, irrelevant: 0.04, blocked_or_paywall: 0.89 },
+          },
+        },
+      }), { status: 200, headers: { 'Content-Type': 'application/json' } }),
     });
+    const evalRes = await judge.evaluate({ apiKey: 'test-key', state: req.state, questions: req.questions });
+
+    const updated = mod.applyResearchTriage(raw, evalRes.answers);
     assert.deepEqual(updated[0].result.triage, { verdict: 'relevant', confidence: 0.94 });
     assert.deepEqual(updated[1].result.triage, { verdict: 'blocked_or_paywall', confidence: 0.89 });
     assert.equal(updated[0].result.title, 'Docs A');

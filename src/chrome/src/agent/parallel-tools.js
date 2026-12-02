@@ -31,6 +31,13 @@ export const RESEARCH_TRIAGE_LABELS = Object.freeze([
   'blocked_or_paywall',
 ]);
 
+export const RESEARCH_TRIAGE_CRITERIA = Object.freeze({
+  relevant: 'Contains useful facts, answers, or primary evidence relevant to the user task.',
+  duplicate: 'Mostly repeats information already covered by an earlier source in this batch.',
+  irrelevant: 'Off-topic or does not help answer the user task.',
+  blocked_or_paywall: 'Access denied, paywalled, login-gated, CAPTCHA-blocked, or empty error page.',
+});
+
 function parseArgsObject(rawArgs) {
   if (rawArgs && typeof rawArgs === 'object' && !Array.isArray(rawArgs)) {
     return rawArgs;
@@ -154,9 +161,9 @@ export function buildResearchTriageRequest(task, results, capabilities) {
   const questions = {};
   for (const entry of entries) {
     questions[`source_${entry.index}`] = {
-      type: 'categorical',
-      options: [...RESEARCH_TRIAGE_LABELS],
-      instructions: `Classify source_${entry.index} (${entry.toolName}) for task relevance: relevant, duplicate of another source in the batch, irrelevant, or blocked_or_paywall.`,
+      type: 'choice',
+      criteria: { ...RESEARCH_TRIAGE_CRITERIA },
+      instructions: `Classify source_${entry.index} (${entry.toolName}) for task relevance.`,
     };
   }
 
