@@ -150,7 +150,7 @@ export function buildV50AxDecisionRequest({
 
   const buildState = ({ ctrlSlice, excerptChars, linksCount, memChars }) => ({
     task: boundedSystemOneText(redactSystemOneText(String(task || '')), 4000),
-    page: wrapSystemOneData({
+    page: wrapSystemOneData(redactSystemOneText(JSON.stringify({
       url: boundedSystemOneText(redactSystemOneText(String(page.url || snapshot.pageUrl || '')), 300),
       title: boundedSystemOneText(redactSystemOneText(String(page.title || snapshot.pageTitle || '')), 160),
       hasOpenDialog: snapshot.hasOpenDialog === true,
@@ -162,7 +162,7 @@ export function buildV50AxDecisionRequest({
         text: boundedSystemOneText(redactSystemOneText(String(l.text || '')), 80),
         href: boundedSystemOneText(redactSystemOneText(String(l.href || '')), 200),
       })),
-    }),
+    }))),
     controls: wrapSystemOneData(redactSystemOneText(JSON.stringify(ctrlSlice))),
     options: wrapSystemOneData(redactSystemOneText(JSON.stringify(options))),
     values: boundedLiterals.map(v => ({

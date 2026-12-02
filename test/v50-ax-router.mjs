@@ -105,6 +105,10 @@ for (const build of ['chrome', 'firefox']) {
     });
     assert.ok(req100k);
     assert.equal(req100k.controls.length, 64);
+    assert.equal(req100k.state.page.includes('[object Object]'), false, 'state.page must serialize page evidence as JSON');
+    assert.match(req100k.state.page, /https:\/\/app\.example\/form/);
+    assert.match(req100k.state.page, /Example Form Page/);
+    assert.match(req100k.state.page, /scrollHeight/);
     assert.equal(req100k.questions.batch_targets, undefined, 'must not emit unsupported multi_select questions');
     let judgeReachedFetch = false;
     const judge = judgeMod.createSystemOneJudge({
