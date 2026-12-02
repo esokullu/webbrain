@@ -291,5 +291,44 @@ for (const build of ['chrome', 'firefox']) {
     );
     assert.equal(resumed?.toolCalls?.[0]?.function?.name, 'click_at');
     assert.equal(evaluatedWithAttachment, true);
+
+    // Retired zoom must not be returned by _visionLatestDecisionFrame; live keyframe is restored instead.
+    vs.latestViewportDecisionFrame = {
+      id: kf.id, kind: 'keyframe', dataUrl: SAMPLE_PNG, mimeType: 'image/png',
+      width: 1280, height: 720, cssWidth: 1280, cssHeight: 720, url: 'https://v.example',
+      epoch: vs.epoch, coordinates: 'pixel', zoomed: false,
+    };
+    const zoom = vs.registerZoom({ x: 100, y: 100, width: 320, height: 180 }, 640, 360);
+    vs.latestDecisionFrame = {
+      id: zoom.id, kind: 'zoom', dataUrl: SAMPLE_PNG, mimeType: 'image/png',
+      width: 640, height: 360, cssWidth: 320, cssHeight: 180, url: 'https://v.example',
+      epoch: vs.epoch, coordinates: 'pixel', zoomed: true,
+    };
+    agent._visionImageBudget = () => ({ limit: 1, nonVisionCount: 0 });
+    const msgsWithZoom = [{
+      role: 'user',
+      webbrainAppOwned: true,
+      webbrainAppOwnedKind: 'vision_frame',
+      webbrainVisionFrame: { epoch: vs.epoch, kind: 'zoom', ids: [zoom.id] },
+      content: [{ type: 'image_url', image_url: { url: SAMPLE_PNG } }],
+    }];
+    agent._visionLimitZooms(tabId, msgsWithZoom, vs);
+    assert.equal(vs.images.has(zoom.id), false);
+    const restoredAfterLimit = await agent._visionLatestDecisionFrame(tabId, jev14Caps);
+    assert.equal(restoredAfterLimit?.id, kf.id, 'pruned zoom must restore live viewport keyframe');
+    assert.equal(restoredAfterLimit?.zoomed, false);
+
+    // Even direct eviction without _visionLimitZooms must fall back cleanly to live keyframe or null.
+    const zoom2 = vs.registerZoom({ x: 120, y: 120, width: 320, height: 180 }, 640, 360);
+    vs.latestDecisionFrame = {
+      id: zoom2.id, kind: 'zoom', dataUrl: SAMPLE_PNG, mimeType: 'image/png',
+      width: 640, height: 360, cssWidth: 320, cssHeight: 180, url: 'https://v.example',
+      epoch: vs.epoch, coordinates: 'pixel', zoomed: true,
+    };
+    vs.images.delete(zoom2.id);
+    const restoredAfterDelete = await agent._visionLatestDecisionFrame(tabId, jev14Caps);
+    assert.equal(restoredAfterDelete?.id, kf.id);
+    vs.images.delete(kf.id);
+    assert.equal(await agent._visionLatestDecisionFrame(tabId, jev14Caps), null);
   });
 }

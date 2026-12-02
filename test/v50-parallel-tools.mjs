@@ -313,26 +313,53 @@ for (const build of ['chrome', 'firefox']) {
     assert.equal(JSON.parse(toolMsgs1[6].content).skipped, true);
     assert.equal(JSON.parse(toolMsgs1[7].content).skipped, true);
 
-    // 2. 10 distinct fetch_url calls: streak nudges after 4 and requires delivery at 8.
+    // 2. 10 distinct fetch_url calls + 1 trailing non-parallel call:
+    // streak nudges after 4, triggers deliver at 8, preserves completed calls 9 & 10,
+    // and closes only the trailing undispatched call with synthetic skipped result.
     const a2 = new Agent({ provider: { model: 'gpt-4o', chat: async () => ({ content: '' }) } });
     a2._currentUrl = async () => 'https://example.com';
     a2._skipPermissionGate = true;
     a2._refreshPageFeedbackForCall = async () => false;
     a2._hasPendingSteering = () => false;
     a2.executeTool = async (_t, _n, args) => ({ success: true, url: args.url, text: `body ${args.url}` });
-    const calls10 = Array.from({ length: 10 }, (_, i) => ({
-      id: `d${i + 1}`,
-      function: { name: 'fetch_url', arguments: JSON.stringify({ url: `https://obs.example/${i + 1}` }) },
-    }));
+    const calls10AndTrail = [
+      ...Array.from({ length: 10 }, (_, i) => ({
+        id: `d${i + 1}`,
+        function: { name: 'fetch_url', arguments: JSON.stringify({ url: `https://obs.example/${i + 1}` }) },
+      })),
+      { id: 'd11', function: { name: 'click_ax', arguments: JSON.stringify({ ref_id: 'ref_1' }) } },
+    ];
     const m2 = [];
-    const r2 = await a2._executeToolBatchInner(302, calls10, m2, () => {}, { model: 'gpt-4o' }, '', new Set(['fetch_url', 'done']), 1, {}, null, { active: null });
+    const r2 = await a2._executeToolBatchInner(302, calls10AndTrail, m2, () => {}, { model: 'gpt-4o' }, '', new Set(['fetch_url', 'click_ax', 'done']), 1, {}, null, { active: null });
     assert.equal(r2.action, 'deliver');
     assert.equal(r2.status, 'delivery_required');
     const toolMsgs2 = m2.filter(m => m.role === 'tool');
-    assert.deepEqual(toolMsgs2.map(m => m.tool_call_id), calls10.map(c => c.id));
+    assert.deepEqual(toolMsgs2.map(m => m.tool_call_id), calls10AndTrail.map(c => c.id));
     assert.match(toolMsgs2[3].content, /DELIVERY CHECKPOINT/);
     assert.match(toolMsgs2[7].content, /DELIVERY REQUIRED/);
-    assert.equal(JSON.parse(toolMsgs2[8].content).skipped, true);
-    assert.equal(JSON.parse(toolMsgs2[9].content).skipped, true);
+    assert.match(toolMsgs2[8].content, /body https:\/\/obs\.example\/9/, 'completed parallel call 9 must be preserved');
+    assert.match(toolMsgs2[9].content, /body https:\/\/obs\.example\/10/, 'completed parallel call 10 must be preserved');
+    assert.equal(JSON.parse(toolMsgs2[10].content).skipped, true, 'undispatched post-span call must be closed synthetically');
+
+    // 3. Existing streak of 7 + 3 parallel fetches: all 3 complete and stay in messages.
+    const a3 = new Agent({ provider: { model: 'gpt-4o', chat: async () => ({ content: '' }) } });
+    a3._currentUrl = async () => 'https://example.com';
+    a3._skipPermissionGate = true;
+    a3._refreshPageFeedbackForCall = async () => false;
+    a3._hasPendingSteering = () => false;
+    a3.deliveryObservationStreaks.set(303, 7);
+    a3.executeTool = async (_t, _n, args) => ({ success: true, url: args.url, text: `src ${args.url}` });
+    const calls3 = [1, 2, 3].map(i => ({
+      id: `s7_${i}`,
+      function: { name: 'fetch_url', arguments: JSON.stringify({ url: `https://streak7.example/${i}` }) },
+    }));
+    const m3 = [];
+    const r3 = await a3._executeToolBatchInner(303, calls3, m3, () => {}, { model: 'gpt-4o' }, '', new Set(['fetch_url', 'done']), 1, {}, null, { active: null });
+    assert.equal(r3.action, 'deliver');
+    const toolMsgs3 = m3.filter(m => m.role === 'tool');
+    assert.deepEqual(toolMsgs3.map(m => m.tool_call_id), ['s7_1', 's7_2', 's7_3']);
+    assert.match(toolMsgs3[0].content, /DELIVERY REQUIRED/);
+    assert.match(toolMsgs3[1].content, /src https:\/\/streak7\.example\/2/);
+    assert.match(toolMsgs3[2].content, /src https:\/\/streak7\.example\/3/);
   });
 }
