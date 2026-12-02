@@ -345,7 +345,7 @@ export function projectTraceEventData(kind, data, { includeContent = false } = {
   // Auxiliary decisions never retain evidence, even in the opt-in content tier.
   if (kind === 'note' && data?.note === 'system_one') {
     const extra = {};
-    for (const key of ['decision', 'reason', 'model', 'phase', 'engine', 'modality', 'outcome']) {
+    for (const key of ['decision', 'reason', 'model', 'phase', 'engine', 'modality', 'outcome', 'stage2', 'protocol']) {
       const value = data.extra?.[key];
       if (typeof value === 'string' && /^[a-zA-Z0-9_.-]{1,120}$/.test(value)) extra[key] = value;
     }
@@ -353,12 +353,32 @@ export function projectTraceEventData(kind, data, { includeContent = false } = {
       const value = data.extra?.[key];
       if (typeof value === 'number' && Number.isFinite(value) && value >= 0) extra[key] = value;
     }
+    const boxConfidence = data.extra?.boxConfidence;
+    if (typeof boxConfidence === 'number' && Number.isFinite(boxConfidence) && boxConfidence >= 0 && boxConfidence <= 1) {
+      extra.boxConfidence = boxConfidence;
+    }
+    if (typeof data.extra?.autoZoomed === 'boolean') {
+      extra.autoZoomed = data.extra.autoZoomed;
+    }
     const usage = projectUsage(data.extra?.usage);
     for (const key of Object.keys(usage)) {
       if (typeof usage[key] !== 'number' || !Number.isFinite(usage[key]) || usage[key] < 0) delete usage[key];
     }
     if (Object.keys(usage).length) extra.usage = usage;
     return { step: Number.isFinite(data.step) ? data.step : 0, note: 'system_one', extra };
+  }
+  if (kind === 'note' && data?.note === 'parallel_batch') {
+    const extra = {};
+    for (const key of ['count', 'concurrency', 'durationMs', 'sequentialEstimateMs']) {
+      const value = data.extra?.[key];
+      if (typeof value === 'number' && Number.isFinite(value) && value >= 0) extra[key] = value;
+    }
+    if (Array.isArray(data.extra?.tools)) {
+      extra.tools = data.extra.tools
+        .slice(0, 16)
+        .filter(name => typeof name === 'string' && /^[a-zA-Z0-9_]{1,64}$/.test(name));
+    }
+    return { step: Number.isFinite(data.step) ? data.step : 0, note: 'parallel_batch', extra };
   }
   if (kind === 'note' && data?.note === 'click_ax_timing') {
     return projectClickAxTiming(data);
