@@ -12,6 +12,7 @@ import { NORMALIZED_COORDINATE_SCALE } from './vision-session.js';
 
 export const TYPESAFE_MIN_IMAGE_DIM = 280;
 export const TYPESAFE_MAX_IMAGE_DIM = 1568;
+export const VISION_ACTION_CONFIDENCE = 0.75;
 export const VISION_BOX_CLICK_CONFIDENCE = 0.90;
 export const VISION_BOX_ZOOM_MIN_CONFIDENCE = 0.65;
 export const VISION_BOX_MAX_AREA_RATIO = 0.25;
@@ -200,10 +201,25 @@ export function decideV50VisionStep({
   allowedTools = null,
   zoomed = false,
 } = {}) {
-  const escalate = (stage2, reason) => ({ kind: 'escalate', stage2, reason });
+  const actionChoice = typeof answers?.action?.choice === 'string' ? answers.action.choice : null;
+  const rawActionConf = answers?.action?.confidence != null ? Number(answers.action.confidence) : NaN;
+  const actionConfidence = Number.isFinite(rawActionConf) ? rawActionConf : null;
+  const rawBoxConf = answers?.target_box?.confidence != null ? Number(answers.target_box.confidence) : NaN;
+  const boxConfidence = Number.isFinite(rawBoxConf) ? rawBoxConf : null;
+  const escalateMeta = {
+    ...(actionChoice ? { actionChoice } : {}),
+    ...(actionConfidence != null ? { actionConfidence } : {}),
+    ...(boxConfidence != null ? { boxConfidence } : {}),
+  };
+  const escalate = (stage2, reason) => ({
+    kind: 'escalate',
+    stage2,
+    reason,
+    ...(Object.keys(escalateMeta).length ? { meta: escalateMeta } : {}),
+  });
   const toolAllowed = name => !allowedTools || allowedTools.has(name);
 
-  const pickAction = confidentChoice(answers?.action, VISION_BOX_CLICK_CONFIDENCE);
+  const pickAction = confidentChoice(answers?.action, VISION_ACTION_CONFIDENCE);
   if (!pickAction) {
     const exp = confidentChoice(answers?.escalation, ESCALATION_CONFIDENCE);
     return escalate(exp && STAGE2_ESCALATIONS[Object.keys(STAGE2_ESCALATIONS).find(k => STAGE2_ESCALATIONS[k] === exp)] ? exp : STAGE2_ESCALATIONS.LLM_LOW_CONFIDENCE, 'low_confidence_vision_action');

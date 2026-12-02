@@ -353,9 +353,15 @@ export function projectTraceEventData(kind, data, { includeContent = false } = {
       const value = data.extra?.[key];
       if (typeof value === 'number' && Number.isFinite(value) && value >= 0) extra[key] = value;
     }
-    const boxConfidence = data.extra?.boxConfidence;
-    if (typeof boxConfidence === 'number' && Number.isFinite(boxConfidence) && boxConfidence >= 0 && boxConfidence <= 1) {
-      extra.boxConfidence = boxConfidence;
+    const actionChoice = data.extra?.actionChoice;
+    if (typeof actionChoice === 'string' && /^[a-z0-9_]{1,40}$/i.test(actionChoice)) {
+      extra.actionChoice = actionChoice;
+    }
+    for (const key of ['boxConfidence', 'actionConfidence']) {
+      const value = data.extra?.[key];
+      if (typeof value === 'number' && Number.isFinite(value) && value >= 0 && value <= 1) {
+        extra[key] = value;
+      }
     }
     if (typeof data.extra?.autoZoomed === 'boolean') {
       extra.autoZoomed = data.extra.autoZoomed;

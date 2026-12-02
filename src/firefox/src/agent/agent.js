@@ -10190,10 +10190,19 @@ export class Agent extends LoopDetector {
       if (session.disabled || session.fallbackBlocked) return null;
 
       const protocol = capabilities.imageProtocol || 'image_url';
-      const fallback = (reason, stage2 = STAGE2_ESCALATIONS.LLM_COORDINATE_TARGET) => {
+      const fallback = (reason, stage2 = STAGE2_ESCALATIONS.LLM_COORDINATE_TARGET, meta = null) => {
         session.lastEscalation = { stage2, reason };
         session.recordFallback();
-        this.recordSystemOneVerdict(tabId, { phase: 'vision_fast_turn', decision: 'fallback', reason, stage2, protocol }, context);
+        this.recordSystemOneVerdict(tabId, {
+          phase: 'vision_fast_turn',
+          decision: 'fallback',
+          reason,
+          stage2,
+          protocol,
+          ...(meta?.actionChoice ? { actionChoice: meta.actionChoice } : {}),
+          ...(meta?.actionConfidence != null ? { actionConfidence: meta.actionConfidence } : {}),
+          ...(meta?.boxConfidence != null ? { boxConfidence: meta.boxConfidence } : {}),
+        }, context);
         return null;
       };
 
@@ -10233,7 +10242,7 @@ export class Agent extends LoopDetector {
         this.recordSystemOneVerdict(tabId, { phase: 'vision_fast_turn', decision: 'verify', reason: 'completion_candidate', model: verdict?.model, protocol }, context);
         return null;
       }
-      if (decision.kind === 'escalate') return fallback(decision.reason, decision.stage2);
+      if (decision.kind === 'escalate') return fallback(decision.reason, decision.stage2, decision.meta);
       if (decision.kind !== 'tools' || decision.calls.some(call => !allowed.has(call.name))) {
         return fallback('unsupported_tool', STAGE2_ESCALATIONS.LLM_COMPLEX_UI);
       }

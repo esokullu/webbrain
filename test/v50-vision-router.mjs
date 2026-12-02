@@ -166,6 +166,26 @@ for (const build of ['chrome', 'firefox']) {
     });
     assert.equal(noBoxScroll.calls[0].name, 'scroll_at');
 
+    const clickWith80ActionConf = visionMod.decideV50VisionStep({
+      answers: {
+        action: sure('click_at', 0.80),
+        target_box: { type: 'box', box: { top: 0.4, bottom: 0.5, left: 0.2, right: 0.3 }, confidence: 0.96 },
+      },
+      frame,
+      capabilities: jev14Caps,
+    });
+    assert.equal(clickWith80ActionConf.kind, 'tools');
+    assert.equal(clickWith80ActionConf.calls[0].name, 'click_at');
+
+    const lowActionConf = visionMod.decideV50VisionStep({
+      answers: { action: sure('click_at', 0.60) },
+      frame,
+      capabilities: jev14Caps,
+    });
+    assert.equal(lowActionConf.kind, 'escalate');
+    assert.equal(lowActionConf.reason, 'low_confidence_vision_action');
+    assert.deepEqual(lowActionConf.meta, { actionChoice: 'click_at', actionConfidence: 0.6 });
+
     const keyStep = visionMod.decideV50VisionStep({
       answers: { action: sure('press_keys'), key_name: sure('Enter') },
       frame,
