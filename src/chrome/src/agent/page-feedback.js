@@ -1028,7 +1028,11 @@ export const pageFeedbackMethods = {
       run.events.delete(expendable?.[0] ?? run.events.keys().next().value);
     }
     const session = this._jevSessions?.get(tabId);
-    if (session) { session.disabled = true; session.queue = []; session.snapshot = null; }
+    if (session) {
+      if (!isAutomaticPageFeedbackEvent(stored)) session.disabled = true;
+      session.queue = [];
+      session.snapshot = null;
+    }
     this.screenshotCaptures?.delete(tabId);
     this.clearLastTypeFieldIdent?.(tabId);
   },

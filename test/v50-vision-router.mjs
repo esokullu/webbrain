@@ -266,6 +266,23 @@ for (const build of ['chrome', 'firefox']) {
     agent._pageFeedbackSupersedesHandoff = origSupersedesHandoff;
     agent._pageFeedbackRuns.delete(tabId);
 
+    // Passive DOM page feedback clears queued AX actions/snapshots without permanently disabling session,
+    // whereas user input disables the session; advancing to a new vision frame also resets fallbackCount.
+    const pfTabId = 78;
+    const pfSession = new fastMod.JevFastSession();
+    pfSession.queue = [{ name: 'click_ax' }];
+    pfSession.snapshot = { structure: 's1' };
+    agent._jevSessions.set(pfTabId, pfSession);
+    agent._pageFeedbackRuns.set(pfTabId, { revision: 1, events: new Map() });
+    agent._queuePageFeedback(pfTabId, { kind: 'dom', source: 'page', frameId: 0, target: 'div#feed' });
+    assert.equal(pfSession.disabled, false);
+    assert.equal(pfSession.queue.length, 0);
+    assert.equal(pfSession.snapshot, null);
+    agent._queuePageFeedback(pfTabId, { kind: 'input', source: 'user', frameId: 0, target: 'input#composer' });
+    assert.equal(pfSession.disabled, true);
+    agent._jevSessions.delete(pfTabId);
+    agent._pageFeedbackRuns.delete(pfTabId);
+
     // Unconsumed user attachment defers vision decision turn to the main model; automatic vision_frame is allowed.
     const visionFrameMsg = {
       role: 'user',
@@ -385,5 +402,22 @@ for (const build of ['chrome', 'firefox']) {
     assert.equal(await agent._visionLatestDecisionFrame(tabId, jev14Caps), null);
     vs.observationFailed = false;
     assert.equal((await agent._visionLatestDecisionFrame(tabId, jev14Caps))?.id, kf3.id);
+
+    // Advancing to a new vision frame resets fallbackCount after prior fallbacks blocked the previous frame.
+    const activeSession = agent._jevSessions.get(tabId);
+    activeSession.fallbackContext = `vision:${kf3.id}`;
+    activeSession.recordFallback();
+    activeSession.recordFallback();
+    assert.equal(activeSession.fallbackBlocked, true);
+    assert.equal(await agent._maybeV50VisionDecisionTurn(tabId, 'Click Sign Up', [], 'act', allowed, {}, null), null);
+    const kfReset = vs.registerKeyframe({ imageWidth: 1280, imageHeight: 720, cssWidth: 1280, cssHeight: 720, devicePixelRatio: 1, url: 'https://v.example/next' }, null);
+    vs.latestDecisionFrame = {
+      id: kfReset.id, kind: 'keyframe', dataUrl: SAMPLE_WEBP, mimeType: 'image/webp',
+      width: 1280, height: 720, cssWidth: 1280, cssHeight: 720, url: 'https://v.example/next',
+      epoch: vs.epoch, coordinates: 'pixel', zoomed: false, canvas: { mock: true },
+    };
+    const turnOnNewFrame = await agent._maybeV50VisionDecisionTurn(tabId, 'Click Sign Up', [], 'act', allowed, {}, null);
+    assert.equal(activeSession.fallbackCount, 0);
+    assert.equal(turnOnNewFrame?.toolCalls?.[0]?.function?.name, 'click_at');
   });
 }

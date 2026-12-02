@@ -10458,6 +10458,16 @@ export class Agent extends LoopDetector {
       this._jevSessions ??= new Map();
       session = this._jevSessions.get(tabId);
       if (!session) { session = new JevFastSession(); this._jevSessions.set(tabId, session); }
+      const visionSession = this._visionSessions?.get(tabId);
+      const latestFrameKey = visionSession?.latestDecisionFrame?.id
+        || visionSession?.latestViewportDecisionFrame?.id
+        || visionSession?.keyframe?.id
+        || null;
+      if (latestFrameKey && session.fallbackContext !== `vision:${latestFrameKey}`) {
+        session.fallbackCount = 0;
+        session.completionCandidate = false;
+        session.fallbackContext = `vision:${latestFrameKey}`;
+      }
       if (session.disabled || session.fallbackBlocked) return null;
 
       const protocol = capabilities.imageProtocol || 'image_url';
