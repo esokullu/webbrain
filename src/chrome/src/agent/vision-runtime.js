@@ -922,6 +922,22 @@ export function installVisionRuntime(AgentClass, { trace = null } = {}) {
       scrollY: captured.probe.scrollY,
       url: captured.probe.url,
     }, captured.raster.pixels, { unchanged, lookedOnly });
+    session.latestDecisionFrame = {
+      id: keyframe.id,
+      kind: 'keyframe',
+      dataUrl: encoded.dataUrl,
+      mimeType: encoded.mimeType,
+      width: keyframe.width,
+      height: keyframe.height,
+      cssWidth: keyframe.cssWidth,
+      cssHeight: keyframe.cssHeight,
+      url: keyframe.url,
+      epoch: keyframe.epoch,
+      coordinates: session.coordinates,
+      zoomed: false,
+      canvas: captured.raster?.canvas || null,
+    };
+    session.latestViewportDecisionFrame = session.latestDecisionFrame;
     // Zooms taken earlier in this batch belong to the previous frame, whose
     // ids this keyframe retires; the fresh frame supersedes them.
     const droppedZooms = this._visionTakePendingZooms(tabId);
@@ -1041,6 +1057,11 @@ export function installVisionRuntime(AgentClass, { trace = null } = {}) {
       if (!zoom) continue;
       session.images.delete(id);
       session.retired.set(id, { epoch: zoom.epoch, replacedBy: null, zoomLimit: true, providerImageLimit: budget.limit });
+    }
+    if (session.latestDecisionFrame?.kind === 'zoom' && dropped.has(session.latestDecisionFrame.id)) {
+      session.latestDecisionFrame = session.latestViewportDecisionFrame?.epoch === session.epoch
+        ? session.latestViewportDecisionFrame
+        : null;
     }
   };
 
@@ -1198,6 +1219,23 @@ export function installVisionRuntime(AgentClass, { trace = null } = {}) {
       encodedPatches.push({ region, encoded });
     }
     const patches = session.registerPatches(plan.regions.map(regionLabel), frame.raster.pixels, { lookedOnly });
+    session.latestDecisionFrame = {
+      id: '',
+      kind: 'patch_composite',
+      dataUrl: '',
+      mimeType: 'image/jpeg',
+      width: frame.size.width,
+      height: frame.size.height,
+      cssWidth: frame.probe.cssWidth,
+      cssHeight: frame.probe.cssHeight,
+      url: frame.probe.url,
+      epoch: session.epoch,
+      coordinates: session.coordinates,
+      zoomed: false,
+      canvas: frame.raster?.canvas || null,
+      needsEncode: true,
+    };
+    session.latestViewportDecisionFrame = session.latestDecisionFrame;
     session.noteObservedScroll(frame.probe.scrollX, frame.probe.scrollY);
     this._visionRefreshZooms(session, zooms, frame);
     const note = visionPatchNote(patches, session.keyframe, { coordinates: session.coordinates });
@@ -1552,6 +1590,21 @@ export function installVisionRuntime(AgentClass, { trace = null } = {}) {
       const encoding = await this._visionEncoding(profile);
       const encoded = await this._visionEncodeRegion(raster.canvas, null, { mimeType: encoding.mimeType, quality: Math.min(0.9, encoding.quality + 0.05) });
       const zoom = session.registerZoom(region.keyframeRegion, plan.width, plan.height);
+      session.latestDecisionFrame = {
+        id: zoom.id,
+        kind: 'zoom',
+        dataUrl: encoded.dataUrl,
+        mimeType: encoding.mimeType,
+        width: plan.width,
+        height: plan.height,
+        cssWidth: region.cssRegion.width,
+        cssHeight: region.cssRegion.height,
+        url: session.keyframe?.url || '',
+        epoch: session.epoch,
+        coordinates: session.coordinates,
+        zoomed: true,
+        canvas: raster?.canvas || null,
+      };
       session.pendingZooms.push({
         id: zoom.id, kind: 'zoom', dataUrl: encoded.dataUrl,
         note: visionZoomNote(zoom, session.keyframe, region.keyframeRegion, { coordinates: session.coordinates }),
@@ -1630,6 +1683,58 @@ export function installVisionRuntime(AgentClass, { trace = null } = {}) {
   /** The vision half of _pruneOldImages. */
   proto._visionPruneImages = function _visionPruneImages(messages) {
     return pruneVisionImages(messages);
+  };
+
+  /** Returns the active epoch's latest live frame adapted for Stage-1 vision decisions (PNG/JPEG re-encode if needed). */
+  proto._visionLatestDecisionFrame = async function _visionLatestDecisionFrame(tabId, capabilities = null) {
+    const session = this._visionSessions?.get(tabId);
+    if (!session || session.observationFailed === true) return null;
+    const hasLiveKeyframe = !!session.keyframe && !!session.images?.has?.(session.keyframe.id);
+    const isLiveFrame = candidate => !!candidate
+      && candidate.epoch === session.epoch
+      && (candidate.id ? !!session.images?.has?.(candidate.id) : hasLiveKeyframe);
+    const frame = isLiveFrame(session.latestDecisionFrame)
+      ? session.latestDecisionFrame
+      : (isLiveFrame(session.latestViewportDecisionFrame) ? session.latestViewportDecisionFrame : null);
+    if (!frame) return null;
+    const needsPngOrJpeg = capabilities?.imageProtocol === 'typesafe_assets' || capabilities?.requirePngOrJpeg === true;
+    if (frame.needsEncode || (needsPngOrJpeg && !/^data:image\/(?:png|jpe?g);base64,/i.test(String(frame.dataUrl || '')))) {
+      if (!frame.canvas || typeof this._visionEncodeRegion !== 'function') return null;
+      try {
+        const reencoded = await this._visionEncodeRegion(frame.canvas, null, { mimeType: 'image/jpeg', quality: 0.85 });
+        if (!reencoded?.dataUrl) return null;
+        return {
+          id: frame.id,
+          kind: frame.kind,
+          dataUrl: reencoded.dataUrl,
+          mimeType: 'image/jpeg',
+          width: frame.width,
+          height: frame.height,
+          cssWidth: frame.cssWidth,
+          cssHeight: frame.cssHeight,
+          url: frame.url,
+          epoch: frame.epoch,
+          coordinates: frame.coordinates,
+          zoomed: !!frame.zoomed,
+        };
+      } catch {
+        return null;
+      }
+    }
+    return {
+      id: frame.id,
+      kind: frame.kind,
+      dataUrl: frame.dataUrl,
+      mimeType: frame.mimeType,
+      width: frame.width,
+      height: frame.height,
+      cssWidth: frame.cssWidth,
+      cssHeight: frame.cssHeight,
+      url: frame.url,
+      epoch: frame.epoch,
+      coordinates: frame.coordinates,
+      zoomed: !!frame.zoomed,
+    };
   };
 }
 
