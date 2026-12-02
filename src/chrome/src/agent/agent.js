@@ -10182,32 +10182,54 @@ export class Agent extends LoopDetector {
         decisionKey = this._semanticDecisionKey(settings);
         const chunks = settings ? semanticBatchChunks(open.map(index => data[index]), SEMANTIC_BATCH_LIMITS.decision) : [];
         if (chunks.length) {
+          const initialOpen = open.slice();
+          const chunkIndexes = chunks.map(chunk => chunk.map(position => initialOpen[position]));
+          const batchAbort = new AbortController();
+          const onRunAbort = () => batchAbort.abort(runSignal?.reason);
+          if (runSignal) {
+            if (runSignal.aborted) batchAbort.abort(runSignal.reason);
+            else runSignal.addEventListener('abort', onRunAbort, { once: true });
+          }
           let cursor = 0;
+          let firstError = null;
           const worker = async () => {
-            while (!stopped()) {
+            while (!stopped() && !firstError) {
               const pos = cursor++;
-              if (pos >= chunks.length) return;
-              const indexes = chunks[pos].map(position => open[position]);
-              const verdict = await this.evaluateSystemOne(tabId, createSystemOneJudge({ timeoutMs: 4000, maxRetries: 0 }), {
-                config: settings.decisionConfig, apiKey: settings.typesafeApiKey, signal: runSignal,
-                state: { context: wrapSystemOneData(boundedSystemOneText(redactSystemOneText(JSON.stringify({
-                  request: trusted, items: indexes.map(index => data[index]) })), 12000)) },
-                questions: semanticSystemOneBatchQuestions(kind, indexes.length),
-              }, context);
-              // A background read whose run ended or moved on while the request
-              // was in flight keeps nothing from it.
-              if (background && stopped()) return;
-              let sure = 0;
-              indexes.forEach((index, position) => {
-                const answer = verdict.answers?.[`item_${position}`];
-                const choice = confidentChoice(answer, spec.authorizing.includes(answer?.choice) ? 0.85 : 0.7);
-                if (choice) { sure += 1; remember(index, { choice, evidence: '', source: 'decision_model' }); }
-              });
-              this.recordSystemOneVerdict(tabId, { decision: sure ? 'semantic' : 'fallback',
-                reason: sure === indexes.length ? kind : `${kind}_low_confidence`, model: verdict.model }, context);
+              if (pos >= chunkIndexes.length) return;
+              const indexes = chunkIndexes[pos];
+              try {
+                const verdict = await this.evaluateSystemOne(tabId, createSystemOneJudge({ timeoutMs: 4000, maxRetries: 0 }), {
+                  config: settings.decisionConfig, apiKey: settings.typesafeApiKey, signal: batchAbort.signal,
+                  state: { context: wrapSystemOneData(boundedSystemOneText(redactSystemOneText(JSON.stringify({
+                    request: trusted, items: indexes.map(index => data[index]) })), 12000)) },
+                  questions: semanticSystemOneBatchQuestions(kind, indexes.length),
+                }, context);
+                // A background read whose run ended or moved on while the request
+                // was in flight keeps nothing from it.
+                if (firstError || (background && stopped())) return;
+                let sure = 0;
+                indexes.forEach((index, position) => {
+                  const answer = verdict.answers?.[`item_${position}`];
+                  const choice = confidentChoice(answer, spec.authorizing.includes(answer?.choice) ? 0.85 : 0.7);
+                  if (choice) { sure += 1; remember(index, { choice, evidence: '', source: 'decision_model' }); }
+                });
+                this.recordSystemOneVerdict(tabId, { decision: sure ? 'semantic' : 'fallback',
+                  reason: sure === indexes.length ? kind : `${kind}_low_confidence`, model: verdict.model }, context);
+              } catch (err) {
+                if (!firstError) {
+                  firstError = err;
+                  batchAbort.abort(err);
+                }
+                return;
+              }
             }
           };
-          await Promise.all(Array.from({ length: Math.min(3, chunks.length) }, worker));
+          try {
+            await Promise.allSettled(Array.from({ length: Math.min(3, chunkIndexes.length) }, worker));
+          } finally {
+            runSignal?.removeEventListener?.('abort', onRunAbort);
+          }
+          if (firstError) throw firstError;
         }
       } catch (error) {
         if (this._isCostAllowanceError(error) || stopped()) throw error;
@@ -17086,10 +17108,11 @@ Rules: no prose intro, no conclusion, no "this screenshot shows...", no layout d
     const preflight = [];
     const seenPermGrants = new Map();
     const curUrl = await this._currentUrl(tabId);
-    let gateDisabled = !!this._skipPermissionGate;
+    const scheduledBypassesGate = this.scheduledRunPolicies?.get?.(tabId)?.requireConsequentialConfirmation === false;
+    let gateDisabled = !!this._skipPermissionGate || scheduledBypassesGate;
     if (!gateDisabled) {
       await this._ensureGateSetting();
-      gateDisabled = !!this._skipPermissionGate;
+      gateDisabled = !!this._skipPermissionGate || scheduledBypassesGate;
     }
     const permHydrated = { done: false };
     const ensurePermHydrated = async () => {
@@ -17099,19 +17122,18 @@ Rules: no prose intro, no conclusion, no "this screenshot shows...", no layout d
     };
 
     for (let k = 0; k < spanCalls.length; k++) {
-      const toolIndex = startIndex + k;
       const tc = spanCalls[k];
       const fnName = tc.function?.name || '';
       if (this._checkAbort(tabId)) {
         const value = '[Stopped by user before executing requested tool calls.]';
-        this._appendSyntheticToolResults(tabId, toolCalls, toolIndex, messages, onUpdate, step, () => ({
+        this._appendSyntheticToolResults(tabId, toolCalls, startIndex, messages, onUpdate, step, () => ({
           success: false, cancelled: true, dispatched: false, noDispatch: true, outcomeUnknown: false, error: value,
         }));
         onUpdate('warning', { message: 'Stopped by user.' });
         return { control: { action: 'abort', value } };
       }
       if (this._hasPendingSteering(tabId) || await this._refreshPageFeedbackForCall(tabId, tc, onUpdate)) {
-        this._appendSyntheticToolResults(tabId, toolCalls, toolIndex, messages, onUpdate, step, () => ({
+        this._appendSyntheticToolResults(tabId, toolCalls, startIndex, messages, onUpdate, step, () => ({
           success: false, skipped: true, dispatched: false, noDispatch: true,
           pageFeedbackPending: this._hasPendingPageFeedback(tabId),
           error: 'Skipped because the user steered the current task or the browser changed. Reconsider remaining actions using the latest feedback.',
@@ -17211,10 +17233,10 @@ Rules: no prose intro, no conclusion, no "this screenshot shows...", no layout d
       }
       if (aborted) {
         if (this._hasPendingSteering(tabId) && !this._checkAbort(tabId)) {
-          return { control: skipSteeredPermissionWait(toolIndex) };
+          return { control: skipSteeredPermissionWait(startIndex) };
         }
         const value = '[Stopped by user before executing requested tool calls.]';
-        this._appendSyntheticToolResults(tabId, toolCalls, toolIndex, messages, onUpdate, step, () => ({
+        this._appendSyntheticToolResults(tabId, toolCalls, startIndex, messages, onUpdate, step, () => ({
           success: false, cancelled: true, error: value,
         }));
         onUpdate('warning', { message: 'Stopped by user.' });

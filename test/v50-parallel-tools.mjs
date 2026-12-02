@@ -235,4 +235,49 @@ for (const build of ['chrome', 'firefox']) {
       api.scripting = origScripting;
     }
   });
+
+  test(`${build}: _executeParallelSafeSpan closes all span calls on later steering and honors scheduled permission bypass`, async () => {
+    const agentUrl = pathToFileURL(path.join(ROOT, `src/${build}/src/agent/agent.js`)).href;
+    const { Agent } = await import(agentUrl);
+
+    // 1. Steering arriving on second call closes BOTH c1 and c2.
+    const a1 = new Agent({ provider: { model: 'gpt-4o', chat: async () => ({ content: '' }) } });
+    a1._currentUrl = async () => 'https://example.com';
+    a1._skipPermissionGate = true;
+    let feedbackCalls = 0;
+    a1._refreshPageFeedbackForCall = async () => {
+      feedbackCalls += 1;
+      return feedbackCalls === 2;
+    };
+    let executed = 0;
+    a1.executeTool = async () => { executed += 1; return { success: true }; };
+    const m1 = [];
+    const c12 = [
+      { id: 'c1', function: { name: 'fetch_url', arguments: '{"url":"https://a.example/1"}' } },
+      { id: 'c2', function: { name: 'fetch_url', arguments: '{"url":"https://b.example/2"}' } },
+    ];
+    const r1 = await a1._executeToolBatchInner(201, c12, m1, () => {}, { model: 'gpt-4o' }, '', new Set(['fetch_url']), 1, {}, null, { active: null });
+    assert.equal(r1.action, 'continue');
+    assert.equal(executed, 0);
+    assert.deepEqual(m1.filter(m => m.role === 'tool').map(m => m.tool_call_id), ['c1', 'c2']);
+
+    // 2. Scheduled run with requireConsequentialConfirmation: false skips _promptPermission.
+    const a2 = new Agent({ provider: { model: 'gpt-4o', chat: async () => ({ content: '' }) } });
+    a2._currentUrl = async () => 'https://example.com';
+    a2._skipPermissionGate = false;
+    a2._ensureGateSetting = async () => false;
+    a2.scheduledRunPolicies.set(202, { requireConsequentialConfirmation: false });
+    let prompts = 0;
+    a2.permissions = {
+      hydrate: async () => {},
+      check: () => ({ allowed: false, needsPrompt: true }),
+      record: async () => {},
+    };
+    a2._promptPermission = async () => { prompts += 1; return 'once'; };
+    a2.executeTool = async (_t, _n, args) => ({ success: true, url: args.url, text: 'ok' });
+    const m2 = [];
+    await a2._executeToolBatchInner(202, c12, m2, () => {}, { model: 'gpt-4o' }, '', new Set(['fetch_url']), 1, {}, null, { active: null });
+    assert.equal(prompts, 0, 'scheduledBypassesGate must skip permission prompts');
+    assert.deepEqual(m2.filter(m => m.role === 'tool').map(m => m.tool_call_id), ['c1', 'c2']);
+  });
 }
