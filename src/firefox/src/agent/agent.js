@@ -6182,6 +6182,7 @@ export class Agent extends LoopDetector {
     else this._monitoringRetryStarts.delete(tabId);
     this._failureRecovery.clear(tabId);
     this._jevSessions?.delete(tabId);
+    this._preReadAttemptedCaptions?.delete(tabId);
     for (const [id, pending] of this._jevPendingCalls || []) if (pending.tabId === tabId) this._jevPendingCalls.delete(id);
     this._systemOneGenerations ??= new Map();
     this._systemOneGenerations.set(tabId, (this._systemOneGenerations.get(tabId) || 0) + 1);
@@ -10181,7 +10182,7 @@ export class Agent extends LoopDetector {
       if (!session) { session = new JevFastSession(); this._jevSessions.set(tabId, session); }
       const visionSession = this._visionSessions?.get(tabId);
       const screenKey = visionSession
-        ? `vision:${visionSession.epoch}:${Number(visionSession.screenVersion) || 0}`
+        ? `vision:${visionSession.epoch}:${Number(visionSession.significantScreenVersion) || 0}`
         : null;
       if (screenKey && session.fallbackContext !== screenKey) {
         session.fallbackCount = 0;
@@ -10213,6 +10214,7 @@ export class Agent extends LoopDetector {
           protocol,
           ...(meta?.actionChoice ? { actionChoice: meta.actionChoice } : {}),
           ...(meta?.actionConfidence != null ? { actionConfidence: meta.actionConfidence } : {}),
+          ...(meta?.candidateConfidence != null ? { candidateConfidence: meta.candidateConfidence } : {}),
           ...(meta?.boxConfidence != null ? { boxConfidence: meta.boxConfidence } : {}),
           ...(meta?.screenState ? { screenState: meta.screenState } : {}),
           ...(meta?.candidateCount != null ? { candidateCount: meta.candidateCount } : {}),
@@ -10235,6 +10237,9 @@ export class Agent extends LoopDetector {
       }
       if (candidatesMeta?.hasPasswordField === true) {
         return fallback('sensitive_screen', STAGE2_ESCALATIONS.LLM_CLARIFY_OR_GUARD, { candidateCount: candidates.length, somUsed: false });
+      }
+      if (candidatesMeta?.focusedKind === 'textbox' && candidatesMeta?.focusedEmpty === true) {
+        return fallback('focused_empty_textbox', STAGE2_ESCALATIONS.LLM_COMPOSE_VALUES, { candidateCount: candidates.length, somUsed: false });
       }
 
       const somFrame = typeof this._visionRenderSomDecisionFrame === 'function'
@@ -10321,6 +10326,7 @@ export class Agent extends LoopDetector {
         ...(decision.meta?.screenState ? { screenState: decision.meta.screenState } : {}),
         ...(decision.meta?.actionChoice ? { actionChoice: decision.meta.actionChoice } : {}),
         ...(decision.meta?.actionConfidence != null ? { actionConfidence: decision.meta.actionConfidence } : {}),
+        ...(decision.meta?.candidateConfidence != null ? { candidateConfidence: decision.meta.candidateConfidence } : {}),
       }, context);
       return this._jevResultForCall(tabId, session, decision.calls[0]);
     } catch (error) {
@@ -29494,6 +29500,18 @@ Rules: no prose intro, no conclusion, no "this screenshot shows...", no layout d
   // already read. Nothing is read without a decision model, and nothing waits.
   _preReadControlCaptions(tabId, pageContent, url = '') {
     if (typeof pageContent !== 'string' || !pageContent) return;
+    this._preReadAttemptedCaptions ??= new Map();
+    let attempted = this._preReadAttemptedCaptions.get(tabId);
+    if (!attempted) {
+      attempted = new Set();
+      this._preReadAttemptedCaptions.set(tabId, attempted);
+    }
+    const trackAttempted = (prefix, list) => {
+      for (const item of list) {
+        attempted.add(`${prefix}:${item}`);
+        if (attempted.size > 512) attempted.delete(attempted.values().next().value);
+      }
+    };
     const names = [];
     const role = /^\s*(?:button|menuitem|menuitemcheckbox|menuitemradio|tab|option|switch|checkbox|radio)\s+("(?:[^"\\]|\\.)*")/gm;
     for (const match of pageContent.slice(0, 60000).matchAll(role)) {
@@ -29503,15 +29521,22 @@ Rules: no prose intro, no conclusion, no "this screenshot shows...", no layout d
       if (caption && caption.length <= 200) names.push(caption);
     }
     const captions = [...new Set(names)];
-    const unread = captions.filter(caption => this._controlEffectReading(caption) === null).slice(0, 48);
-    if (unread.length) this._readPageTexts(tabId, 'control_effect', unread, {}, { maxChars: 200, mainModel: false }).catch(() => {});
+    const unread = captions
+      .filter(caption => !attempted.has(`ce:${caption}`) && this._controlEffectReading(caption) === null)
+      .slice(0, 48);
+    if (unread.length) {
+      trackAttempted('ce', unread);
+      this._readPageTexts(tabId, 'control_effect', unread, {}, { maxChars: 200, mainModel: false }).catch(() => {});
+    }
     // On a page whose sends the recipient guard checks, the same names are
     // read for that guard too.
     let guarded = false;
     try { guarded = this._recipientGuardChecksControls(getMessageRecipientGuardPolicy(url)); } catch {}
     const unreadMessaging = guarded
-      ? captions.filter(caption => this._pageTextReading('message_control', caption) === null).slice(0, 48) : [];
+      ? captions.filter(caption => !attempted.has(`mc:${caption}`) && this._pageTextReading('message_control', caption) === null).slice(0, 48)
+      : [];
     if (unreadMessaging.length) {
+      trackAttempted('mc', unreadMessaging);
       this._readPageTexts(tabId, 'message_control', unreadMessaging, {}, { maxChars: 400, mainModel: false }).catch(() => {});
     }
   }

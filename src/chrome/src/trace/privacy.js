@@ -365,7 +365,7 @@ export function projectTraceEventData(kind, data, { includeContent = false } = {
     if (typeof candidateId === 'string' && /^[a-z0-9_]{1,16}$/i.test(candidateId)) {
       extra.candidateId = candidateId;
     }
-    for (const key of ['boxConfidence', 'actionConfidence']) {
+    for (const key of ['boxConfidence', 'actionConfidence', 'candidateConfidence']) {
       const value = data.extra?.[key];
       if (typeof value === 'number' && Number.isFinite(value) && value >= 0 && value <= 1) {
         extra[key] = value;

@@ -516,6 +516,17 @@ export function visionDomProbe(request) {
           const sensitive = isPwd || /^(?:current-password|new-password|one-time-code|cc-)/.test(ac)
             || /password|passwd|passcode|\botp\b|secret|card.?number|\bcvv\b|\bcvc\b|\bssn\b/i.test(`${label} ${idName}`);
           const kind = kindOfCand(el, role);
+          let inLandmark = false;
+          for (let n = el, d = 0; n && d < 12; n = up(n), d++) {
+            if (n.nodeType === 1 && typeof n.matches === 'function') {
+              try {
+                if (n.matches('nav,aside,header,[role="navigation"],[role="dialog"],[role="alertdialog"]')) {
+                  inLandmark = true;
+                  break;
+                }
+              } catch (e) {}
+            }
+          }
           rawCands.push({
             kind,
             role: role || '',
@@ -526,6 +537,7 @@ export function visionDomProbe(request) {
             focused: el === activeEl,
             sensitive,
             isPwd,
+            inLandmark,
           });
         });
         root.querySelectorAll('*').forEach(host => { if (host.shadowRoot) walkCands(host.shadowRoot); });
@@ -538,10 +550,43 @@ export function visionDomProbe(request) {
       deduped.push(c);
     }
     const totalVisible = deduped.length;
-    const scoreCand = c => (c.focused ? 100 : 0) + (c.kind === 'textbox' ? 40 : 0) + (c.label ? 20 : 0) + (c.kind === 'button' ? 10 : 0);
-    const capped = deduped.length > 24
-      ? deduped.slice().sort((a, b) => scoreCand(b) - scoreCand(a)).slice(0, 24)
-      : deduped.slice();
+    const freq = new Map();
+    for (const c of deduped) {
+      if (!c.label) continue;
+      const k = `${c.kind}:${c.label.toLowerCase()}`;
+      freq.set(k, (freq.get(k) || 0) + 1);
+    }
+    const scoreCand = c => (c.focused ? 100 : 0)
+      + (c.kind === 'textbox' ? 40 : 0)
+      + (c.label && freq.get(`${c.kind}:${c.label.toLowerCase()}`) === 1 ? 30 : 0)
+      + (c.inLandmark ? 20 : 0)
+      + (c.label ? 15 : 0)
+      + (c.kind === 'button' ? 10 : 0);
+    let capped;
+    if (deduped.length > 24) {
+      const perKeySeen = new Map();
+      const primaryPool = [];
+      const extraPool = [];
+      for (const c of deduped) {
+        if (c.focused || !c.label) {
+          primaryPool.push(c);
+          continue;
+        }
+        const k = `${c.kind}:${c.label.toLowerCase()}`;
+        const n = perKeySeen.get(k) || 0;
+        perKeySeen.set(k, n + 1);
+        if (n < 2) primaryPool.push(c);
+        else extraPool.push(c);
+      }
+      primaryPool.sort((a, b) => scoreCand(b) - scoreCand(a));
+      capped = primaryPool.slice(0, 24);
+      if (capped.length < 24 && extraPool.length) {
+        extraPool.sort((a, b) => scoreCand(b) - scoreCand(a));
+        capped = capped.concat(extraPool.slice(0, 24 - capped.length));
+      }
+    } else {
+      capped = deduped.slice();
+    }
     capped.sort((a, b) => (Math.abs(a.rect.y - b.rect.y) > 6 ? a.rect.y - b.rect.y : a.rect.x - b.rect.x));
     const hasPasswordField = deduped.some(c => c.isPwd);
     let focusedKind = '';

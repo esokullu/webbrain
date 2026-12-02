@@ -48,6 +48,7 @@ for (const build of ['chrome', 'firefox']) {
         boxConfidence: 0.94,
         actionChoice: 'click_candidate',
         actionConfidence: 0.82,
+        candidateConfidence: 0.91,
         screenState: 'ready',
         candidateId: '3',
         candidateCount: 12,
@@ -75,6 +76,7 @@ for (const build of ['chrome', 'firefox']) {
       boxConfidence: 0.94,
       actionChoice: 'click_candidate',
       actionConfidence: 0.82,
+      candidateConfidence: 0.91,
       screenState: 'ready',
       candidateId: '3',
       candidateCount: 12,
@@ -86,10 +88,11 @@ for (const build of ['chrome', 'firefox']) {
     const invalidBounds = projectTraceEventData('note', {
       step: 1,
       note: 'system_one',
-      extra: { boxConfidence: 1.5, actionConfidence: -0.1, actionChoice: 'bad space choice', screenState: 'invalid space', candidateId: 'bad id', candidateCount: -5, somUsed: 'yes', autoZoomed: 'yes', stage2: 'has space invalid' },
+      extra: { boxConfidence: 1.5, actionConfidence: -0.1, candidateConfidence: 2, actionChoice: 'bad space choice', screenState: 'invalid space', candidateId: 'bad id', candidateCount: -5, somUsed: 'yes', autoZoomed: 'yes', stage2: 'has space invalid' },
     });
     assert.equal(invalidBounds.extra.boxConfidence, undefined);
     assert.equal(invalidBounds.extra.actionConfidence, undefined);
+    assert.equal(invalidBounds.extra.candidateConfidence, undefined);
     assert.equal(invalidBounds.extra.actionChoice, undefined);
     assert.equal(invalidBounds.extra.screenState, undefined);
     assert.equal(invalidBounds.extra.candidateId, undefined);

@@ -220,7 +220,7 @@ for (const build of ['chrome', 'firefox']) {
     const calls = [];
     agent._semanticDecisions = async (_tab, kind, { items }, options) => {
       calls.push({ kind, texts: items.map(item => item.text), mainModel: options.mainModel });
-      return items.map(item => ({ choice: read(item.text), evidence: item.text, source: 'decision_model' }));
+      return items.map(item => (item.text === 'Belirsiz' ? null : { choice: read(item.text), evidence: item.text, source: 'decision_model' }));
     };
     const tree = [
       'region [ref_1]',
@@ -235,10 +235,16 @@ for (const build of ['chrome', 'firefox']) {
     await new Promise(resolve => setTimeout(resolve, 0));
     assert.deepEqual(calls, [{ kind: 'control_effect', texts: ['Daha fazla', 'Sil', 'Bildirimler', 'Say "hi"'], mainModel: false }]);
     assert.equal(agent._controlEffectReading('Sil'), 'delete_one');
-    // Captions already read are not asked again; nothing waits for the read.
-    agent._preReadControlCaptions(1, tree);
+    // Captions already read (or attempted with low confidence) are not asked again in the same tab run.
+    agent._preReadControlCaptions(1, tree + '\n  button "Belirsiz" [ref_8]');
     await new Promise(resolve => setTimeout(resolve, 0));
-    assert.equal(calls.length, 1);
+    assert.equal(calls.length, 2);
+    assert.deepEqual(calls[1].texts, ['Belirsiz']);
+    // Reading stays null for "Belirsiz", yet calling _preReadControlCaptions again does NOT re-send it.
+    assert.equal(agent._controlEffectReading('Belirsiz'), null);
+    agent._preReadControlCaptions(1, tree + '\n  button "Belirsiz" [ref_8]');
+    await new Promise(resolve => setTimeout(resolve, 0));
+    assert.equal(calls.length, 2);
     assert.equal(agent._preReadControlCaptions(1, null), undefined);
   });
 }

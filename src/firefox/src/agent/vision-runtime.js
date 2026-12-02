@@ -1219,7 +1219,7 @@ export function installVisionRuntime(AgentClass, { trace = null } = {}) {
       const encoded = await this._visionEncodeRegion(frame.raster.canvas, region, { mimeType: encoding.mimeType, quality: encoding.quality });
       encodedPatches.push({ region, encoded });
     }
-    const patches = session.registerPatches(plan.regions.map(regionLabel), frame.raster.pixels, { lookedOnly });
+    const patches = session.registerPatches(plan.regions.map(regionLabel), frame.raster.pixels, { lookedOnly, changedRatio: d.changedRatio });
     session.latestDecisionFrame = {
       id: '',
       kind: 'patch_composite',

@@ -300,10 +300,33 @@ for (const build of ['chrome', 'firefox']) {
     assert.equal(repeatSameScreen, null);
     assert.equal(evalCount, 1);
 
-    // Advancing screenVersion re-arms Stage-1 routing cleanly.
-    vs.registerPatches([{ x: 100, y: 100, width: 120, height: 80, label: '0,0 120x80' }], null);
+    // Tiny patches (< 3% changedRatio) must NOT advance significantScreenVersion or re-trigger Stage-1.
+    const sigBeforeTiny = vs.significantScreenVersion;
+    vs.registerPatches([{ x: 100, y: 100, width: 20, height: 20, label: '0,0 20x20' }], null, { changedRatio: 0.001 });
+    assert.equal(vs.significantScreenVersion, sigBeforeTiny);
+    const repeatOnTinyPatch = await agent._maybeV50VisionDecisionTurn(tabId, 'Click New Post', [], 'act', allowed, {}, null);
+    assert.equal(repeatOnTinyPatch, null);
+    assert.equal(evalCount, 1);
+
+    // Significant change advances significantScreenVersion and re-arms Stage-1 routing cleanly.
+    vs.registerPatches([{ x: 100, y: 100, width: 120, height: 80, label: '0,0 120x80' }], null, { changedRatio: 0.05 });
+    assert.equal(vs.significantScreenVersion, sigBeforeTiny + 1);
     const nextScreenTurn = await agent._maybeV50VisionDecisionTurn(tabId, 'Click New Post', [], 'act', allowed, {}, null);
     assert.equal(nextScreenTurn?.toolCalls?.[0]?.function?.name, 'click_at');
+
+    // Empty focused textbox yields immediately (0 ms, no Stage-1 call) to Stage-2 composition.
+    vs.registerPatches([{ x: 105, y: 105, width: 120, height: 80, label: '0,0 120x80' }], null, { changedRatio: 0.05 });
+    const evalsBeforeEmptyBox = evalCount;
+    const origTargets = agent._visionLatestDecisionTargets;
+    agent._visionLatestDecisionTargets = async () => ({
+      candidates: somCandidates,
+      meta: { hasModal: true, focusedKind: 'textbox', focusedEmpty: true, hasPasswordField: false, totalVisible: 1 },
+    });
+    const emptyBoxTurn = await agent._maybeV50VisionDecisionTurn(tabId, 'Type message', [], 'act', allowed, {}, null);
+    assert.equal(emptyBoxTurn, null);
+    assert.equal(evalCount, evalsBeforeEmptyBox);
+    assert.equal(verdicts.at(-1).reason, 'focused_empty_textbox');
+    agent._visionLatestDecisionTargets = origTargets;
 
     // Passive/automatic page feedback without superseding handoff must NOT disable Stage-1 vision routing.
     vs.registerPatches([{ x: 110, y: 110, width: 120, height: 80, label: '0,0 120x80' }], null);
@@ -467,7 +490,7 @@ for (const build of ['chrome', 'firefox']) {
 
     // Advancing to a new vision frame resets fallbackCount after prior fallbacks blocked the previous frame.
     const activeSession = agent._jevSessions.get(tabId);
-    activeSession.fallbackContext = `vision:${vs.epoch}:${vs.screenVersion}`;
+    activeSession.fallbackContext = `vision:${vs.epoch}:${vs.significantScreenVersion}`;
     activeSession.recordFallback();
     activeSession.recordFallback();
     assert.equal(activeSession.fallbackBlocked, true);
@@ -522,6 +545,7 @@ for (const build of ['chrome', 'firefox']) {
     const tsReq = visionMod.buildV50VisionSomRequest({ task: 'Publish post', frame: somFrame, candidates: cands, capabilities: jev14Caps });
     assert.equal(tsReq.escalated, null);
     assert.equal(tsReq.assets?.screen_img?.format, 'jpeg');
+    assert.equal(tsReq.questions.screen_state.criteria.loading, undefined);
 
     const allowed = new Set(['click_at', 'scroll_at', 'press_keys', 'wait']);
     // Coordinates scale accurately from CSS viewport (640x360) to frame pixels (1280x720) -> 465*2=930, 238*2=476.
@@ -534,6 +558,25 @@ for (const build of ['chrome', 'firefox']) {
     assert.equal(pick2.kind, 'tools');
     assert.deepEqual(pick2.calls[0], { name: 'click_at', args: { x: 930, y: 476 } });
     assert.equal(pick2.meta.candidateId, '2');
+
+    // Dual-lock calibration: 0.72 action + >= 0.85 candidate_id clicks directly; weak candidate_id escalates.
+    const dualLockOk = visionMod.decideV50VisionSomStep({
+      answers: { screen_state: sure('ready', 0.90), action: sure('click_candidate', 0.72), candidate_id: sure('2', 0.90) },
+      frame: somFrame,
+      candidates: cands,
+      allowedTools: allowed,
+    });
+    assert.equal(dualLockOk.kind, 'tools');
+    assert.deepEqual(dualLockOk.calls[0], { name: 'click_at', args: { x: 930, y: 476 } });
+
+    const dualLockWeakCand = visionMod.decideV50VisionSomStep({
+      answers: { screen_state: sure('ready', 0.90), action: sure('click_candidate', 0.72), candidate_id: sure('2', 0.78) },
+      frame: somFrame,
+      candidates: cands,
+      allowedTools: allowed,
+    });
+    assert.equal(dualLockWeakCand.kind, 'escalate');
+    assert.equal(dualLockWeakCand.reason, 'low_confidence_vision_action');
 
     // Sensitive candidate and password fields always escalate.
     const sensCand = visionMod.decideV50VisionSomStep({
@@ -555,25 +598,15 @@ for (const build of ['chrome', 'firefox']) {
     assert.equal(pwdScreen.kind, 'escalate');
     assert.equal(pwdScreen.reason, 'sensitive_screen');
 
-    // Loading state allows at most 1 bounded wait, never repeating after waitCount >= 1 or consecutive wait.
-    const wait1 = visionMod.decideV50VisionSomStep({
+    // Unexpected loading/escalate screen_state never emits wait; escalates cleanly instead.
+    const stateEsc = visionMod.decideV50VisionSomStep({
       answers: { screen_state: sure('loading', 0.92), action: sure('escalate_llm', 0.9) },
       frame: somFrame,
       candidates: cands,
       allowedTools: allowed,
-      waitCount: 0,
     });
-    assert.equal(wait1.kind, 'tools');
-    assert.equal(wait1.calls[0].name, 'wait');
-    const wait2 = visionMod.decideV50VisionSomStep({
-      answers: { screen_state: sure('loading', 0.92), action: sure('escalate_llm', 0.9) },
-      frame: somFrame,
-      candidates: cands,
-      allowedTools: allowed,
-      waitCount: 1,
-    });
-    assert.equal(wait2.kind, 'escalate');
-    assert.equal(wait2.reason, 'loading_wait_exhausted');
+    assert.equal(stateEsc.kind, 'escalate');
+    assert.equal(stateEsc.reason, 'vision_state_escalate');
 
     // Visual completion requires prior actions before returning verify.
     const doneNoAct = visionMod.decideV50VisionSomStep({
