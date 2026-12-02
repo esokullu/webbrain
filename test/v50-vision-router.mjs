@@ -357,5 +357,20 @@ for (const build of ['chrome', 'firefox']) {
     vs.latestDecisionFrame = composite;
     vs.latestViewportDecisionFrame = composite;
     assert.equal(await agent._visionLatestDecisionFrame(tabId, jev14Caps), null);
+
+    // Failed post-batch observation must also invalidate cached live decision frames.
+    const kf3 = vs.registerKeyframe({ imageWidth: 1280, imageHeight: 720, cssWidth: 1280, cssHeight: 720, devicePixelRatio: 1, url: 'https://v.example' }, null);
+    const liveKfFrame = {
+      id: kf3.id, kind: 'keyframe', dataUrl: SAMPLE_PNG, mimeType: 'image/png',
+      width: 1280, height: 720, cssWidth: 1280, cssHeight: 720, url: 'https://v.example',
+      epoch: kf3.epoch, coordinates: 'pixel', zoomed: false,
+    };
+    vs.latestDecisionFrame = liveKfFrame;
+    vs.latestViewportDecisionFrame = liveKfFrame;
+    assert.equal((await agent._visionLatestDecisionFrame(tabId, jev14Caps))?.id, kf3.id);
+    vs.observationFailed = true;
+    assert.equal(await agent._visionLatestDecisionFrame(tabId, jev14Caps), null);
+    vs.observationFailed = false;
+    assert.equal((await agent._visionLatestDecisionFrame(tabId, jev14Caps))?.id, kf3.id);
   });
 }

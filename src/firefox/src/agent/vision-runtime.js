@@ -1688,7 +1688,7 @@ export function installVisionRuntime(AgentClass, { trace = null } = {}) {
   /** Returns the active epoch's latest live frame adapted for Stage-1 vision decisions (PNG/JPEG re-encode if needed). */
   proto._visionLatestDecisionFrame = async function _visionLatestDecisionFrame(tabId, capabilities = null) {
     const session = this._visionSessions?.get(tabId);
-    if (!session) return null;
+    if (!session || session.observationFailed === true) return null;
     const hasLiveKeyframe = !!session.keyframe && !!session.images?.has?.(session.keyframe.id);
     const isLiveFrame = candidate => !!candidate
       && candidate.epoch === session.epoch
