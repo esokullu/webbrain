@@ -14,10 +14,15 @@ import { installPageFeedback, beforePageAgentDispatch, hasPageAgentDispatchOwner
 import { JEV_FAST_KEYS, JEV_CLASSIFIER_THRESHOLD, JEV_BROWSER_THRESHOLD, confidentChoice, buildJevBrowserRequest, decideJevBrowser, jevVisualInputRequiresMainModel, JevFastSession } from './systemone-fast.js';
 import {
   V50_ACTION_THRESHOLD,
+  STAGE2_ESCALATIONS,
   buildV50AxDecisionRequest,
   classifyStage2Escalation,
   decideV50AxStep,
 } from './decision-router.js';
+import {
+  buildV50VisionDecisionRequest,
+  decideV50VisionStep,
+} from './decision-vision.js';
 import {
   applyResearchTriage,
   buildResearchTriageRequest,
@@ -10094,9 +10099,111 @@ export class Agent extends LoopDetector {
     return `[V50 RESEARCH BATCH HINT: Multiple explicit URLs detected (${batchUrls.length}). Emit fetch_url (or research_url for JS-heavy pages) calls for these exact URLs in the same turn so they execute concurrently. Never fabricate URLs not given by the user or retrieved in tool output.]`;
   }
 
+  async _maybeV50VisionDecisionTurn(tabId, task, messages, mode, allowed, provider, costState, runOptions = {}, recovery = null) {
+    if (this._steeringRuns.get(tabId)?.acceptedIds.size || this._pageFeedbackRuns?.get(tabId)?.revision) return null;
+    const context = this.systemOneContext(tabId);
+    if (!['act', 'dev'].includes(mode) || this._checkAbort(tabId)) return null;
+    let session;
+    try {
+      const settings = await this._jevSettings(tabId, provider, 'browser');
+      if (!decisionFeatureEnabled(settings?.decisionConfig, 'browser') || !context.isCurrent()) return null;
+      const capabilities = settings.decisionConfig?.capabilities || null;
+      if (capabilities?.images !== true && capabilities?.supportsVision !== true) {
+        this.recordSystemOneVerdict(tabId, { phase: 'vision_fast_turn', decision: 'skip', reason: 'vision_unsupported' }, context);
+        return null;
+      }
+      let skipReason = '';
+      if (recovery) skipReason = 'recovery_turn';
+      else if (runOptions.cloudRun) skipReason = 'cloud_run';
+      else if (this.selectionGroundingScopes.has(tabId)) skipReason = 'selection_grounded';
+      else if (this._isStandaloneChatRun(runOptions)) skipReason = 'standalone_chat';
+      else if (/log.?in|sign.?in|password|passwd|passcode|\b(?:otp|token|secret)\b|one.?time.?code|parola|giriş|oturum|credential|api.?key/i.test(task)) skipReason = 'sensitive_task';
+      if (skipReason) {
+        this.recordSystemOneVerdict(tabId, { phase: 'vision_fast_turn', decision: 'skip', reason: skipReason }, context);
+        return null;
+      }
+      this._jevSessions ??= new Map();
+      session = this._jevSessions.get(tabId);
+      if (!session) { session = new JevFastSession(); this._jevSessions.set(tabId, session); }
+      if (session.disabled || session.fallbackBlocked) return null;
+
+      const protocol = capabilities.imageProtocol || 'image_url';
+      const fallback = (reason, stage2 = STAGE2_ESCALATIONS.LLM_COORDINATE_TARGET) => {
+        session.lastEscalation = { stage2, reason };
+        session.recordFallback();
+        this.recordSystemOneVerdict(tabId, { phase: 'vision_fast_turn', decision: 'fallback', reason, stage2, protocol }, context);
+        return null;
+      };
+
+      const frame = await this._visionLatestDecisionFrame?.(tabId, capabilities);
+      if (!frame) return fallback('no_decision_frame', STAGE2_ESCALATIONS.LLM_COORDINATE_TARGET);
+
+      const taskText = String(task).slice(0, 4000);
+      const req = buildV50VisionDecisionRequest({
+        task: taskText,
+        frame,
+        capabilities,
+        recentActions: session.recentActions,
+        zoomed: !!frame.zoomed,
+      });
+      if (req?.escalated) return fallback(req.escalated.reason, req.escalated.stage2);
+
+      const verdict = await this.evaluateSystemOne(tabId, createSystemOneJudge({ timeoutMs: 2500, maxRetries: 0 }), {
+        config: settings.decisionConfig,
+        apiKey: settings.typesafeApiKey,
+        state: req.state,
+        ...(req.assets ? { assets: req.assets } : {}),
+        questions: req.questions,
+        signal: this._runAbortSignal(tabId),
+      }, context);
+      if (this._checkAbort(tabId) || !context.isCurrent()) return null;
+
+      const decision = decideV50VisionStep({
+        answers: verdict?.answers,
+        frame,
+        capabilities,
+        allowedTools: allowed,
+        zoomed: !!frame.zoomed,
+      });
+      if (decision.kind === 'verify') {
+        session.completionCandidate = true;
+        session.disabled = true;
+        this.recordSystemOneVerdict(tabId, { phase: 'vision_fast_turn', decision: 'verify', reason: 'completion_candidate', model: verdict?.model, protocol }, context);
+        return null;
+      }
+      if (decision.kind === 'escalate') return fallback(decision.reason, decision.stage2);
+      if (decision.kind !== 'tools' || decision.calls.some(call => !allowed.has(call.name))) {
+        return fallback('unsupported_tool', STAGE2_ESCALATIONS.LLM_COMPLEX_UI);
+      }
+
+      session.visionSteps += 1;
+      session.recordAction({ name: decision.calls[0].name, ok: true });
+      this.recordSystemOneVerdict(tabId, {
+        phase: 'vision_fast_turn',
+        decision: 'tools',
+        reason: 'confident',
+        model: verdict?.model,
+        protocol,
+        ...(decision.meta?.boxConfidence != null ? { boxConfidence: decision.meta.boxConfidence } : {}),
+        ...(decision.meta?.autoZoomed != null ? { autoZoomed: decision.meta.autoZoomed } : {}),
+      }, context);
+      return this._jevResultForCall(tabId, session, decision.calls[0]);
+    } catch (error) {
+      const costLimit = this._isCostAllowanceError(error);
+      const reason = costLimit ? 'cost_limit' : systemOneFailureReason(error);
+      const stage2 = classifyStage2Escalation(reason);
+      if (costLimit || isSystemOneResponseContractError(error)) session?.hardStop();
+      else session?.recordFallback();
+      if (session) session.lastEscalation = { stage2, reason };
+      this.recordSystemOneVerdict(tabId, { phase: 'vision_fast_turn', decision: 'fallback', reason, stage2 }, context);
+      return null;
+    }
+  }
+
   async _maybeJevFastTurn(tabId, task, messages, mode, allowed, provider, costState, runOptions = {}, recovery = null) {
-    // The fast path proposes tree-ref actions; a vision run has none.
-    if (this._visionRunState(tabId, mode).active) return null;
+    if (this._visionRunState(tabId, mode).active) {
+      return await this._maybeV50VisionDecisionTurn(tabId, task, messages, mode, allowed, provider, costState, runOptions, recovery);
+    }
     if (this._steeringRuns.get(tabId)?.acceptedIds.size || this._pageFeedbackRuns?.get(tabId)?.revision) return null;
     const context = this.systemOneContext(tabId);
     if (!['act', 'dev'].includes(mode) || this._checkAbort(tabId)) return null;

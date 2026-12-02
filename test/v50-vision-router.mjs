@@ -1,0 +1,214 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs/promises';
+import path from 'node:path';
+import { pathToFileURL } from 'node:url';
+
+const ROOT = process.cwd();
+
+if (!globalThis.chrome) {
+  globalThis.chrome = {
+    storage: { local: { get: async () => ({}), set: async () => {} }, onChanged: { addListener() {} } },
+    runtime: { getManifest: () => ({ version: '50.0.0' }), onMessage: { addListener() {} } },
+    tabs: { get: async () => ({ id: 1, url: 'https://example.com' }) },
+  };
+}
+if (!globalThis.browser) globalThis.browser = globalThis.chrome;
+
+const sure = (choice, confidence = 0.95) => ({
+  type: 'choice',
+  choice,
+  confidence,
+  probabilities: { [choice]: confidence },
+});
+
+const SAMPLE_PNG = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==';
+const SAMPLE_WEBP = 'data:image/webp;base64,UklGRh4AAABXRUJQVlA4TBEAAAAvAAAAAAfQ//73v/+BiOh/AAA=';
+
+test('Phase 4 vision modules (decision-vision, vision-runtime) are byte-identical across Chrome and Firefox', async () => {
+  for (const rel of ['src/agent/decision-vision.js', 'src/agent/vision-runtime.js']) {
+    const a = await fs.readFile(path.join(ROOT, 'src/chrome', rel));
+    const b = await fs.readFile(path.join(ROOT, 'src/firefox', rel));
+    assert.equal(a.equals(b), true, `${rel} must be byte-identical`);
+  }
+});
+
+for (const build of ['chrome', 'firefox']) {
+  const visionMod = await import(pathToFileURL(path.join(ROOT, `src/${build}/src/agent/decision-vision.js`)).href);
+  const cfgMod = await import(pathToFileURL(path.join(ROOT, `src/${build}/src/agent/decision-config.js`)).href);
+  const judgeMod = await import(pathToFileURL(path.join(ROOT, `src/${build}/src/agent/systemone-judge.js`)).href);
+  const { VisionSession } = await import(pathToFileURL(path.join(ROOT, `src/${build}/src/agent/vision-session.js`)).href);
+  const { Agent } = await import(pathToFileURL(path.join(ROOT, `src/${build}/src/agent/agent.js`)).href);
+
+  const jev14Caps = cfgMod.resolveDecisionConfig({
+    systemOneEnabled: true, decisionProvider: 'typesafe', decisionModel: 'jev-1.14.0', typesafeApiKey: 'k', decisionVisionMode: 'auto',
+  }).capabilities;
+  const openrouterVisionCaps = cfgMod.resolveDecisionConfig({
+    systemOneEnabled: true, decisionProvider: 'openrouter', decisionModel: 'qwen/qwen2.5-vl', decisionApiKey: 'k', decisionVisionMode: 'on',
+  }).capabilities;
+
+  test(`${build}: boxToVisionPoint and boxToZoomRect convert Jev box in pixel and normalized coordinates`, () => {
+    const box = { top: 0.4, bottom: 0.5, left: 0.2, right: 0.3 };
+    const ptPx = visionMod.boxToVisionPoint(box, { id: 'f1', width: 1280, height: 720, coordinates: 'pixel' });
+    assert.deepEqual(ptPx, { x: 320, y: 324, image: 'f1', areaRatio: (0.3 - 0.2) * (0.5 - 0.4) });
+
+    const ptNorm = visionMod.boxToVisionPoint(box, { id: 'f2', width: 1280, height: 720, coordinates: 'normalized' });
+    assert.equal(ptNorm.x, 250);
+    assert.equal(ptNorm.y, 450);
+
+    const rect = visionMod.boxToZoomRect(box, { id: 'f1', width: 1280, height: 720, coordinates: 'pixel' });
+    assert.ok(rect.width >= 280 && rect.height >= 280, 'zoom rect enforces >=280px TypeSafe floor');
+    assert.equal(rect.image, 'f1');
+  });
+
+  test(`${build}: buildV50VisionDecisionRequest enforces TypeSafe 280..1568 px bounds and static PNG/JPEG`, () => {
+    const tooSmall = visionMod.buildV50VisionDecisionRequest({
+      task: 'Click Submit',
+      frame: { id: 'f1', width: 320, height: 240, dataUrl: SAMPLE_PNG, mimeType: 'image/png', url: 'https://a.example' },
+      capabilities: jev14Caps,
+    });
+    assert.equal(tooSmall.escalated?.reason, 'image_dimensions_out_of_range');
+    assert.equal(tooSmall.escalated?.stage2, 'llm_coordinate_target');
+
+    const webp = visionMod.buildV50VisionDecisionRequest({
+      task: 'Click Submit',
+      frame: { id: 'f1', width: 1280, height: 720, dataUrl: SAMPLE_WEBP, mimeType: 'image/webp', url: 'https://a.example' },
+      capabilities: jev14Caps,
+    });
+    assert.equal(webp.escalated?.reason, 'unsupported_image_format');
+
+    const valid = visionMod.buildV50VisionDecisionRequest({
+      task: 'Click Submit',
+      frame: { id: 'f1', width: 1280, height: 720, dataUrl: SAMPLE_PNG, mimeType: 'image/png', url: 'https://a.example' },
+      capabilities: jev14Caps,
+    });
+    assert.equal(valid.escalated, null);
+    assert.equal(valid.questions.target_box.type, 'box');
+    assert.equal(valid.assets.screen_img.type, 'image');
+    assert.equal(valid.assets.screen_img.format, 'png');
+    assert.ok(valid.assets.screen_img.data_base64.length > 0);
+  });
+
+  test(`${build}: decideV50VisionStep clicks on high-confidence box, auto-zooms on medium/large box, and degrades cleanly without box support`, () => {
+    const frame = { id: 'f1', width: 1280, height: 720, coordinates: 'pixel', dataUrl: SAMPLE_PNG, mimeType: 'image/png' };
+
+    const clickRes = visionMod.decideV50VisionStep({
+      answers: {
+        action: sure('click_at'),
+        target_box: { type: 'box', box: { top: 0.45, bottom: 0.50, left: 0.45, right: 0.55 }, confidence: 0.94 },
+      },
+      frame,
+      capabilities: jev14Caps,
+    });
+    assert.equal(clickRes.kind, 'tools');
+    assert.equal(clickRes.calls[0].name, 'click_at');
+    assert.equal(clickRes.meta.autoZoomed, false);
+
+    const zoomMedium = visionMod.decideV50VisionStep({
+      answers: {
+        action: sure('click_at'),
+        target_box: { type: 'box', box: { top: 0.45, bottom: 0.50, left: 0.45, right: 0.55 }, confidence: 0.78 },
+      },
+      frame,
+      capabilities: jev14Caps,
+      zoomed: false,
+    });
+    assert.equal(zoomMedium.kind, 'tools');
+    assert.equal(zoomMedium.calls[0].name, 'zoom');
+    assert.equal(zoomMedium.meta.autoZoomed, true);
+
+    const zoomLarge = visionMod.decideV50VisionStep({
+      answers: {
+        action: sure('click_at'),
+        target_box: { type: 'box', box: { top: 0.1, bottom: 0.9, left: 0.1, right: 0.9 }, confidence: 0.95 },
+      },
+      frame,
+      capabilities: jev14Caps,
+      zoomed: false,
+    });
+    assert.equal(zoomLarge.calls[0].name, 'zoom');
+
+    const alreadyZoomed = visionMod.decideV50VisionStep({
+      answers: {
+        action: sure('click_at'),
+        target_box: { type: 'box', box: { top: 0.45, bottom: 0.50, left: 0.45, right: 0.55 }, confidence: 0.78 },
+      },
+      frame,
+      capabilities: jev14Caps,
+      zoomed: true,
+    });
+    assert.equal(alreadyZoomed.kind, 'escalate');
+    assert.equal(alreadyZoomed.stage2, 'llm_coordinate_target');
+
+    const noBoxReq = visionMod.buildV50VisionDecisionRequest({ task: 'Click button', frame, capabilities: openrouterVisionCaps });
+    assert.equal(noBoxReq.questions.target_box, undefined);
+    const noBoxClick = visionMod.decideV50VisionStep({
+      answers: { action: sure('click_at') },
+      frame,
+      capabilities: openrouterVisionCaps,
+    });
+    assert.equal(noBoxClick.kind, 'escalate');
+    assert.equal(noBoxClick.stage2, 'llm_coordinate_target');
+
+    const noBoxScroll = visionMod.decideV50VisionStep({
+      answers: { action: sure('scroll_at'), scroll_dir: sure('down') },
+      frame,
+      capabilities: openrouterVisionCaps,
+    });
+    assert.equal(noBoxScroll.calls[0].name, 'scroll_at');
+  });
+
+  test(`${build}: _visionLatestDecisionFrame converts WebP to JPEG on demand and _maybeJevFastTurn dispatches vision tool calls`, async () => {
+    const agent = new Agent({ provider: { model: 'gpt-4o', chat: async () => ({ content: '' }) } });
+    const tabId = 77;
+    agent.currentRunId.set(tabId, 'run-v50-vision');
+    agent.systemOneContext = () => ({ runId: 'run-v50-vision', costState: null, isCurrent: () => true });
+    agent._visionRunState = () => ({ active: true, mode: 'act', profileId: 'default' });
+    agent._jevSettings = async () => ({
+      typesafeApiKey: 'test-key',
+      decisionConfig: cfgMod.resolveDecisionConfig({
+        systemOneEnabled: true,
+        decisionProvider: 'typesafe',
+        decisionModel: 'jev-1.14.0',
+        typesafeApiKey: 'test-key',
+        systemOneFastBrowser: true,
+      }),
+    });
+    const verdicts = [];
+    agent.recordSystemOneVerdict = (_t, meta) => verdicts.push(meta);
+
+    agent._visionSessions ??= new Map();
+    const vs = new VisionSession({ coordinates: 'pixel' });
+    const kf = vs.registerKeyframe({ imageWidth: 1280, imageHeight: 720, cssWidth: 1280, cssHeight: 720, devicePixelRatio: 1, url: 'https://v.example' }, null);
+    vs.latestDecisionFrame = {
+      id: kf.id, kind: 'keyframe', dataUrl: SAMPLE_WEBP, mimeType: 'image/webp',
+      width: 1280, height: 720, cssWidth: 1280, cssHeight: 720, url: 'https://v.example',
+      epoch: vs.epoch, coordinates: 'pixel', zoomed: false, canvas: { mock: true },
+    };
+    agent._visionSessions.set(tabId, vs);
+    agent._visionEncodeRegion = async () => ({ dataUrl: 'data:image/jpeg;base64,/9j/4AAQSkZJRgABAQEASABIAAD/', mimeType: 'image/jpeg', bytes: 32 });
+
+    const adapted = await agent._visionLatestDecisionFrame(tabId, jev14Caps);
+    assert.equal(adapted.mimeType, 'image/jpeg');
+
+    agent.evaluateSystemOne = async (_t, _j, req) => {
+      assert.ok(req.assets?.screen_img?.format === 'jpeg');
+      assert.equal(req.questions.target_box?.type, 'box');
+      return {
+        model: 'jev-1.14.0',
+        answers: {
+          action: sure('click_at'),
+          target_box: { type: 'box', box: { top: 0.4, bottom: 0.5, left: 0.2, right: 0.3 }, confidence: 0.96 },
+        },
+      };
+    };
+
+    const allowed = new Set(['click_at', 'zoom', 'scroll_at', 'press_keys', 'wait']);
+    const turn = await agent._maybeJevFastTurn(tabId, 'Click Sign Up', [], 'act', allowed, {}, null);
+    assert.equal(turn.toolCalls[0].function.name, 'click_at');
+    assert.deepEqual(JSON.parse(turn.toolCalls[0].function.arguments), { x: 320, y: 324, image: 'f1' });
+    assert.equal(verdicts.at(-1).phase, 'vision_fast_turn');
+    assert.equal(verdicts.at(-1).boxConfidence, 0.96);
+    assert.equal(verdicts.at(-1).autoZoomed, false);
+  });
+}
