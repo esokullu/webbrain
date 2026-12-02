@@ -87,6 +87,11 @@ for (const build of ['chrome', 'firefox']) {
       capabilities: jev14Caps,
     });
     assert.equal(valid.escalated, null);
+    assert.match(valid.state[0].task, /Click Submit/);
+    assert.equal(valid.state[0].screen.includes('[object Object]'), false);
+    assert.match(valid.state[0].screen, /"frameId":"f1"/);
+    assert.match(valid.state[0].screen, /"width":1280/);
+    assert.match(valid.state[0].screen, /https:\/\/a\.example/);
     assert.equal(valid.questions.target_box.type, 'box');
     assert.equal(valid.assets.screen_img.type, 'image');
     assert.equal(valid.assets.screen_img.format, 'png');

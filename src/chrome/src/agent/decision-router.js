@@ -282,9 +282,9 @@ export function decideV50AxStep({
   if (pickAction === 'scroll') {
     if (!toolAllowed('scroll')) return escalate(STAGE2_ESCALATIONS.LLM_COMPLEX_UI, 'tool_disallowed_scroll');
     const dir = confidentChoice(answers?.scroll_dir, V50_ESCALATION_THRESHOLD) || 'down';
-    const direction = (dir === 'up' || dir === 'top') ? 'up' : 'down';
-    const amount = (dir === 'top' || dir === 'bottom') ? 2000 : 500;
-    return { kind: 'tools', calls: [{ name: 'scroll', args: { direction, amount } }] };
+    const direction = ['up', 'down', 'top', 'bottom'].includes(dir) ? dir : 'down';
+    const args = (direction === 'top' || direction === 'bottom') ? { direction } : { direction, amount: 500 };
+    return { kind: 'tools', calls: [{ name: 'scroll', args }] };
   }
 
   if (pickAction === 'press_keys') {

@@ -159,15 +159,17 @@ export function buildV50VisionDecisionRequest({
   };
 
   const baseState = [
-    wrapSystemOneData('task', boundedSystemOneText(redactSystemOneText(String(task || '')), 2000)),
-    wrapSystemOneData('screen', {
-      frameId: String(frame.id || 'f1'),
-      width: Number(frame.width),
-      height: Number(frame.height),
-      zoomed: !!zoomed,
-      url: boundedSystemOneText(redactSystemOneText(String(frame.url || '')), 300),
-      recentActions: (Array.isArray(recentActions) ? recentActions : []).slice(-6).map(a => String(a?.name || '')),
-    }),
+    {
+      task: wrapSystemOneData(boundedSystemOneText(redactSystemOneText(String(task || '')), 2000)),
+      screen: wrapSystemOneData(redactSystemOneText(JSON.stringify({
+        frameId: String(frame.id || 'f1'),
+        width: Number(frame.width),
+        height: Number(frame.height),
+        zoomed: !!zoomed,
+        url: boundedSystemOneText(redactSystemOneText(String(frame.url || '')), 300),
+        recentActions: (Array.isArray(recentActions) ? recentActions : []).slice(-6).map(a => String(a?.name || '')),
+      }))),
+    },
   ];
 
   if (isTypesafe && validated.assets) {

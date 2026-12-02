@@ -84,6 +84,7 @@ for (const build of ['chrome', 'firefox']) {
   const { Agent } = await import(pathToFileURL(path.join(ROOT, `src/${build}/src/agent/agent.js`)).href);
 
   const pressKeysSchema = toolsMod.getToolsForMode('act', { tier: 'full' }).find(t => t.function.name === 'press_keys')?.function?.parameters;
+  const scrollSchema = toolsMod.getToolsForMode('act', { tier: 'full' }).find(t => t.function.name === 'scroll')?.function?.parameters;
   const batchSchema = toolsMod.getToolsForMode('act', { tier: 'full' }).find(t => t.function.name === 'browser_batch')?.function?.parameters;
   const setFieldSchema = toolsMod.getToolsForMode('act', { tier: 'full' }).find(t => t.function.name === 'set_field')?.function?.parameters;
 
@@ -157,7 +158,7 @@ for (const build of ['chrome', 'firefox']) {
     assert.equal(sensitive.stage2, router.STAGE2_ESCALATIONS.LLM_CLARIFY_OR_GUARD);
   });
 
-  test(`${build}: CLOSED_SAFE_KEYS allows Enter and rejects non-safe keys; browser_batch enforces literal values`, () => {
+  test(`${build}: CLOSED_SAFE_KEYS allows Enter and rejects non-safe keys; browser_batch enforces literal values`, async () => {
     const literals = [
       { purpose: 'First Name', text: 'Ada' },
       { purpose: 'Last Name', text: 'Lovelace' },
@@ -186,6 +187,33 @@ for (const build of ['chrome', 'firefox']) {
       });
       assert.equal(unsafeKey.kind, 'escalate');
     }
+
+    const scrollTop = router.decideV50AxStep({
+      request: req,
+      answers: { action: sure('scroll'), scroll_dir: sure('top', 0.9) },
+      snapshot: snap,
+    });
+    assert.deepEqual(scrollTop.calls[0], { name: 'scroll', args: { direction: 'top' } });
+    assert.equal(argsMod.validateToolArguments('scroll', scrollTop.calls[0].args, scrollSchema).ok, true);
+
+    const scrollBottom = router.decideV50AxStep({
+      request: req,
+      answers: { action: sure('scroll'), scroll_dir: sure('bottom', 0.9) },
+      snapshot: snap,
+    });
+    assert.deepEqual(scrollBottom.calls[0], { name: 'scroll', args: { direction: 'bottom' } });
+    assert.equal(argsMod.validateToolArguments('scroll', scrollBottom.calls[0].args, scrollSchema).ok, true);
+
+    const scrollDown = router.decideV50AxStep({
+      request: req,
+      answers: { action: sure('scroll'), scroll_dir: sure('down', 0.9) },
+      snapshot: snap,
+    });
+    assert.deepEqual(scrollDown.calls[0], { name: 'scroll', args: { direction: 'down', amount: 500 } });
+    assert.equal(argsMod.validateToolArguments('scroll', scrollDown.calls[0].args, scrollSchema).ok, true);
+
+    const axSource = await fs.readFile(path.join(ROOT, `src/${build}/src/content/accessibility-tree.js`), 'utf8');
+    assert.match(axSource, /const rawHref = el\.getAttribute\('href'\);\s*const href = rawHref \? modelHref\(el, rawHref\) : '';/);
 
     const batchOk = router.decideV50AxStep({
       request: req,

@@ -15635,6 +15635,14 @@ Rules: no prose intro, no conclusion, no "this screenshot shows...", no layout d
       const progressObserved = (toolResult && typeof toolResult === 'object' && !toolResult.done)
         ? await this._recordProgressObservation(tabId, fnName, toolResult)
         : null;
+      if (fnName !== 'done') {
+        const capabilities = Array.isArray(entry.capabilities) ? entry.capabilities : [];
+        const executionMutationEvidence = this._isExecutionMutationEvidence(fnName, fnArgs, capabilities);
+        this._markPlanExecutionToolCall(tabId, fnName, toolResult, {
+          consequential: executionMutationEvidence,
+          download: capabilities.includes(Capability.DOWNLOAD),
+        });
+      }
       const completionStateBeforeTool = this.completionInvariants?.get?.(tabId) || null;
       const completionStateAfterTool = this._recordCompletionToolResult(tabId, fnName, fnArgs, toolResult, {
         detectedSubmit: null, messageRecipientContext: {}, ownedReadRepairBatch: runOptions[OWNED_NATIVE_CHAT_READ_REPAIR] === true,

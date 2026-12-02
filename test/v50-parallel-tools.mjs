@@ -97,6 +97,10 @@ for (const build of ['chrome', 'firefox']) {
     ];
     const req = mod.buildResearchTriageRequest('Find X', raw, { maxTextBytes: 100_000 });
     assert.ok(req);
+    assert.match(req.state.task, /Find X/);
+    assert.equal(req.state.sources.includes('[object Object]'), false);
+    assert.match(req.state.sources, /Docs A/);
+    assert.match(req.state.sources, /Paywall/);
     assert.equal(req.questions.source_0.type, 'categorical');
     assert.deepEqual(req.questions.source_0.options, ['relevant', 'duplicate', 'irrelevant', 'blocked_or_paywall']);
 
@@ -361,5 +365,41 @@ for (const build of ['chrome', 'firefox']) {
     assert.match(toolMsgs3[0].content, /DELIVERY REQUIRED/);
     assert.match(toolMsgs3[1].content, /src https:\/\/streak7\.example\/2/);
     assert.match(toolMsgs3[2].content, /src https:\/\/streak7\.example\/3/);
+
+    // 4. Parallel reads credit _planExecutionGuards so _executionEvidenceSatisfied is true.
+    const a4 = new Agent({ provider: { model: 'gpt-4o', chat: async () => ({ content: '' }) } });
+    a4._currentUrl = async () => 'https://example.com';
+    a4._skipPermissionGate = true;
+    a4._refreshPageFeedbackForCall = async () => false;
+    a4._hasPendingSteering = () => false;
+    a4.conversations.set(304, [{ role: 'user', content: 'Research two URLs' }]);
+    const taskKey304 = a4._progressTaskKeyHash(304);
+    a4._planExecutionGuards.set(304, {
+      enabled: true,
+      taskKey: taskKey304,
+      evidenceTaskKey: '',
+      requiresStateChange: false,
+      successfulTaskToolCalls: 0,
+      successfulConsequentialToolCalls: 0,
+      successfulDownloadToolCalls: 0,
+      pendingDownloadIds: [],
+      successfulRequiredSchedulingToolCalls: 0,
+      taskDrifted: false,
+      conditionalMutationBlocked: false,
+      workflowForbiddenSubmission: false,
+      socialPublishSatisfiedTargets: [],
+      siteWorkflow: null,
+    });
+    a4.executeTool = async (_t, _n, args) => ({ success: true, url: args.url, text: `info ${args.url}` });
+    const callsPlan = [1, 2].map(i => ({
+      id: `p_${i}`,
+      function: { name: 'fetch_url', arguments: JSON.stringify({ url: `https://plan.example/${i}` }) },
+    }));
+    const m4 = [];
+    await a4._executeToolBatchInner(304, callsPlan, m4, () => {}, { model: 'gpt-4o' }, '', new Set(['fetch_url', 'done']), 1, {}, null, { active: null });
+    const guard4 = a4._planExecutionGuards.get(304);
+    assert.equal(guard4.successfulTaskToolCalls, 2);
+    assert.equal(guard4.evidenceTaskKey, taskKey304);
+    assert.equal(a4._executionEvidenceSatisfied(guard4), true);
   });
 }
