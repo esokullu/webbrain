@@ -17163,10 +17163,41 @@ Rules: no prose intro, no conclusion, no "this screenshot shows...", no layout d
     const sequentialEstimateMs = dispatchedSlots.reduce((sum, s) => sum + (Number(s?.latencyMs) || 0), 0);
     const runId = this.currentRunId.get(tabId);
 
+    const returnDeliveryRecovery = fromToolIndex => {
+      if (fromToolIndex < toolCalls.length) {
+        this._appendSyntheticToolResults(
+          tabId, toolCalls, fromToolIndex, messages, onUpdate, step,
+          () => ({ success: false, skipped: true, error: 'skipped: delivery recovery requires a terminal done turn' }),
+        );
+      }
+      this._clearLoopState(tabId);
+      this._persist(tabId);
+      return {
+        control: {
+          action: 'deliver',
+          value: 'I gathered information but reached the browser observation limit before producing a valid partial result. Please retry with a smaller request or a stronger model.',
+          status: 'delivery_required',
+        },
+      };
+    };
+    let deliveryRecoveryTriggered = false;
+
     for (let k = 0; k < preflight.length; k++) {
       const entry = preflight[k];
       const toolIndex = startIndex + k;
       const { tc, fnName, fnArgs } = entry;
+      const slot = entry.kind === 'ready' ? executedByPreflightIdx.get(k) : null;
+      if (slot?.skippedReason === 'aborted') {
+        const value = '[Stopped by user before executing requested tool calls.]';
+        this._appendSyntheticToolResults(tabId, toolCalls, toolIndex, messages, onUpdate, step, () => ({
+          success: false, cancelled: true, dispatched: false, noDispatch: true, outcomeUnknown: false, error: value,
+        }));
+        onUpdate('warning', { message: 'Stopped by user.' });
+        return { control: { action: 'abort', value } };
+      }
+      if (deliveryRecoveryTriggered && (entry.kind !== 'ready' || slot?.skippedReason === 'steered')) {
+        return returnDeliveryRecovery(toolIndex);
+      }
       if (entry.kind === 'prep_failure') {
         if (entry.repairHistory) this._repairRejectedToolCallHistory(messages, tc);
         const recovery = await recordPreparationFailure(toolIndex, fnName, fnArgs, entry.result, entry.result?.error);
@@ -17184,15 +17215,6 @@ Rules: no prose intro, no conclusion, no "this screenshot shows...", no layout d
         continue;
       }
 
-      const slot = executedByPreflightIdx.get(k);
-      if (slot?.skippedReason === 'aborted') {
-        const value = '[Stopped by user before executing requested tool calls.]';
-        this._appendSyntheticToolResults(tabId, toolCalls, toolIndex, messages, onUpdate, step, () => ({
-          success: false, cancelled: true, dispatched: false, noDispatch: true, outcomeUnknown: false, error: value,
-        }));
-        onUpdate('warning', { message: 'Stopped by user.' });
-        return { control: { action: 'abort', value } };
-      }
       if (slot?.skippedReason === 'steered') {
         this._appendSyntheticToolResults(tabId, toolCalls, toolIndex, messages, onUpdate, step, () => ({
           success: false, skipped: true, dispatched: false, noDispatch: true,
@@ -17284,31 +17306,20 @@ Rules: no prose intro, no conclusion, no "this screenshot shows...", no layout d
       }
       if (deliveryCheck.kind === 'deliver') {
         resultContent += `\n${deliveryCheck.warning}`;
-        onUpdate('warning', { message: 'Observation limit reached — preparing a partial result.' });
-        messages.push({ role: 'tool', tool_call_id: tc.id, content: resultContent });
-        this._appendSyntheticToolResults(
-          tabId, toolCalls, toolIndex + 1, messages, onUpdate, step,
-          () => ({ success: false, skipped: true, error: 'skipped: delivery recovery requires a terminal done turn' }),
-        );
-        this._clearLoopState(tabId);
-        this._persist(tabId);
-        return {
-          control: {
-            action: 'deliver',
-            value: 'I gathered information but reached the browser observation limit before producing a valid partial result. Please retry with a smaller request or a stronger model.',
-            status: 'delivery_required',
-          },
-        };
+        if (!deliveryRecoveryTriggered) {
+          onUpdate('warning', { message: 'Observation limit reached — preparing a partial result.' });
+          deliveryRecoveryTriggered = true;
+        }
       }
       messages.push({ role: 'tool', tool_call_id: tc.id, content: resultContent });
     }
 
-    if (runId && executableIndices.length >= 2) {
+    if (runId && dispatchedSlots.length >= 2) {
       try {
         trace.recordNote?.(runId, step, 'parallel_batch', {
-          count: executableIndices.length,
+          count: dispatchedSlots.length,
           concurrency,
-          tools: executableIndices.map(idx => preflight[idx].fnName),
+          tools: preflight.filter((_, idx) => executedByPreflightIdx.get(idx) && !executedByPreflightIdx.get(idx).skippedReason).map(e => e.fnName),
           durationMs: batchDurationMs,
           sequentialEstimateMs,
         });
@@ -17316,6 +17327,9 @@ Rules: no prose intro, no conclusion, no "this screenshot shows...", no layout d
     }
     this._flushPredispatchTiming(cancellationState.active);
     cancellationState.active = null;
+    if (deliveryRecoveryTriggered) {
+      return returnDeliveryRecovery(startIndex + preflight.length);
+    }
     return { control: null };
   }
 
