@@ -164,6 +164,14 @@ export class JevFastSession {
     this.fallbackContext = null;
     this.completionCandidate = false;
     this.hardStopped = false;
+    this.recentActions = [];
+    this.lastEscalation = null;
+    this.visionSteps = 0;
+    this.paginationCursor = null;
+  }
+  recordAction(entry) {
+    if (!entry || typeof entry !== 'object') return;
+    this.recentActions = [...this.recentActions.slice(-5), entry];
   }
   get fallbackBlocked() { return this.fallbackCount >= 2; }
   recordFallback() { this.fallbackCount++; this.queue = []; }
