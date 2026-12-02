@@ -947,7 +947,7 @@
   let jevTreeExcerpt = '';
   let jevTreeHasMore = false;
   function jevControl(el) {
-    if (window.top !== window || el.getRootNode() !== document || !isInteractive(el)) return null;
+    if (window.top !== window || !isInteractive(el)) return null;
     const tag = el.tagName.toLowerCase();
     const type = String(el.type || '').toLowerCase();
     const name = String(modelAccessibleName(el) || '').slice(0, 120);
@@ -957,6 +957,7 @@
       jevSensitiveControlSeen = true;
       return null;
     }
+    if (el.getRootNode() !== document) return null;
     const role = getRole(el);
     const kinds = [];
     if (tag === 'select') kinds.push('select');
@@ -2056,7 +2057,7 @@
           jevTreeExcerpt = '';
         } else {
           jevTreeExcerpt = lines
-            .filter(line => !/\b(?:password|passwd|passcode|otp|pin|cvv|cvc|secret|token|one[-_\s]?time[-_\s]?code|verification.?code)\b|type="(?:password|file|hidden)"/i.test(line))
+            .filter(line => !/\b(?:password|passwd|passcode|otp|pin|cvv|cvc|csc|ssn|iban|secret|token|one[-_\s]?time[-_\s]?code|verification.?code|security.?code|auth(?:entication)?.?code|credit.?card|card.?number|social.?security|(?:routing|account).?number)\b|type="(?:password|file|hidden)"/i.test(line))
             .join('\n')
             .slice(0, 1500);
         }

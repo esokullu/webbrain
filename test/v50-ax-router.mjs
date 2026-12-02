@@ -71,6 +71,13 @@ test('Phase 3 shared modules (decision-router, systemone-fast, accessibility-tre
   assert.match(axSrc, /totalControlsSeen:/);
   assert.match(axSrc, /hasOpenDialog,/);
   assert.match(axSrc, /scrollState:/);
+  const jevControlBody = axSrc.slice(axSrc.indexOf('function jevControl(el)'), axSrc.indexOf('function collectJevControl(el)'));
+  assert.ok(
+    jevControlBody.indexOf('jevSensitiveControlSeen = true') >= 0
+      && jevControlBody.indexOf('jevSensitiveControlSeen = true') < jevControlBody.indexOf('el.getRootNode() !== document'),
+    'jevControl must check sensitive controls in shadow roots before rejecting non-document root nodes',
+  );
+  assert.match(axSrc, /card\.\?number/, 'jevTreeExcerpt filter must cover card number lines');
 });
 
 for (const build of ['chrome', 'firefox']) {
