@@ -15557,23 +15557,35 @@ Rules: no prose intro, no conclusion, no "this screenshot shows...", no layout d
     const sequentialEstimateMs = dispatchedSlots.reduce((sum, s) => sum + (Number(s?.latencyMs) || 0), 0);
     const runId = this.currentRunId.get(tabId);
 
-    const returnDeliveryRecovery = fromToolIndex => {
+    const closeAndFinish = (fromToolIndex, skippedError, control) => {
       if (fromToolIndex < toolCalls.length) {
         this._appendSyntheticToolResults(
           tabId, toolCalls, fromToolIndex, messages, onUpdate, step,
-          () => ({ success: false, skipped: true, error: 'skipped: delivery recovery requires a terminal done turn' }),
+          () => ({ success: false, skipped: true, error: skippedError }),
         );
       }
       this._clearLoopState(tabId);
       this._persist(tabId);
-      return {
-        control: {
-          action: 'deliver',
-          value: 'I gathered information but reached the browser observation limit before producing a valid partial result. Please retry with a smaller request or a stronger model.',
-          status: 'delivery_required',
-        },
-      };
+      return { control };
     };
+    const returnLoopRecovery = fromToolIndex => {
+      if (runId) trace.recordError(runId, step, 'loop', loopStopMessage);
+      return closeAndFinish(
+        fromToolIndex,
+        'skipped: run stopped by loop detector',
+        { action: 'recover', value: loopStopMessage, status: 'loop_stopped' },
+      );
+    };
+    const returnDeliveryRecovery = fromToolIndex => closeAndFinish(
+      fromToolIndex,
+      'skipped: delivery recovery requires a terminal done turn',
+      {
+        action: 'deliver',
+        value: 'I gathered information but reached the browser observation limit before producing a valid partial result. Please retry with a smaller request or a stronger model.',
+        status: 'delivery_required',
+      },
+    );
+    let loopStopMessage = '';
     let deliveryRecoveryTriggered = false;
 
     for (let k = 0; k < preflight.length; k++) {
@@ -15589,8 +15601,8 @@ Rules: no prose intro, no conclusion, no "this screenshot shows...", no layout d
         onUpdate('warning', { message: 'Stopped by user.' });
         return { control: { action: 'abort', value } };
       }
-      if (deliveryRecoveryTriggered && (entry.kind !== 'ready' || slot?.skippedReason === 'steered')) {
-        return returnDeliveryRecovery(toolIndex);
+      if ((loopStopMessage || deliveryRecoveryTriggered) && (entry.kind !== 'ready' || slot?.skippedReason === 'steered')) {
+        return loopStopMessage ? returnLoopRecovery(toolIndex) : returnDeliveryRecovery(toolIndex);
       }
       if (entry.kind === 'prep_failure') {
         if (entry.repairHistory) this._repairRejectedToolCallHistory(messages, tc);
@@ -15686,12 +15698,8 @@ Rules: no prose intro, no conclusion, no "this screenshot shows...", no layout d
           tool_call_id: tc.id,
           content: this._wrapUntrusted(this._toolResultTrustName(fnName, toolResult), this._limitToolResult(toolResult, STANDARD_TOOL_RESULT_CHARS, { args: fnArgs })),
         });
-        this._appendSyntheticToolResults(tabId, toolCalls, toolIndex + 1, messages, onUpdate, step,
-          () => ({ success: false, skipped: true, error: 'skipped: run stopped by loop detector' }));
-        if (runId) trace.recordError(runId, step, 'loop', loopCheck.message);
-        this._clearLoopState(tabId);
-        this._persist(tabId);
-        return { control: { action: 'recover', value: loopCheck.message, status: 'loop_stopped' } };
+        if (!loopStopMessage) loopStopMessage = loopCheck.message;
+        continue;
       }
 
       let resultContent = this._wrapUntrusted(
@@ -15729,6 +15737,9 @@ Rules: no prose intro, no conclusion, no "this screenshot shows...", no layout d
     }
     this._flushPredispatchTiming(cancellationState.active);
     cancellationState.active = null;
+    if (loopStopMessage) {
+      return returnLoopRecovery(startIndex + preflight.length);
+    }
     if (deliveryRecoveryTriggered) {
       return returnDeliveryRecovery(startIndex + preflight.length);
     }

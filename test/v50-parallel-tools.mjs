@@ -401,5 +401,31 @@ for (const build of ['chrome', 'firefox']) {
     assert.equal(guard4.successfulTaskToolCalls, 2);
     assert.equal(guard4.evidenceTaskKey, taskKey304);
     assert.equal(a4._executionEvidenceSatisfied(guard4), true);
+
+    // 5. Loop stop on call 1 preserves completed parallel call 2 and closes only undispatched trailing call 3.
+    const a5 = new Agent({ provider: { model: 'gpt-4o', chat: async () => ({ content: '' }) } });
+    a5._currentUrl = async () => 'https://example.com';
+    a5._skipPermissionGate = true;
+    a5._refreshPageFeedbackForCall = async () => false;
+    a5._hasPendingSteering = () => false;
+    a5.executeTool = async (_t, _n, args) => ({ success: true, url: args.url, text: `keep ${args.url}` });
+    let loopCalls = 0;
+    a5._checkLoop = () => {
+      loopCalls += 1;
+      return loopCalls === 1 ? { kind: 'stop', message: 'Repeated failure loop' } : { kind: 'none' };
+    };
+    const callsLoopAndTrail = [
+      { id: 'l1', function: { name: 'fetch_url', arguments: JSON.stringify({ url: 'https://loop.example/1' }) } },
+      { id: 'l2', function: { name: 'fetch_url', arguments: JSON.stringify({ url: 'https://loop.example/2' }) } },
+      { id: 'l3', function: { name: 'click_ax', arguments: JSON.stringify({ ref_id: 'ref_1' }) } },
+    ];
+    const m5 = [];
+    const r5 = await a5._executeToolBatchInner(305, callsLoopAndTrail, m5, () => {}, { model: 'gpt-4o' }, '', new Set(['fetch_url', 'click_ax', 'done']), 1, {}, null, { active: null });
+    assert.equal(r5.action, 'recover');
+    assert.equal(r5.status, 'loop_stopped');
+    const toolMsgs5 = m5.filter(m => m.role === 'tool');
+    assert.deepEqual(toolMsgs5.map(m => m.tool_call_id), ['l1', 'l2', 'l3']);
+    assert.match(toolMsgs5[1].content, /keep https:\/\/loop\.example\/2/, 'completed parallel call 2 must be preserved on loop stop');
+    assert.equal(JSON.parse(toolMsgs5[2].content).skipped, true, 'undispatched trailing call must be closed synthetically');
   });
 }
