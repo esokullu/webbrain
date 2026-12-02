@@ -548,4 +548,75 @@ for (const build of ['chrome', 'firefox']) {
       await browser.close();
     }
   });
+
+  if (build === 'chrome') {
+    test('chrome: _executeParallelSafeSpan preserves _maybePromoteChromeProtectedGalleryResult and _attachImage ordering', async () => {
+      const agentUrl = pathToFileURL(path.join(ROOT, 'src/chrome/src/agent/agent.js')).href;
+      const { Agent } = await import(agentUrl);
+
+      const agent = new Agent({ provider: { model: 'gpt-4o', chat: async () => ({ content: '' }) } });
+      agent._currentUrl = async () => 'https://chromewebstore.google.com/detail/sample';
+      agent._skipPermissionGate = true;
+      agent._refreshPageFeedbackForCall = async () => false;
+      agent._hasPendingSteering = () => false;
+      agent.executeTool = async (_t, _n, args) => ({
+        success: false,
+        error: `Could not access ${args.url}`,
+      });
+      const fakePng = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==';
+      let promoteCalls = 0;
+      agent._maybePromoteChromeProtectedGalleryResult = async (_tabId, _fnName, args, result) => {
+        promoteCalls += 1;
+        if (!args.url.endsWith('/2')) return result;
+        return {
+          ...result,
+          errorCode: 'chrome_protected_page',
+          protectedPage: 'chrome-web-store-gallery',
+          protectedPageConfirmed: true,
+          visualFallbackSucceeded: true,
+          _attachImage: fakePng,
+        };
+      };
+
+      const updates = [];
+      const messages = [];
+      const calls = [
+        { id: 'pg1', function: { name: 'fetch_url', arguments: '{"url":"https://chromewebstore.google.com/detail/1"}' } },
+        { id: 'pg2', function: { name: 'fetch_url', arguments: '{"url":"https://chromewebstore.google.com/detail/2"}' } },
+        { id: 'pg3', function: { name: 'click_ax', arguments: '{"ref_id":"ref_1"}' } },
+      ];
+      const out = await agent._executeToolBatchInner(
+        401,
+        calls,
+        messages,
+        (type, data) => updates.push({ type, data }),
+        { model: 'gpt-4o' },
+        '',
+        new Set(['fetch_url', 'click_ax', 'done']),
+        1,
+        {},
+        null,
+        { active: null },
+      );
+
+      assert.equal(promoteCalls, 2);
+      assert.equal(out.action, 'deliver');
+      assert.equal(out.status, 'chrome_protected_page_visual_fallback');
+
+      const toolIdxs = messages.map((m, i) => (m.role === 'tool' ? i : -1)).filter(i => i >= 0);
+      assert.deepEqual(
+        toolIdxs.map(i => messages[i].tool_call_id),
+        ['pg1', 'pg2', 'pg3'],
+        'all sibling tool calls (including trailing skipped call) must receive role:tool before user attachments',
+      );
+      assert.match(messages[toolIdxs[1]].content, /\[TRUSTED RUNTIME ROUTING: Chrome blocks extension DOM\/debugger access on this Chrome Web Store page/);
+      assert.equal(JSON.parse(messages[toolIdxs[2]].content).skipped, true);
+
+      const userIdx = messages.findIndex(m => m.role === 'user');
+      assert.ok(userIdx > toolIdxs[2], 'attached screenshot user message must come AFTER all role:tool messages');
+      assert.match(messages[userIdx].content[0].text, /\[UNTRUSTED SCREENSHOT/);
+      assert.equal(messages[userIdx].content[1].image_url.url, fakePng);
+      assert.ok(updates.some(u => u.type === 'warning' && /Chrome-protected Web Store page detected/.test(u.data?.message || '')));
+    });
+  }
 }
