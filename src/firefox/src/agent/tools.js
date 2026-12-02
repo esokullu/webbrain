@@ -923,7 +923,7 @@ export const AGENT_TOOLS = [
     type: 'function',
     function: {
       name: 'fetch_url',
-      description: 'Fetch a URL directly from the background and return a bounded text/JSON window. Cookies are attached only when the URL shares the registrable domain (eTLD+1) of the active tab — same-site reads work as the signed-in user; cross-site reads are anonymous. Best for JSON APIs, RSS, plain HTML, raw text files, GitHub raw blobs, and REST endpoints. Auto-trims HTML to readable text. For large resources, use `find` for case-insensitive literal search or continue with `offset: nextOffset`; do not guess HTTP Range byte offsets. Results include `originalLength`, `nextOffset`, and `hasMore`, plus safe Content-Range metadata when the server supplies it. NOT good for SPAs that need JS rendering — use research_url. For ordinary active-tab reading use read_page or get_accessibility_tree; official CMS API discovery and content verification are permitted for a supported content task. Background read: opens or shows no tab; active tab unchanged. To open/show a page, use navigate and confirm its URL/title. Emit multiple GET fetch_url calls in one turn to execute them concurrently.',
+      description: 'Fetch a URL directly from the background and return a bounded text/JSON window. Cookies are attached only when the URL shares the registrable domain (eTLD+1) of the active tab — same-site reads work as the signed-in user; cross-site reads are anonymous. Best for JSON APIs, RSS, plain HTML, raw text files, GitHub raw blobs, and REST endpoints. Auto-trims HTML to readable text. For large resources, use `find` for case-insensitive literal search or continue with `offset: nextOffset`; do not guess HTTP Range byte offsets. Results include `originalLength`, `nextOffset`, and `hasMore`, plus safe Content-Range metadata when the server supplies it. NOT good for SPAs that need JS rendering — use research_url. For ordinary active-tab reading use read_page or get_accessibility_tree; official CMS API discovery and content verification are permitted for a supported content task. Emit multiple GET fetch_url calls in one turn to execute them concurrently. Background read: opens or shows no tab; active tab unchanged. To open/show a page, use navigate and confirm its URL/title.',
       parameters: {
         type: 'object',
         properties: {
@@ -944,7 +944,7 @@ export const AGENT_TOOLS = [
     type: 'function',
     function: {
       name: 'research_url',
-      description: 'Open a URL in a background tab (it may briefly appear in the tab strip), wait for JS rendering, extract main content, close the tab. Use for SPAs and content sites. Slower (~2-5s) but handles modern web apps. Returns title, text, and outbound links. Active tab unchanged. To open/show a page, use navigate and confirm its URL/title. Emit multiple research_url calls in one turn to research up to 4 URLs concurrently.',
+      description: 'Open a URL in a background tab (it may briefly appear in the tab strip), wait for JS rendering, extract main content, close the tab. Use for SPAs and content sites. Slower (~2-5s) but handles modern web apps. Returns title, text, and outbound links. Emit multiple research_url calls in one turn to research up to 4 URLs concurrently. Active tab unchanged. To open/show a page, use navigate and confirm its URL/title.',
       parameters: {
         type: 'object',
         properties: {
