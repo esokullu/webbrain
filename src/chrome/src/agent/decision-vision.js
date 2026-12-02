@@ -13,10 +13,11 @@ import { NORMALIZED_COORDINATE_SCALE } from './vision-session.js';
 export const TYPESAFE_MIN_IMAGE_DIM = 280;
 export const TYPESAFE_MAX_IMAGE_DIM = 1568;
 export const VISION_ACTION_CONFIDENCE = 0.75;
-export const VISION_BOX_CLICK_CONFIDENCE = 0.90;
-export const VISION_BOX_ZOOM_MIN_CONFIDENCE = 0.65;
+export const VISION_BOX_CLICK_CONFIDENCE = 0.70;
+export const VISION_BOX_ZOOM_MIN_CONFIDENCE = 0.40;
 export const VISION_BOX_MAX_AREA_RATIO = 0.25;
 const ESCALATION_CONFIDENCE = 0.85;
+const VISION_KEY_CONFIDENCE = 0.90;
 const SAFE_KEY_SET = new Set(CLOSED_SAFE_KEYS);
 
 export function isValidBox(box) {
@@ -243,7 +244,7 @@ export function decideV50VisionStep({
   }
   if (pickAction === 'press_keys') {
     if (!toolAllowed('press_keys')) return escalate(STAGE2_ESCALATIONS.LLM_COMPLEX_UI, 'tool_disallowed_press_keys');
-    const key = confidentChoice(answers?.key_name, VISION_BOX_CLICK_CONFIDENCE);
+    const key = confidentChoice(answers?.key_name, VISION_KEY_CONFIDENCE);
     if (!key || !SAFE_KEY_SET.has(key)) return escalate(STAGE2_ESCALATIONS.LLM_COMPLEX_UI, 'unsafe_or_uncertain_key');
     return { kind: 'tools', calls: [{ name: 'press_keys', args: { key } }], meta: { autoZoomed: false } };
   }

@@ -116,7 +116,7 @@ for (const build of ['chrome', 'firefox']) {
     const zoomMedium = visionMod.decideV50VisionStep({
       answers: {
         action: sure('click_at'),
-        target_box: { type: 'box', box: { top: 0.45, bottom: 0.50, left: 0.45, right: 0.55 }, confidence: 0.78 },
+        target_box: { type: 'box', box: { top: 0.45, bottom: 0.50, left: 0.45, right: 0.55 }, confidence: 0.55 },
       },
       frame,
       capabilities: jev14Caps,
@@ -125,6 +125,31 @@ for (const build of ['chrome', 'firefox']) {
     assert.equal(zoomMedium.kind, 'tools');
     assert.equal(zoomMedium.calls[0].name, 'zoom');
     assert.equal(zoomMedium.meta.autoZoomed, true);
+
+    const clickAtCalibrated = visionMod.decideV50VisionStep({
+      answers: {
+        action: sure('click_at'),
+        target_box: { type: 'box', box: { top: 0.45, bottom: 0.50, left: 0.45, right: 0.55 }, confidence: 0.72 },
+      },
+      frame,
+      capabilities: jev14Caps,
+      zoomed: false,
+    });
+    assert.equal(clickAtCalibrated.kind, 'tools');
+    assert.equal(clickAtCalibrated.calls[0].name, 'click_at');
+    assert.equal(clickAtCalibrated.meta.autoZoomed, false);
+
+    const lowBoxEscalation = visionMod.decideV50VisionStep({
+      answers: {
+        action: sure('click_at'),
+        target_box: { type: 'box', box: { top: 0.45, bottom: 0.50, left: 0.45, right: 0.55 }, confidence: 0.35 },
+      },
+      frame,
+      capabilities: jev14Caps,
+      zoomed: false,
+    });
+    assert.equal(lowBoxEscalation.kind, 'escalate');
+    assert.equal(lowBoxEscalation.reason, 'low_confidence_box');
 
     const zoomLarge = visionMod.decideV50VisionStep({
       answers: {
@@ -140,7 +165,7 @@ for (const build of ['chrome', 'firefox']) {
     const alreadyZoomed = visionMod.decideV50VisionStep({
       answers: {
         action: sure('click_at'),
-        target_box: { type: 'box', box: { top: 0.45, bottom: 0.50, left: 0.45, right: 0.55 }, confidence: 0.78 },
+        target_box: { type: 'box', box: { top: 0.45, bottom: 0.50, left: 0.45, right: 0.55 }, confidence: 0.55 },
       },
       frame,
       capabilities: jev14Caps,
