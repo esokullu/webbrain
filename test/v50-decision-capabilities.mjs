@@ -175,4 +175,64 @@ for (const build of ['chrome', 'firefox']) {
     assert.equal(activeWorkers, 0);
     assert.equal(agent._semanticDecisionCache.has(undefined), false, 'must never write undefined cache keys');
   });
+
+  test(`${build}: fitSidecarImageDimensions & fitSidecarImageDataUrl clamp screenshots to TypeSafe [280, 1568] bounds`, async () => {
+    const { fitSidecarImageDimensions, fitSidecarImageDataUrl } = await import(`../src/${build}/src/agent/completion-runtime.js`);
+
+    assert.deepEqual(fitSidecarImageDimensions(1920, 1080), {
+      drawWidth: 1568, drawHeight: 882, canvasWidth: 1568, canvasHeight: 882, needsTransform: true,
+    });
+    assert.deepEqual(fitSidecarImageDimensions(200, 120), {
+      drawWidth: 200, drawHeight: 120, canvasWidth: 280, canvasHeight: 280, needsTransform: true,
+    });
+    assert.deepEqual(fitSidecarImageDimensions(3200, 400), {
+      drawWidth: 1568, drawHeight: 196, canvasWidth: 1568, canvasHeight: 280, needsTransform: true,
+    });
+    assert.deepEqual(fitSidecarImageDimensions(800, 600), {
+      drawWidth: 800, drawHeight: 600, canvasWidth: 800, canvasHeight: 600, needsTransform: false,
+    });
+
+    const origOffscreenCanvas = globalThis.OffscreenCanvas;
+    const origCreateImageBitmap = globalThis.createImageBitmap;
+    const recorded = [];
+    try {
+      let decodeDims = { width: 1920, height: 1080 };
+      globalThis.createImageBitmap = async () => ({ ...decodeDims, close() {} });
+      globalThis.OffscreenCanvas = class FakeCanvas {
+        constructor(width, height) {
+          this.width = width;
+          this.height = height;
+        }
+        getContext() {
+          return {
+            fillStyle: '',
+            fillRect: (...args) => recorded.push({ op: 'fillRect', w: this.width, h: this.height, args }),
+            drawImage: (...args) => recorded.push({ op: 'drawImage', w: this.width, h: this.height, args }),
+          };
+        }
+        async convertToBlob({ type }) {
+          return new Blob([new Uint8Array([1, 2, 3])], { type });
+        }
+      };
+
+      const oversized = await fitSidecarImageDataUrl('data:image/png;base64,AAAA');
+      assert.ok(oversized.startsWith('data:image/jpeg;base64,'));
+      assert.deepEqual(recorded.find(r => r.op === 'drawImage'), {
+        op: 'drawImage', w: 1568, h: 882, args: [recorded.find(r => r.op === 'drawImage').args[0], 0, 0, 1920, 1080, 0, 0, 1568, 882],
+      });
+
+      recorded.length = 0;
+      decodeDims = { width: 200, height: 120 };
+      const undersized = await fitSidecarImageDataUrl('data:image/png;base64,BBBB');
+      assert.ok(undersized.startsWith('data:image/jpeg;base64,'));
+      assert.deepEqual(recorded.find(r => r.op === 'drawImage'), {
+        op: 'drawImage', w: 280, h: 280, args: [recorded.find(r => r.op === 'drawImage').args[0], 0, 0, 200, 120, 0, 0, 200, 120],
+      });
+    } finally {
+      if (origOffscreenCanvas === undefined) delete globalThis.OffscreenCanvas;
+      else globalThis.OffscreenCanvas = origOffscreenCanvas;
+      if (origCreateImageBitmap === undefined) delete globalThis.createImageBitmap;
+      else globalThis.createImageBitmap = origCreateImageBitmap;
+    }
+  });
 }
