@@ -937,6 +937,7 @@ export function installVisionRuntime(AgentClass, { trace = null } = {}) {
       zoomed: false,
       canvas: captured.raster?.canvas || null,
     };
+    session.latestViewportDecisionFrame = session.latestDecisionFrame;
     // Zooms taken earlier in this batch belong to the previous frame, whose
     // ids this keyframe retires; the fresh frame supersedes them.
     const droppedZooms = this._visionTakePendingZooms(tabId);
@@ -1056,6 +1057,11 @@ export function installVisionRuntime(AgentClass, { trace = null } = {}) {
       if (!zoom) continue;
       session.images.delete(id);
       session.retired.set(id, { epoch: zoom.epoch, replacedBy: null, zoomLimit: true, providerImageLimit: budget.limit });
+    }
+    if (session.latestDecisionFrame?.kind === 'zoom' && dropped.has(session.latestDecisionFrame.id)) {
+      session.latestDecisionFrame = session.latestViewportDecisionFrame?.epoch === session.epoch
+        ? session.latestViewportDecisionFrame
+        : null;
     }
   };
 
@@ -1229,6 +1235,7 @@ export function installVisionRuntime(AgentClass, { trace = null } = {}) {
       canvas: frame.raster?.canvas || null,
       needsEncode: true,
     };
+    session.latestViewportDecisionFrame = session.latestDecisionFrame;
     session.noteObservedScroll(frame.probe.scrollX, frame.probe.scrollY);
     this._visionRefreshZooms(session, zooms, frame);
     const note = visionPatchNote(patches, session.keyframe, { coordinates: session.coordinates });
@@ -1678,11 +1685,17 @@ export function installVisionRuntime(AgentClass, { trace = null } = {}) {
     return pruneVisionImages(messages);
   };
 
-  /** Returns the active epoch's latest frame adapted for Stage-1 vision decisions (PNG/JPEG re-encode if needed). */
+  /** Returns the active epoch's latest live frame adapted for Stage-1 vision decisions (PNG/JPEG re-encode if needed). */
   proto._visionLatestDecisionFrame = async function _visionLatestDecisionFrame(tabId, capabilities = null) {
     const session = this._visionSessions?.get(tabId);
-    const frame = session?.latestDecisionFrame;
-    if (!frame || frame.epoch !== session.epoch) return null;
+    if (!session) return null;
+    const isLiveFrame = candidate => !!candidate
+      && candidate.epoch === session.epoch
+      && (!candidate.id || session.images?.has?.(candidate.id));
+    const frame = isLiveFrame(session.latestDecisionFrame)
+      ? session.latestDecisionFrame
+      : (isLiveFrame(session.latestViewportDecisionFrame) ? session.latestViewportDecisionFrame : null);
+    if (!frame) return null;
     const needsPngOrJpeg = capabilities?.imageProtocol === 'typesafe_assets' || capabilities?.requirePngOrJpeg === true;
     if (frame.needsEncode || (needsPngOrJpeg && !/^data:image\/(?:png|jpe?g);base64,/i.test(String(frame.dataUrl || '')))) {
       if (!frame.canvas || typeof this._visionEncodeRegion !== 'function') return null;
