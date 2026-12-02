@@ -10312,6 +10312,7 @@ export class Agent extends LoopDetector {
           snapshot: session.snapshot,
           allowedTools: allowed,
           literalValues: request.values,
+          promptTier: this._resolvePromptTier(provider),
         });
         if (decision.kind === 'escalate') return fallback(decision.reason, decision.stage2);
         if (decision.kind === 'verify') {
@@ -14979,6 +14980,30 @@ Rules: no prose intro, no conclusion, no "this screenshot shows...", no layout d
     toolCalls = expandBrowserBatchCalls(toolCalls, {
       enabled: this.browserBatchEnabled !== false, tier: this._resolvePromptTier(provider), allowedToolNames, toolSchemas: batchSchemas,
     });
+    if (parentCalls.length && this._jevPendingCalls?.size) {
+      for (const parent of parentCalls) {
+        const parentPending = this._jevPendingCalls.get(parent.id);
+        if (!parentPending) continue;
+        const children = toolCalls.filter(item => item._browserBatch?.parentId === parent.id);
+        if (!children.length) continue;
+        this._jevPendingCalls.delete(parent.id);
+        const parentBindings = Array.isArray(parentPending.call?.bindings) ? parentPending.call.bindings : null;
+        for (const child of children) {
+          const idx = child._browserBatch.index;
+          const binding = parentBindings ? parentBindings[idx] : (idx === 0 ? parentPending.call?.binding : null);
+          const parsedChildArgs = this._parseToolCallArgs(child);
+          this._jevPendingCalls.set(child.id, {
+            tabId: parentPending.tabId,
+            session: parentPending.session,
+            call: {
+              name: child.function?.name || '',
+              args: parsedChildArgs.error ? {} : (parsedChildArgs.args || {}),
+              ...(binding ? { binding } : {}),
+            },
+          });
+        }
+      }
+    }
     // Vision mode: click_at becomes an ordinary coordinate click here, before
     // any gate or guard runs (vision-runtime.js). Points read from a frame the
     // window was resized or zoomed since are refused first.
@@ -15442,22 +15467,29 @@ Rules: no prose intro, no conclusion, no "this screenshot shows...", no layout d
 
     const executableIndices = [];
     for (let k = 0; k < preflight.length; k++) {
-      const entry = preflight[k];
-      if (entry.kind === 'ready') {
-        if (entry.calculationScopeUsed) this._rememberPureCalculationAttempt(tabId, entry.fnArgs, calculationRequestScope);
-        onUpdate('tool_call', { name: entry.fnName, args: entry.fnArgs, outcomeUnknown: false });
-        executableIndices.push(k);
-      }
+      if (preflight[k].kind === 'ready') executableIndices.push(k);
     }
 
     const abortSignal = this._runAbortSignal?.(tabId);
     const concurrency = spanConcurrencyLimit(spanCalls);
     const batchStartedAt = Date.now();
+    let interruptedByFeedback = false;
+    let interruptedByAbort = false;
     const executionSlots = await runWithConcurrency(
       executableIndices,
       concurrency,
       async entryIdx => {
         const entry = preflight[entryIdx];
+        if (interruptedByAbort || this._checkAbort(tabId)) {
+          interruptedByAbort = true;
+          return { toolName: entry.fnName, args: entry.fnArgs, skippedReason: 'aborted' };
+        }
+        if (interruptedByFeedback || this._hasPendingSteering(tabId) || await this._refreshPageFeedbackForCall(tabId, entry.tc, onUpdate)) {
+          interruptedByFeedback = true;
+          return { toolName: entry.fnName, args: entry.fnArgs, skippedReason: 'steered' };
+        }
+        if (entry.calculationScopeUsed) this._rememberPureCalculationAttempt(tabId, entry.fnArgs, calculationRequestScope);
+        onUpdate('tool_call', { name: entry.fnName, args: entry.fnArgs, outcomeUnknown: false });
         const started = Date.now();
         try {
           const raw = await this.executeTool(tabId, entry.fnName, entry.fnArgs, onUpdate, {
@@ -15484,7 +15516,7 @@ Rules: no prose intro, no conclusion, no "this screenshot shows...", no layout d
     // Optional Stage-1 research triage over >= 2 retrieved sources (never blocks or alters raw fields).
     let triagedSlots = executionSlots;
     try {
-      if (typeof this.evaluateSystemOne === 'function') {
+      if (!interruptedByFeedback && !interruptedByAbort && typeof this.evaluateSystemOne === 'function') {
         const triageSettings = await this._jevSettings?.(tabId, provider, 'semantic');
         const decisionCfg = triageSettings?.decisionConfig || null;
         if (decisionCfg?.enabled) {
@@ -15520,7 +15552,8 @@ Rules: no prose intro, no conclusion, no "this screenshot shows...", no layout d
       executedByPreflightIdx.set(executableIndices[idx], triagedSlots[idx]);
     }
     const batchDurationMs = Date.now() - batchStartedAt;
-    const sequentialEstimateMs = triagedSlots.reduce((sum, s) => sum + (Number(s?.latencyMs) || 0), 0);
+    const dispatchedSlots = triagedSlots.filter(s => s && !s.skippedReason);
+    const sequentialEstimateMs = dispatchedSlots.reduce((sum, s) => sum + (Number(s?.latencyMs) || 0), 0);
     const runId = this.currentRunId.get(tabId);
 
     for (let k = 0; k < preflight.length; k++) {
@@ -15545,6 +15578,22 @@ Rules: no prose intro, no conclusion, no "this screenshot shows...", no layout d
       }
 
       const slot = executedByPreflightIdx.get(k);
+      if (slot?.skippedReason === 'aborted') {
+        const value = '[Stopped by user before executing requested tool calls.]';
+        this._appendSyntheticToolResults(tabId, toolCalls, toolIndex, messages, onUpdate, step, () => ({
+          success: false, cancelled: true, dispatched: false, noDispatch: true, outcomeUnknown: false, error: value,
+        }));
+        onUpdate('warning', { message: 'Stopped by user.' });
+        return { control: { action: 'abort', value } };
+      }
+      if (slot?.skippedReason === 'steered') {
+        this._appendSyntheticToolResults(tabId, toolCalls, toolIndex, messages, onUpdate, step, () => ({
+          success: false, skipped: true, dispatched: false, noDispatch: true,
+          pageFeedbackPending: this._hasPendingPageFeedback(tabId),
+          error: 'Skipped because the user steered the current task or the browser changed. Reconsider remaining actions using the latest feedback.',
+        }));
+        return { control: this._pageFeedbackRecoveryResult(tabId, messages, onUpdate) || { action: 'continue' } };
+      }
       const toolResult = slot?.result || { success: false, error: 'Missing parallel tool result.' };
       if (toolResult && typeof toolResult === 'object') {
         delete toolResult._attachImage;
@@ -15560,10 +15609,19 @@ Rules: no prose intro, no conclusion, no "this screenshot shows...", no layout d
         this._resetPageFeedbackProgress(tabId);
         this._guardRunState(tabId).refusals = null;
       }
-      this._recordCompletionToolResult(tabId, fnName, fnArgs, toolResult, {
+      const progressObserved = (toolResult && typeof toolResult === 'object' && !toolResult.done)
+        ? await this._recordProgressObservation(tabId, fnName, toolResult)
+        : null;
+      const completionStateBeforeTool = this.completionInvariants?.get?.(tabId) || null;
+      const completionStateAfterTool = this._recordCompletionToolResult(tabId, fnName, fnArgs, toolResult, {
         detectedSubmit: null, messageRecipientContext: {}, ownedReadRepairBatch: runOptions[OWNED_NATIVE_CHAT_READ_REPAIR] === true,
       });
-      this._recordReadCompleteness(tabId, fnName, fnArgs, toolResult);
+      const readCompletenessBeforeTool = this.readCompletenessStates?.get?.(tabId) || null;
+      const readCompletenessAfterTool = this._recordReadCompleteness(tabId, fnName, fnArgs, toolResult);
+      const requiredReadProgress = readCompletenessMadeProgress(
+        readCompletenessBeforeTool,
+        readCompletenessAfterTool,
+      );
       await this._recordPageReadCoverage(tabId, fnName, fnArgs, toolResult, STANDARD_TOOL_RESULT_CHARS);
 
       let loopCheck = { kind: 'none' };
@@ -15573,6 +15631,24 @@ Rules: no prose intro, no conclusion, no "this screenshot shows...", no layout d
         if (failedApiMutation) failedApiMutationLoopKeysThisBatch.add(loopKey);
         loopCheck = this._checkLoop(tabId, fnName, fnArgs, toolResult);
       }
+      const deliveryCheck = this._checkDeliveryObservationStreak(
+        tabId,
+        fnName,
+        fnArgs,
+        toolResult,
+        {
+          consequential: false,
+          verifiedPendingAction: this._deliveryCheckpointVerifiedPendingAction(
+            completionStateBeforeTool,
+            completionStateAfterTool,
+          ),
+          discoveredActionableTargets: Number(progressObserved?.addedPending || 0) > 0,
+          requiredReadProgress,
+          enforceTerminal: runOptions?.cloudRun !== true
+            && !this._isWebBrainCloudProvider(provider)
+            && allowedToolNames.has('done'),
+        },
+      );
       if (loopCheck.kind === 'stop') {
         messages.push({
           role: 'tool',
@@ -15591,9 +15667,31 @@ Rules: no prose intro, no conclusion, no "this screenshot shows...", no layout d
         this._toolResultTrustName(fnName, toolResult),
         this._limitToolResult(toolResult, STANDARD_TOOL_RESULT_CHARS, { args: fnArgs }),
       );
-      if (loopCheck.kind === 'nudge') {
-        resultContent += '\n' + loopCheck.warning;
+      if (progressObserved) {
+        resultContent += `\n[PROGRESS LEDGER OBSERVED: GitHub follow buttons observed=${progressObserved.observedButtons}; added ${progressObserved.addedPending} pending Follow row(s); skipped ${progressObserved.alreadyFollowedSkipped} already-followed row(s) and ${progressObserved.excludedSkipped} excluded row(s). Only rows created from visible Follow buttons need follow action.]`;
+      }
+      if (loopCheck.kind === 'nudge' || deliveryCheck.kind === 'nudge') {
+        const nudgeWarning = loopCheck.kind === 'nudge' ? loopCheck.warning : deliveryCheck.warning;
+        resultContent += '\n' + nudgeWarning;
         onUpdate('warning', { message: 'Loop detected — nudging the agent.' });
+      }
+      if (deliveryCheck.kind === 'deliver') {
+        resultContent += `\n${deliveryCheck.warning}`;
+        onUpdate('warning', { message: 'Observation limit reached — preparing a partial result.' });
+        messages.push({ role: 'tool', tool_call_id: tc.id, content: resultContent });
+        this._appendSyntheticToolResults(
+          tabId, toolCalls, toolIndex + 1, messages, onUpdate, step,
+          () => ({ success: false, skipped: true, error: 'skipped: delivery recovery requires a terminal done turn' }),
+        );
+        this._clearLoopState(tabId);
+        this._persist(tabId);
+        return {
+          control: {
+            action: 'deliver',
+            value: 'I gathered information but reached the browser observation limit before producing a valid partial result. Please retry with a smaller request or a stronger model.',
+            status: 'delivery_required',
+          },
+        };
       }
       messages.push({ role: 'tool', tool_call_id: tc.id, content: resultContent });
     }
