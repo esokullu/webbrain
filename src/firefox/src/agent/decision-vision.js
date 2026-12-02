@@ -38,7 +38,8 @@ export function boxToVisionPoint(box, frame) {
   const scaleY = useNormalized ? NORMALIZED_COORDINATE_SCALE : Number(frame.height);
   const x = Math.max(0, Math.min(scaleX - 1, Math.round(cxNorm * scaleX)));
   const y = Math.max(0, Math.min(scaleY - 1, Math.round(cyNorm * scaleY)));
-  return { x, y, image: frame.id || 'f1', areaRatio };
+  const isComposite = frame.kind === 'patch_composite' || !frame.id;
+  return { x, y, ...(isComposite ? {} : { image: frame.id }), areaRatio };
 }
 
 export function boxToZoomRect(box, frame, { padRatio = 0.15, minPx = TYPESAFE_MIN_IMAGE_DIM } = {}) {
@@ -73,12 +74,13 @@ export function boxToZoomRect(box, frame, { padRatio = 0.15, minPx = TYPESAFE_MI
     height = minH;
   }
 
+  const isComposite = frame.kind === 'patch_composite' || !frame.id;
   return {
     x: Math.max(0, Math.round(x0)),
     y: Math.max(0, Math.round(y0)),
     width: Math.min(scaleX, Math.round(width)),
     height: Math.min(scaleY, Math.round(height)),
-    image: frame.id || 'f1',
+    ...(isComposite ? {} : { image: frame.id }),
   };
 }
 
@@ -225,7 +227,7 @@ export function decideV50VisionStep({
     if (!toolAllowed('press_keys')) return escalate(STAGE2_ESCALATIONS.LLM_COMPLEX_UI, 'tool_disallowed_press_keys');
     const key = confidentChoice(answers?.key_name, VISION_BOX_CLICK_CONFIDENCE);
     if (!key || !SAFE_KEY_SET.has(key)) return escalate(STAGE2_ESCALATIONS.LLM_COMPLEX_UI, 'unsafe_or_uncertain_key');
-    return { kind: 'tools', calls: [{ name: 'press_keys', args: { keys: key } }], meta: { autoZoomed: false } };
+    return { kind: 'tools', calls: [{ name: 'press_keys', args: { key } }], meta: { autoZoomed: false } };
   }
   if (pickAction === 'wait') {
     if (!toolAllowed('wait')) return escalate(STAGE2_ESCALATIONS.LLM_COMPLEX_UI, 'tool_disallowed_wait');
@@ -266,7 +268,7 @@ export function decideV50VisionStep({
     if (!toolAllowed('click_at')) return escalate(STAGE2_ESCALATIONS.LLM_COORDINATE_TARGET, 'tool_disallowed_click_at');
     return {
       kind: 'tools',
-      calls: [{ name: 'click_at', args: { x: point.x, y: point.y, image: point.image } }],
+      calls: [{ name: 'click_at', args: { x: point.x, y: point.y, ...(point.image ? { image: point.image } : {}) } }],
       meta: { boxConfidence: conf, autoZoomed: false },
     };
   }
