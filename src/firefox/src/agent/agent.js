@@ -15277,7 +15277,7 @@ Rules: no prose intro, no conclusion, no "this screenshot shows...", no layout d
           return { toolName: entry.fnName, args: entry.fnArgs, skippedReason: 'steered' };
         }
         if (entry.calculationScopeUsed) this._rememberPureCalculationAttempt(tabId, entry.fnArgs, calculationRequestScope);
-        onUpdate('tool_call', { name: entry.fnName, args: entry.fnArgs, outcomeUnknown: false });
+        onUpdate('tool_call', { callId: entry.tc.id, parallel: true, name: entry.fnName, args: entry.fnArgs, outcomeUnknown: false });
         const started = Date.now();
         try {
           const raw = await this.executeTool(tabId, entry.fnName, entry.fnArgs, onUpdate, {
@@ -15398,8 +15398,8 @@ Rules: no prose intro, no conclusion, no "this screenshot shows...", no layout d
         continue;
       }
       if (entry.kind === 'redirect' || entry.kind === 'denied' || entry.kind === 'direct_block') {
-        if (entry.kind === 'direct_block') onUpdate('tool_call', { name: fnName, args: fnArgs, outcomeUnknown: false });
-        if (entry.kind === 'direct_block') onUpdate('tool_result', { name: fnName, result: entry.result });
+        if (entry.kind === 'direct_block') onUpdate('tool_call', { callId: tc.id, parallel: true, name: fnName, args: fnArgs, outcomeUnknown: false });
+        if (entry.kind === 'direct_block') onUpdate('tool_result', { callId: tc.id, parallel: true, name: fnName, result: entry.result });
         messages.push({ role: 'tool', tool_call_id: tc.id, content: JSON.stringify(entry.result) });
         if (entry.warning) onUpdate('warning', { message: entry.warning });
         if (runId && entry.kind === 'direct_block') {
@@ -15421,7 +15421,7 @@ Rules: no prose intro, no conclusion, no "this screenshot shows...", no layout d
         delete toolResult._attachImage;
         delete toolResult._attachDocument;
       }
-      onUpdate('tool_result', { name: fnName, result: toolResult });
+      onUpdate('tool_result', { callId: tc.id, parallel: true, name: fnName, result: toolResult });
       if (runId) {
         try {
           await trace.recordToolCall(runId, step, { name: fnName, args: fnArgs, result: toolResult, latencyMs: slot?.latencyMs || 0 });
