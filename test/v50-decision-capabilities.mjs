@@ -135,4 +135,44 @@ for (const build of ['chrome', 'firefox']) {
     assert.equal(routed.researchIntent, 'multi_source_parallel');
     assert.ok(semanticMod.SEMANTIC_QUESTIONS.research_intent);
   });
+
+  test(`${build}: _semanticDecisions settles all workers before fallback and never populates undefined cache entries`, async () => {
+    let activeWorkers = 0;
+    let settledBeforeMainFallback = false;
+    const provider = {
+      name: 'test',
+      model: 'active-model',
+      config: {},
+      chat: async () => {
+        settledBeforeMainFallback = activeWorkers === 0;
+        return { content: '{}' };
+      },
+    };
+    const agent = new Agent({ getActive: () => provider });
+    Object.assign(storage, { decisionMode: 'on', decisionProvider: 'typesafe', typesafeApiKey: 'test-key' });
+
+    let callNum = 0;
+    agent.evaluateSystemOne = async () => {
+      callNum += 1;
+      const myCall = callNum;
+      activeWorkers += 1;
+      try {
+        if (myCall === 1) {
+          await new Promise(r => setTimeout(r, 10));
+          throw new Error('simulated HTTP 500');
+        }
+        await new Promise(r => setTimeout(r, 40));
+        return { model: 'jev-1.14.0', answers: {} };
+      } finally {
+        activeWorkers -= 1;
+      }
+    };
+
+    const items = Array.from({ length: 80 }, (_, i) => ({ text: `Control ${i} ${'x'.repeat(220)}` }));
+    const res = await agent._semanticDecisions(1, 'control_effect', { items }, { provider, mainModel: true });
+    assert.equal(res.length, 80);
+    assert.equal(settledBeforeMainFallback, true, 'all semantic workers must settle before entering main fallback');
+    assert.equal(activeWorkers, 0);
+    assert.equal(agent._semanticDecisionCache.has(undefined), false, 'must never write undefined cache keys');
+  });
 }

@@ -38,7 +38,10 @@ for (const build of ['chrome', 'firefox']) {
   const cfgMod = await import(pathToFileURL(path.join(ROOT, `src/${build}/src/agent/decision-config.js`)).href);
   const judgeMod = await import(pathToFileURL(path.join(ROOT, `src/${build}/src/agent/systemone-judge.js`)).href);
   const { VisionSession } = await import(pathToFileURL(path.join(ROOT, `src/${build}/src/agent/vision-session.js`)).href);
+  const toolsMod = await import(pathToFileURL(path.join(ROOT, `src/${build}/src/agent/tools.js`)).href);
+  const argsMod = await import(pathToFileURL(path.join(ROOT, `src/${build}/src/agent/tool-arguments.js`)).href);
   const { Agent } = await import(pathToFileURL(path.join(ROOT, `src/${build}/src/agent/agent.js`)).href);
+  const pressKeysSchema = toolsMod.getToolsForMode('act', { tier: 'full' }).find(t => t.function.name === 'press_keys')?.function?.parameters;
 
   const jev14Caps = cfgMod.resolveDecisionConfig({
     systemOneEnabled: true, decisionProvider: 'typesafe', decisionModel: 'jev-1.14.0', typesafeApiKey: 'k', decisionVisionMode: 'auto',
@@ -156,6 +159,39 @@ for (const build of ['chrome', 'firefox']) {
       capabilities: openrouterVisionCaps,
     });
     assert.equal(noBoxScroll.calls[0].name, 'scroll_at');
+
+    const keyStep = visionMod.decideV50VisionStep({
+      answers: { action: sure('press_keys'), key_name: sure('Enter') },
+      frame,
+      capabilities: jev14Caps,
+    });
+    assert.deepEqual(keyStep.calls[0], { name: 'press_keys', args: { key: 'Enter' } });
+    assert.equal(argsMod.validateToolArguments('press_keys', keyStep.calls[0].args, pressKeysSchema).ok, true);
+
+    // Patch composite frame omits image so VisionSession.resolvePoint resolves newly patched areas cleanly
+    const vsPatch = new VisionSession({ coordinates: 'pixel' });
+    vsPatch.registerKeyframe({ imageWidth: 1280, imageHeight: 720, cssWidth: 1280, cssHeight: 720, devicePixelRatio: 1, url: 'https://v.example' }, null);
+    vsPatch.registerPatches([{ x: 100, y: 100, width: 200, height: 200, label: '0,0 200x200' }], null);
+    const compositeFrame = {
+      id: '',
+      kind: 'patch_composite',
+      width: 1280,
+      height: 720,
+      coordinates: 'pixel',
+      dataUrl: SAMPLE_PNG,
+      mimeType: 'image/png',
+    };
+    const compositeClick = visionMod.decideV50VisionStep({
+      answers: {
+        action: sure('click_at'),
+        target_box: { type: 'box', box: { top: 0.2, bottom: 0.28, left: 0.12, right: 0.18 }, confidence: 0.96 },
+      },
+      frame: compositeFrame,
+      capabilities: jev14Caps,
+    });
+    assert.equal('image' in compositeClick.calls[0].args, false, 'patch_composite must omit stale keyframe image id');
+    const resolved = vsPatch.resolvePoint(compositeClick.calls[0].args);
+    assert.equal(resolved.ok, true, `expected current composite point to resolve, got ${JSON.stringify(resolved)}`);
   });
 
   test(`${build}: _visionLatestDecisionFrame converts WebP to JPEG on demand and _maybeJevFastTurn dispatches vision tool calls`, async () => {

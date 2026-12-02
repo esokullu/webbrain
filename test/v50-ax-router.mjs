@@ -77,10 +77,26 @@ for (const build of ['chrome', 'firefox']) {
   const router = await import(pathToFileURL(path.join(ROOT, `src/${build}/src/agent/decision-router.js`)).href);
   const fast = await import(pathToFileURL(path.join(ROOT, `src/${build}/src/agent/systemone-fast.js`)).href);
   const cfgMod = await import(pathToFileURL(path.join(ROOT, `src/${build}/src/agent/decision-config.js`)).href);
+  const judgeMod = await import(pathToFileURL(path.join(ROOT, `src/${build}/src/agent/systemone-judge.js`)).href);
+  const batchMod = await import(pathToFileURL(path.join(ROOT, `src/${build}/src/agent/browser-batch.js`)).href);
+  const toolsMod = await import(pathToFileURL(path.join(ROOT, `src/${build}/src/agent/tools.js`)).href);
+  const argsMod = await import(pathToFileURL(path.join(ROOT, `src/${build}/src/agent/tool-arguments.js`)).href);
   const { Agent } = await import(pathToFileURL(path.join(ROOT, `src/${build}/src/agent/agent.js`)).href);
 
-  test(`${build}: buildV50AxDecisionRequest honors 100 KB vs 12 KB capabilities and 64 controls`, () => {
+  const pressKeysSchema = toolsMod.getToolsForMode('act', { tier: 'full' }).find(t => t.function.name === 'press_keys')?.function?.parameters;
+  const batchSchema = toolsMod.getToolsForMode('act', { tier: 'full' }).find(t => t.function.name === 'browser_batch')?.function?.parameters;
+  const setFieldSchema = toolsMod.getToolsForMode('act', { tier: 'full' }).find(t => t.function.name === 'set_field')?.function?.parameters;
+
+  test(`${build}: buildV50AxDecisionRequest honors 100 KB vs 12 KB capabilities, 64 controls, valid judge question types, and uncached fill choices`, async () => {
     const bigSnap = makeSnapshot(64, { textExcerpt: 'A'.repeat(1400) });
+    const reqUncached = router.buildV50AxDecisionRequest({
+      task: 'Submit the form',
+      snapshot: bigSnap,
+      capabilities: { maxTextBytes: 100_000 },
+    });
+    assert.ok(reqUncached.questions.action.criteria.set_field, 'set_field must be offered before values are prepared');
+    assert.ok(reqUncached.questions.action.criteria.browser_batch, 'browser_batch must be offered before values are prepared');
+
     const req100k = router.buildV50AxDecisionRequest({
       task: 'Submit the form',
       snapshot: bigSnap,
@@ -89,7 +105,23 @@ for (const build of ['chrome', 'firefox']) {
     });
     assert.ok(req100k);
     assert.equal(req100k.controls.length, 64);
-    assert.ok(req100k.questions.batch_targets, 'batch_targets offered for multi literal fill');
+    assert.equal(req100k.questions.batch_targets, undefined, 'must not emit unsupported multi_select questions');
+    let judgeReachedFetch = false;
+    const judge = judgeMod.createSystemOneJudge({
+      fetchImpl: async () => {
+        judgeReachedFetch = true;
+        return new Response(JSON.stringify({ model: 'jev-1.14.0', usage: { output_tokens: 1 }, answers: {} }), {
+          status: 200, headers: { 'content-type': 'application/json' },
+        });
+      },
+    });
+    await judge.evaluate({
+      config: { enabled: true, provider: 'typesafe', model: 'jev-1.14.0', capabilities: { maxTextBytes: 100_000, longContext: true } },
+      apiKey: 'k',
+      state: req100k.state,
+      questions: req100k.questions,
+    }).catch(() => {});
+    assert.equal(judgeReachedFetch, true, 'validateQuestions in systemone-judge must accept all generated questions');
 
     const req12k = router.buildV50AxDecisionRequest({
       task: 'Submit the form',
@@ -139,14 +171,17 @@ for (const build of ['chrome', 'firefox']) {
       snapshot: snap,
     });
     assert.equal(safeKey.kind, 'tools');
-    assert.deepEqual(safeKey.calls[0], { name: 'press_keys', args: { keys: 'Enter' } });
+    assert.deepEqual(safeKey.calls[0], { name: 'press_keys', args: { key: 'Enter' } });
+    assert.equal(argsMod.validateToolArguments('press_keys', safeKey.calls[0].args, pressKeysSchema).ok, true);
 
-    const unsafeKey = router.decideV50AxStep({
-      request: req,
-      answers: { action: sure('press_keys'), key_name: sure('Delete') },
-      snapshot: snap,
-    });
-    assert.equal(unsafeKey.kind, 'escalate');
+    for (const badKey of ['Delete', 'PageUp', 'PageDown']) {
+      const unsafeKey = router.decideV50AxStep({
+        request: req,
+        answers: { action: sure('press_keys'), key_name: sure(badKey) },
+        snapshot: snap,
+      });
+      assert.equal(unsafeKey.kind, 'escalate');
+    }
 
     const batchOk = router.decideV50AxStep({
       request: req,
@@ -154,14 +189,25 @@ for (const build of ['chrome', 'firefox']) {
         action: sure('browser_batch'),
         value_0: sure('ref_1'),
         value_1: sure('ref_2'),
-        batch_targets: { type: 'multi_select', selected: ['ref_1', 'ref_2'], confidence: 0.95 },
       },
       snapshot: snap,
       literalValues: literals,
     });
     assert.equal(batchOk.kind, 'tools');
     assert.equal(batchOk.calls[0].name, 'browser_batch');
-    assert.equal(batchOk.calls[0].args.actions.length, 2);
+    assert.deepEqual(batchOk.calls[0].args.actions, [
+      { name: 'set_field', input: { ref_id: 'ref_1', text: 'Ada', submit: false } },
+      { name: 'set_field', input: { ref_id: 'ref_2', text: 'Lovelace', submit: false } },
+    ]);
+    assert.equal(argsMod.validateToolArguments('browser_batch', batchOk.calls[0].args, batchSchema).ok, true);
+    const expanded = batchMod.expandBrowserBatchCalls([
+      { id: 'jev_parent', type: 'function', function: { name: 'browser_batch', arguments: JSON.stringify(batchOk.calls[0].args) } },
+    ], {
+      allowedToolNames: new Set(['browser_batch', 'set_field']),
+      toolSchemas: new Map([['set_field', setFieldSchema]]),
+    });
+    assert.equal(expanded.length, 2, `expandBrowserBatchCalls failed: ${JSON.stringify(expanded)}`);
+    assert.equal(expanded[0].function.name, 'set_field');
 
     const composeEsc = router.decideV50AxStep({
       request: router.buildV50AxDecisionRequest({ task: 'Write a poem', snapshot: snap, capabilities: { maxTextBytes: 100_000 } }),
@@ -226,5 +272,32 @@ for (const build of ['chrome', 'firefox']) {
     assert.equal(turn2, null);
     assert.equal(session.lastEscalation.stage2, 'llm_compose_values');
     assert.equal(verdicts.at(-1).stage2, 'llm_compose_values');
+
+    // Initial turn with uncached literalValues offers set_field and triggers _jevPrepareValues -> browser_batch
+    const sessionFill = new fast.JevFastSession();
+    sessionFill.observe(makeSnapshot(4));
+    agent._jevSessions.set(tabId, sessionFill);
+    let prepCalls = 0;
+    agent._jevPrepareValues = async () => {
+      prepCalls += 1;
+      const prepared = [{ purpose: 'First Name', text: 'Ada' }, { purpose: 'Last Name', text: 'Lovelace' }];
+      sessionFill.values = prepared;
+      return prepared;
+    };
+    let judgeRound = 0;
+    agent.evaluateSystemOne = async (_t, _j, req) => {
+      judgeRound += 1;
+      assert.ok(req.questions.action.criteria.set_field);
+      if (judgeRound === 1) {
+        return { model: 'jev-1.14.0', answers: { action: sure('set_field'), target: sure('ref_1') } };
+      }
+      return {
+        model: 'jev-1.14.0',
+        answers: { action: sure('browser_batch'), value_0: sure('ref_1'), value_1: sure('ref_2') },
+      };
+    };
+    const turnFill = await agent._maybeJevFastTurn(tabId, 'Fill Ada Lovelace', [], 'act', allowed, {}, null);
+    assert.equal(prepCalls, 1, 'initial set_field must trigger _jevPrepareValues');
+    assert.equal(turnFill.toolCalls[0].function.name, 'browser_batch');
   });
 }

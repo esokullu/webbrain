@@ -1214,7 +1214,7 @@ export function installVisionRuntime(AgentClass, { trace = null } = {}) {
     }
     const patches = session.registerPatches(plan.regions.map(regionLabel), frame.raster.pixels, { lookedOnly });
     session.latestDecisionFrame = {
-      id: session.keyframe?.id || patches[0]?.id || 'f1',
+      id: '',
       kind: 'patch_composite',
       dataUrl: '',
       mimeType: 'image/jpeg',
