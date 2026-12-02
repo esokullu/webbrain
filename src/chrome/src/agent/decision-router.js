@@ -80,7 +80,7 @@ export function buildV50AxDecisionRequest({
   const controls = snapshot.controls.slice(0, controlLimit);
   const targetsByKind = kind => Object.fromEntries(
     controls.filter(c => !c.disabled && Array.isArray(c.kinds) && c.kinds.includes(kind))
-      .map(c => [c.ref, `Observed ${kind} target ${c.ref} (${boundedSystemOneText(c.role || '', 24)} ${boundedSystemOneText(c.name || '', 60)}).`]),
+      .map(c => [c.ref, `Observed ${kind} target ${c.ref} in state.controls.`]),
   );
 
   const clickTargets = targetsByKind('click');
@@ -124,7 +124,7 @@ export function buildV50AxDecisionRequest({
       check_state: choiceQ('If action is set_checked, choose desired boolean state.', { checked: 'Checked', unchecked: 'Unchecked' }),
     } : {}),
     ...(Object.keys(options).length ? {
-      select_option: choiceQ('If action is select_option, pick the observed option key.', { ...NONE, ...Object.fromEntries(Object.keys(options).map(k => [k, `Option ${options[k].label || k} on ${options[k].ref}`])) }),
+      select_option: choiceQ('If action is select_option, pick the observed option key.', { ...NONE, ...Object.fromEntries(Object.keys(options).map(k => [k, `Observed select option ${k} on ${options[k].ref} in state.options.`])) }),
     } : {}),
     scroll_dir: choiceQ('If action is scroll, pick direction.', { down: 'Scroll down', up: 'Scroll up', bottom: 'Scroll to bottom', top: 'Scroll to top' }),
     key_name: choiceQ('If action is press_keys, pick one closed-set safe navigation key.', Object.fromEntries(CLOSED_SAFE_KEYS.map(k => [k, `Press ${k}`]))),

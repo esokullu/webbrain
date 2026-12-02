@@ -448,4 +448,53 @@ for (const build of ['chrome', 'firefox']) {
     }
     assert.equal(agent._jevPendingCalls.size, 0, 'all expanded child pending entries must be cleaned up');
   });
+
+  test(`${build}: buildV50AxDecisionRequest keeps page-authored labels out of question criteria and redacts secrets`, () => {
+    const snap = makeSnapshot(0, {
+      controls: [
+        {
+          ref: 'ref_1',
+          role: 'button',
+          name: 'Use token sk-another-999',
+          kinds: ['click'],
+          disabled: false,
+          form: 'form_1',
+          value: '',
+          checked: null,
+          options: [],
+          signature: 'sig_1',
+        },
+        {
+          ref: 'ref_2',
+          role: 'combobox',
+          name: 'Preset',
+          kinds: ['select'],
+          disabled: false,
+          form: 'form_1',
+          value: '',
+          checked: null,
+          options: [{ value: 'secret_opt', label: 'API key: sk-private-123' }],
+          signature: 'sig_2',
+        },
+      ],
+      totalControlsSeen: 2,
+      structure: 'struct_2',
+      progress: 'prog_2',
+    });
+    const req = router.buildV50AxDecisionRequest({
+      task: 'Pick a preset',
+      snapshot: snap,
+      capabilities: { maxTextBytes: 100_000 },
+    });
+    assert.ok(req);
+    const serializedQuestions = JSON.stringify(req.questions);
+    assert.equal(serializedQuestions.includes('sk-private-123'), false);
+    assert.equal(serializedQuestions.includes('sk-another-999'), false);
+    assert.equal(serializedQuestions.includes('API key:'), false);
+    assert.equal(serializedQuestions.includes('Use token'), false);
+    assert.equal(req.questions.target.criteria.ref_1, 'Observed click target ref_1 in state.controls.');
+    assert.equal(req.questions.select_option.criteria.ref_2_0, 'Observed select option ref_2_0 on ref_2 in state.options.');
+    assert.equal(String(req.state.options).includes('sk-private-123'), false);
+    assert.equal(String(req.state.controls).includes('sk-another-999'), false);
+  });
 }
