@@ -11154,8 +11154,8 @@ function handleAgentUpdateMessage(msg) {
       showInspectionBanner(data.name);
       if (currentAssistantEl) {
         clearTransientAssistantTextForToolCall();
-        if (verboseMode) appendVerboseToolCall(data.name, data.args);
-        else appendCompactStep(data.name, data.args);
+        if (verboseMode) appendVerboseToolCall(data.name, data.args, data.callId || '', data.parallel === true);
+        else appendCompactStep(data.name, data.args, data.callId || '', data.parallel === true);
       }
       scrollToBottom();
       break;
@@ -11163,7 +11163,7 @@ function handleAgentUpdateMessage(msg) {
     case 'tool_progress':
       if (data?.message) showActivity(data.message);
       if (currentAssistantEl && data?.message) {
-        updateActiveToolProgress(data.name, data.message);
+        updateActiveToolProgress(data.name, data.message, data.callId || '');
       }
       scrollToBottom();
       break;
@@ -11182,8 +11182,8 @@ function handleAgentUpdateMessage(msg) {
           void appendGeneratedMedia(currentAssistantEl.querySelector('.message-content'), data.result, t);
           schedulePersist();
         }
-        if (verboseMode) appendVerboseToolResult(data.name, data.result);
-        else markLastStepDone(data.name, data.result);
+        if (verboseMode) appendVerboseToolResult(data.name, data.result, data.callId || '');
+        else markLastStepDone(data.name, data.result, data.callId || '');
       }
       scrollToBottom();
       break;
@@ -12838,9 +12838,12 @@ function getOrCreateStepsContainer(assistantEl = currentAssistantEl) {
   return container;
 }
 
-function findLastActiveCompactStep(toolName = '') {
+function findLastActiveCompactStep(toolName = '', callId = '') {
   if (!currentAssistantEl) return null;
   const activeSteps = [...currentAssistantEl.querySelectorAll('.steps-container .step-item.active')];
+  if (callId) {
+    return activeSteps.find(step => step.dataset.callId === String(callId)) || null;
+  }
   if (toolName) {
     const matchingStep = activeSteps
       .slice()
@@ -12880,15 +12883,16 @@ function restoreStepFriendlyLabel(step) {
   step.dataset.labelSource = 'friendly';
 }
 
-function appendCompactStep(toolName, args) {
+function appendCompactStep(toolName, args, callId = '', parallel = false) {
   const container = getOrCreateStepsContainer();
   if (!container) return;
 
   // A previous call may live before an answered clarification boundary while
   // this call belongs to the new segment after it. Never leave the old spinner
-  // active merely because the timeline now has more than one steps container.
+  // active merely because the timeline now has more than one steps container,
+  // unless both calls belong to the same concurrent parallel span.
   const prev = findLastActiveCompactStep();
-  if (prev) {
+  if (prev && !(parallel && prev.dataset?.parallel === 'true')) {
     prev.classList.remove('active');
     prev.classList.add('done');
     const icon = prev.querySelector('.step-icon');
@@ -12931,6 +12935,8 @@ function appendCompactStep(toolName, args) {
   step.dataset.tool = toolName;
   step.dataset.args = safeLabelArgs(args);
   step.dataset.labelSource = 'friendly';
+  if (callId) step.dataset.callId = String(callId);
+  if (parallel) step.dataset.parallel = 'true';
 
   const icon = document.createElement('span');
   icon.className = 'step-icon spinning';
@@ -12958,28 +12964,29 @@ function appendCompactStep(toolName, args) {
   bindCompactStepDetailsToggle(toggle);
 }
 
-function updateActiveToolProgress(toolName, message) {
+function updateActiveToolProgress(toolName, message, callId = '') {
   if (!currentAssistantEl || !message) return;
   if (verboseMode) {
     const content = currentAssistantEl.querySelector('.message-content');
-    const active = Array.from(content?.querySelectorAll('.tool-call[data-awaiting-result="true"]') || [])
-      .reverse()
-      .find(el => !toolName || el.dataset.toolName === toolName);
+    const awaiting = Array.from(content?.querySelectorAll('.tool-call[data-awaiting-result="true"]') || []);
+    const active = callId
+      ? awaiting.find(el => el.dataset.callId === String(callId))
+      : awaiting.reverse().find(el => !toolName || el.dataset.toolName === toolName);
     const label = active?.querySelector('.tool-call-name');
     if (label) label.textContent = ` ${message}`;
     return;
   }
-  const active = findLastActiveCompactStep(toolName);
+  const active = findLastActiveCompactStep(toolName, callId);
   const label = active?.querySelector('.step-label');
   if (label) label.textContent = message;
   if (active) active.dataset.labelSource = 'progress';
 }
 
-function markLastStepDone(toolName, result) {
+function markLastStepDone(toolName, result, callId = '') {
   // A blocking clarify/confirmation tool emits its result only after its card
   // is answered. Settle that original pre-card step; do not create or search a
   // post-card container until a later tool_call actually starts there.
-  const active = findLastActiveCompactStep(toolName);
+  const active = findLastActiveCompactStep(toolName, callId);
   if (active) {
     active.classList.remove('active');
     active.classList.add('done');
@@ -13055,12 +13062,14 @@ function finalizeSteps(assistantEl = currentAssistantEl) {
   });
 }
 
-function appendVerboseToolCall(name, args) {
+function appendVerboseToolCall(name, args, callId = '', parallel = false) {
   if (!currentAssistantEl) return;
   const content = currentAssistantEl.querySelector('.message-content');
   if (!content) return;
   content.querySelectorAll('.tool-call[data-awaiting-result="true"]').forEach(tool => {
-    tool.dataset.awaitingResult = 'false';
+    if (!(parallel && tool.dataset?.parallel === 'true')) {
+      tool.dataset.awaitingResult = 'false';
+    }
   });
 
   if (name === 'done') {
@@ -13086,6 +13095,8 @@ function appendVerboseToolCall(name, args) {
   el.className = 'tool-call';
   el.dataset.toolName = name || '';
   el.dataset.awaitingResult = 'true';
+  if (callId) el.dataset.callId = String(callId);
+  if (parallel) el.dataset.parallel = 'true';
 
   const header = document.createElement('div');
   header.className = 'tool-call-header';
@@ -13106,13 +13117,15 @@ function appendVerboseToolCall(name, args) {
   content.insertBefore(el, textEl);
 }
 
-function appendVerboseToolResult(name, result) {
+function appendVerboseToolResult(name, result, callId = '') {
   if (!currentAssistantEl) return;
   const content = currentAssistantEl.querySelector('.message-content');
   const awaitingTools = content?.querySelectorAll('.tool-call[data-awaiting-result="true"]') || [];
-  const lastTool = Array.from(awaitingTools)
-    .reverse()
-    .find(tool => !name || tool.dataset.toolName === name);
+  const lastTool = callId
+    ? Array.from(awaitingTools).find(tool => tool.dataset.callId === String(callId))
+    : Array.from(awaitingTools)
+        .reverse()
+        .find(tool => !name || tool.dataset.toolName === name);
   if (!lastTool) return;
 
   const resultEl = document.createElement('div');

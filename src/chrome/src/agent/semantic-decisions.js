@@ -116,6 +116,20 @@ export const SEMANTIC_QUESTIONS = Object.freeze({
     // Skipping the plan also skips its review card, so it needs a sure answer.
     authorizing: Object.freeze(['direct']),
   }),
+  // Whether the user's request requires reading multiple external web sources
+  // (e.g. comparing prices, researching topics across sites) that benefit from
+  // parallel fetch_url/research_url execution. Asked alongside `run_mode`.
+  research_intent: Object.freeze({
+    instructions: 'A user sent the message in `request` to a browser agent. Decide whether fulfilling it requires '
+      + 'fetching or researching external URLs beyond the currently open page, and whether multiple sources should be '
+      + 'checked in parallel. Judge the meaning in any language.',
+    choices: Object.freeze({
+      none: 'No external URL research is needed; the open page or general knowledge suffices.',
+      single_source: 'Needs looking up a single external URL or source.',
+      multi_source_parallel: 'Needs researching, comparing, or checking multiple external websites or sources.',
+    }),
+    authorizing: Object.freeze([]),
+  }),
   carousel_order: Object.freeze({
     instructions: 'A browser agent is going through the slides of one carousel (an image or post gallery), one slide at a '
       + 'time. Decide whether the user\'s request in `request` asks to go through the slides in reverse order, from the '

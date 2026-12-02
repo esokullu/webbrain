@@ -1,0 +1,644 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs/promises';
+import { pathToFileURL } from 'node:url';
+import path from 'node:path';
+import { chromium } from 'playwright';
+
+const ROOT = process.cwd();
+
+function setupGlobals(browserName) {
+  if (!globalThis.chrome) {
+    globalThis.chrome = {
+      storage: { local: { get: async () => ({}), set: async () => {} }, onChanged: { addListener() {} } },
+      runtime: { getManifest: () => ({ version: '50.0.0' }), onMessage: { addListener() {} } },
+      tabs: { get: async () => ({ id: 1, url: 'https://example.com' }) },
+    };
+  }
+  if (!globalThis.browser) {
+    globalThis.browser = globalThis.chrome;
+  }
+  return browserName;
+}
+
+test('Phase 2 parallel-tools module is byte-identical across Chrome and Firefox', async () => {
+  const chromeBytes = await fs.readFile(path.join(ROOT, 'src/chrome/src/agent/parallel-tools.js'));
+  const firefoxBytes = await fs.readFile(path.join(ROOT, 'src/firefox/src/agent/parallel-tools.js'));
+  assert.equal(chromeBytes.equals(firefoxBytes), true, 'parallel-tools.js must be byte-identical');
+});
+
+for (const build of ['chrome', 'firefox']) {
+  setupGlobals(build);
+  const parallelUrl = pathToFileURL(path.join(ROOT, `src/${build}/src/agent/parallel-tools.js`)).href;
+  const mod = await import(parallelUrl);
+
+  test(`${build}: isParallelSafeToolCall allows read-only tools and excludes mutations and batch items`, () => {
+    const allowed = new Set(['fetch_url', 'research_url', 'memory_search', 'click_ax']);
+    assert.equal(mod.isParallelSafeToolCall({ function: { name: 'fetch_url', arguments: '{"url":"https://a.com"}' } }, allowed), true);
+    assert.equal(mod.isParallelSafeToolCall({ function: { name: 'fetch_url', arguments: '{"url":"https://a.com","method":"head"}' } }, allowed), true);
+    assert.equal(mod.isParallelSafeToolCall({ function: { name: 'fetch_url', arguments: '{"url":"https://a.com","method":"POST"}' } }, allowed), false);
+    assert.equal(mod.isParallelSafeToolCall({ function: { name: 'fetch_url', arguments: '{"url":"https://a.com","replayRequestId":"r1"}' } }, allowed), false);
+    assert.equal(mod.isParallelSafeToolCall({ _browserBatch: { index: 0, total: 2 }, function: { name: 'memory_search', arguments: '{"query":"x"}' } }, allowed), false);
+    assert.equal(mod.isParallelSafeToolCall({ function: { name: 'calculate', arguments: '{"expression":"1+1"}' } }, new Set(['calculate'])), false);
+    assert.equal(mod.isParallelSafeToolCall({ function: { name: 'click_ax', arguments: '{"ref_id":"ref_1"}' } }, allowed), false);
+    assert.equal(mod.isParallelSafeToolCall({ function: { name: 'research_url', arguments: '{"url":"https://b.com"}' } }, allowed), true);
+  });
+
+  test(`${build}: partitionToolCallsForExecution groups contiguous >=2 parallel-safe spans and preserves sequential barriers`, () => {
+    const allowed = new Set(['fetch_url', 'research_url', 'memory_search', 'click_ax', 'scroll']);
+    const calls = [
+      { id: '1', function: { name: 'fetch_url', arguments: '{"url":"https://a.com"}' } },
+      { id: '2', function: { name: 'fetch_url', arguments: '{"url":"https://b.com"}' } },
+      { id: '3', function: { name: 'click_ax', arguments: '{"ref_id":"ref_1"}' } },
+      { id: '4', function: { name: 'memory_search', arguments: '{"query":"test"}' } },
+      { id: '5', function: { name: 'scroll', arguments: '{"direction":"down"}' } },
+      { id: '6', function: { name: 'research_url', arguments: '{"url":"https://c.com"}' } },
+      { id: '7', function: { name: 'research_url', arguments: '{"url":"https://d.com"}' } },
+      { id: '8', function: { name: 'research_url', arguments: '{"url":"https://e.com"}' } },
+    ];
+    const segments = mod.partitionToolCallsForExecution(calls, allowed);
+    assert.equal(segments.length, 5);
+    assert.equal(segments[0].kind, 'parallel');
+    assert.deepEqual(segments[0].calls.map(c => c.id), ['1', '2']);
+    assert.equal(segments[1].kind, 'sequential');
+    assert.equal(segments[2].kind, 'sequential'); // lone memory_search stays sequential
+    assert.equal(segments[3].kind, 'sequential');
+    assert.equal(segments[4].kind, 'parallel');
+    assert.deepEqual(segments[4].calls.map(c => c.id), ['6', '7', '8']);
+    assert.equal(mod.spanConcurrencyLimit(segments[4].calls), 4);
+    assert.equal(mod.spanConcurrencyLimit(segments[0].calls), 6);
+  });
+
+  test(`${build}: runWithConcurrency enforces limit, preserves order under out-of-order resolution, and aborts cleanly`, async () => {
+    let active = 0;
+    let peak = 0;
+    const delays = [60, 15, 45, 5, 30];
+    const out = await mod.runWithConcurrency(delays, 2, async (ms, idx) => {
+      active += 1;
+      peak = Math.max(peak, active);
+      await new Promise(r => setTimeout(r, ms));
+      active -= 1;
+      return `item_${idx}`;
+    });
+    assert.ok(peak <= 2, `peak concurrency ${peak} exceeded limit 2`);
+    assert.deepEqual(out, ['item_0', 'item_1', 'item_2', 'item_3', 'item_4']);
+
+    const ac = new AbortController();
+    ac.abort();
+    await assert.rejects(
+      () => mod.runWithConcurrency([1, 2], 2, async x => x, ac.signal),
+      err => err.name === 'AbortError',
+    );
+  });
+
+  test(`${build}: buildResearchTriageRequest and applyResearchTriage classify sources safely`, async () => {
+    const raw = [
+      { toolName: 'fetch_url', args: { url: 'https://a.example' }, result: { success: true, title: 'Docs A', text: 'Answer to X' } },
+      { toolName: 'research_url', args: { url: 'https://b.example' }, result: { success: true, title: 'Paywall', text: 'Subscribe to read' } },
+    ];
+    const req = mod.buildResearchTriageRequest('Find X', raw, { maxTextBytes: 100_000 });
+    assert.ok(req);
+    assert.match(req.state.task, /Find X/);
+    assert.equal(req.state.sources.includes('[object Object]'), false);
+    assert.match(req.state.sources, /Docs A/);
+    assert.match(req.state.sources, /Paywall/);
+    assert.equal(req.questions.source_0.type, 'choice');
+    assert.deepEqual(Object.keys(req.questions.source_0.criteria), ['relevant', 'duplicate', 'irrelevant', 'blocked_or_paywall']);
+
+    const judgeUrl = pathToFileURL(path.join(ROOT, `src/${build}/src/agent/systemone-judge.js`)).href;
+    const { createSystemOneJudge } = await import(judgeUrl);
+    const judge = createSystemOneJudge({
+      fetchImpl: async () => new Response(JSON.stringify({
+        model: 'jev-1.14.0',
+        usage: { input_tokens: 100, output_tokens: 0 },
+        answers: {
+          source_0: {
+            type: 'choice',
+            choice: 'relevant',
+            confidence: 0.94,
+            probabilities: { relevant: 0.94, duplicate: 0.02, irrelevant: 0.02, blocked_or_paywall: 0.02 },
+          },
+          source_1: {
+            type: 'choice',
+            choice: 'blocked_or_paywall',
+            confidence: 0.89,
+            probabilities: { relevant: 0.04, duplicate: 0.03, irrelevant: 0.04, blocked_or_paywall: 0.89 },
+          },
+        },
+      }), { status: 200, headers: { 'Content-Type': 'application/json' } }),
+    });
+    const evalRes = await judge.evaluate({ apiKey: 'test-key', state: req.state, questions: req.questions });
+
+    const updated = mod.applyResearchTriage(raw, evalRes.answers);
+    assert.deepEqual(updated[0].result.triage, { verdict: 'relevant', confidence: 0.94 });
+    assert.deepEqual(updated[1].result.triage, { verdict: 'blocked_or_paywall', confidence: 0.89 });
+    assert.equal(updated[0].result.title, 'Docs A');
+  });
+
+  test(`${build}: _executeToolBatchInner runs contiguous parallel-safe spans concurrently, deduplicates host prompts, and preserves tool_call_id order`, async () => {
+    const agentUrl = pathToFileURL(path.join(ROOT, `src/${build}/src/agent/agent.js`)).href;
+    const { Agent } = await import(agentUrl);
+
+    const agent = new Agent({ provider: { model: 'gpt-4o', chat: async () => ({ content: '' }) } });
+    const tabId = 101;
+    agent._currentUrl = async () => 'https://example.com';
+    agent._skipPermissionGate = false;
+    agent._ensureGateSetting = async () => false;
+    agent._jevSettings = async () => ({
+      typesafeApiKey: 'test-key',
+      decisionConfig: { enabled: true, provider: 'typesafe', model: 'jev-1.14.0', capabilities: { maxTextBytes: 100_000 } },
+    });
+    agent.permissions = {
+      hydrate: async () => {},
+      check: (host, cap) => {
+        if (granted.has(`${cap}:${host}`)) return { allowed: true };
+        return { allowed: false, needsPrompt: true };
+      },
+      record: async (host, cap) => { granted.add(`${cap}:${host}`); },
+    };
+    const granted = new Set();
+    let promptCount = 0;
+    agent._promptPermission = async () => {
+      promptCount += 1;
+      return 'once';
+    };
+
+    const latencies = { 'https://same.example/1': 55, 'https://same.example/2': 10, 'https://other.example/3': 25 };
+    let activeExec = 0;
+    let maxExec = 0;
+    agent.executeTool = async (_tabId, fnName, args) => {
+      activeExec += 1;
+      maxExec = Math.max(maxExec, activeExec);
+      const ms = latencies[args.url] || 5;
+      await new Promise(r => setTimeout(r, ms));
+      activeExec -= 1;
+      return { success: true, url: args.url, title: args.url, text: `body of ${args.url}` };
+    };
+    agent.evaluateSystemOne = async (_tabId, _judge, req) => {
+      assert.ok(req.questions?.source_0, 'research triage must ask about source_0');
+      return {
+        answers: {
+          source_0: { choice: 'relevant', confidence: 0.92 },
+          source_1: { choice: 'duplicate', confidence: 0.88 },
+          source_2: { choice: 'relevant', confidence: 0.95 },
+        },
+      };
+    };
+
+    const messages = [];
+    const updates = [];
+    const calls = [
+      { id: 'c1', function: { name: 'fetch_url', arguments: '{"url":"https://same.example/1"}' } },
+      { id: 'c2', function: { name: 'fetch_url', arguments: '{"url":"https://same.example/2"}' } },
+      { id: 'c3', function: { name: 'fetch_url', arguments: '{"url":"https://other.example/3"}' } },
+    ];
+    const allowed = new Set(['fetch_url']);
+    await agent._executeToolBatchInner(
+      tabId, calls, messages, (type, data) => updates.push({ type, data }),
+      { model: 'gpt-4o' }, '', allowed, 1, {}, null,
+      { active: null },
+    );
+
+    assert.equal(promptCount, 2, 'same.example prompted once + other.example prompted once');
+    assert.ok(maxExec >= 2, `expected concurrent dispatch, got maxExec=${maxExec}`);
+    const toolMsgs = messages.filter(m => m.role === 'tool');
+    assert.deepEqual(toolMsgs.map(m => m.tool_call_id), ['c1', 'c2', 'c3'], 'tool results must stay in exact call order');
+    assert.match(toolMsgs[0].content, /"verdict":"relevant"/);
+    assert.match(toolMsgs[1].content, /"verdict":"duplicate"/);
+  });
+
+  test(`${build}: researchUrl enforces MAX_CONCURRENT_RESEARCH_TABS = 4 semaphore`, async () => {
+    const netUrl = pathToFileURL(path.join(ROOT, `src/${build}/src/network/network-tools.js`)).href;
+    const net = await import(netUrl);
+    assert.equal(net.MAX_CONCURRENT_RESEARCH_TABS, 4);
+
+    const api = build === 'chrome' ? globalThis.chrome : globalThis.browser;
+    const origTabs = { ...api.tabs };
+    const origWebRequest = api.webRequest;
+    const origScripting = api.scripting;
+    let activeTabs = 0;
+    let peakTabs = 0;
+    let nextTabId = 900;
+    const listeners = new Set();
+
+    api.webRequest = { onResponseStarted: { addListener() {}, removeListener() {} } };
+    api.tabs = {
+      get: async id => ({ id, url: 'https://93.184.216.34/page' }),
+      create: async props => {
+        const id = nextTabId++;
+        activeTabs += 1;
+        peakTabs = Math.max(peakTabs, activeTabs);
+        setTimeout(() => {
+          for (const fn of listeners) fn(id, { status: 'complete' });
+        }, 15);
+        return { id, url: props.url };
+      },
+      remove: async () => {
+        activeTabs = Math.max(0, activeTabs - 1);
+      },
+      onUpdated: {
+        addListener: fn => listeners.add(fn),
+        removeListener: fn => listeners.delete(fn),
+      },
+      ...(build === 'firefox' ? {
+        executeScript: async () => ([{ title: 'T', url: 'https://93.184.216.34/page', text: 'content', originalLength: 7, links: [] }]),
+      } : {}),
+    };
+    if (build === 'chrome') {
+      api.scripting = {
+        executeScript: async () => ([{ result: { title: 'T', url: 'https://93.184.216.34/page', text: 'content', originalLength: 7, links: [] } }]),
+      };
+    }
+
+    try {
+      const results = await Promise.all([1, 2, 3, 4, 5].map(i =>
+        net.researchUrl(`https://93.184.216.34/p${i}`, { timeout: 3000 }),
+      ));
+      assert.ok(peakTabs >= 2 && peakTabs <= 4, `expected 2..4 concurrent tabs, got ${peakTabs}`);
+      assert.equal(results.every(r => typeof r === 'object'), true);
+    } finally {
+      api.tabs = origTabs;
+      api.webRequest = origWebRequest;
+      api.scripting = origScripting;
+    }
+  });
+
+  test(`${build}: _executeParallelSafeSpan closes all span calls on later steering and honors scheduled permission bypass`, async () => {
+    const agentUrl = pathToFileURL(path.join(ROOT, `src/${build}/src/agent/agent.js`)).href;
+    const { Agent } = await import(agentUrl);
+
+    // 1. Steering arriving on second call closes BOTH c1 and c2.
+    const a1 = new Agent({ provider: { model: 'gpt-4o', chat: async () => ({ content: '' }) } });
+    a1._currentUrl = async () => 'https://example.com';
+    a1._skipPermissionGate = true;
+    let feedbackCalls = 0;
+    a1._refreshPageFeedbackForCall = async () => {
+      feedbackCalls += 1;
+      return feedbackCalls === 2;
+    };
+    let executed = 0;
+    a1.executeTool = async () => { executed += 1; return { success: true }; };
+    const m1 = [];
+    const c12 = [
+      { id: 'c1', function: { name: 'fetch_url', arguments: '{"url":"https://a.example/1"}' } },
+      { id: 'c2', function: { name: 'fetch_url', arguments: '{"url":"https://b.example/2"}' } },
+    ];
+    const r1 = await a1._executeToolBatchInner(201, c12, m1, () => {}, { model: 'gpt-4o' }, '', new Set(['fetch_url']), 1, {}, null, { active: null });
+    assert.equal(r1.action, 'continue');
+    assert.equal(executed, 0);
+    assert.deepEqual(m1.filter(m => m.role === 'tool').map(m => m.tool_call_id), ['c1', 'c2']);
+
+    // 2. Scheduled run with requireConsequentialConfirmation: false skips _promptPermission.
+    const a2 = new Agent({ provider: { model: 'gpt-4o', chat: async () => ({ content: '' }) } });
+    a2._currentUrl = async () => 'https://example.com';
+    a2._skipPermissionGate = false;
+    a2._ensureGateSetting = async () => false;
+    a2.scheduledRunPolicies.set(202, { requireConsequentialConfirmation: false });
+    let prompts = 0;
+    a2.permissions = {
+      hydrate: async () => {},
+      check: () => ({ allowed: false, needsPrompt: true }),
+      record: async () => {},
+    };
+    a2._promptPermission = async () => { prompts += 1; return 'once'; };
+    a2.executeTool = async (_t, _n, args) => ({ success: true, url: args.url, text: 'ok' });
+    const m2 = [];
+    await a2._executeToolBatchInner(202, c12, m2, () => {}, { model: 'gpt-4o' }, '', new Set(['fetch_url']), 1, {}, null, { active: null });
+    assert.equal(prompts, 0, 'scheduledBypassesGate must skip permission prompts');
+    assert.deepEqual(m2.filter(m => m.role === 'tool').map(m => m.tool_call_id), ['c1', 'c2']);
+  });
+
+  test(`${build}: _executeParallelSafeSpan rechecks steering before queued wave and enforces delivery observation streak`, async () => {
+    const agentUrl = pathToFileURL(path.join(ROOT, `src/${build}/src/agent/agent.js`)).href;
+    const { Agent } = await import(agentUrl);
+
+    // 1. 8 fetch_url calls: steering flips pending while the first 6-call wave is running.
+    const a1 = new Agent({ provider: { model: 'gpt-4o', chat: async () => ({ content: '' }) } });
+    a1._currentUrl = async () => 'https://example.com';
+    a1._skipPermissionGate = true;
+    a1._refreshPageFeedbackForCall = async () => false;
+    let pendingSteering = false;
+    a1._hasPendingSteering = () => pendingSteering;
+    const dispatchedIds = [];
+    a1.executeTool = async (_t, _n, args) => {
+      dispatchedIds.push(args.url);
+      if (dispatchedIds.length >= 6) pendingSteering = true;
+      await new Promise(r => setTimeout(r, 15));
+      return { success: true, url: args.url, text: 'ok' };
+    };
+    const calls8 = Array.from({ length: 8 }, (_, i) => ({
+      id: `s${i + 1}`,
+      function: { name: 'fetch_url', arguments: JSON.stringify({ url: `https://steer.example/${i + 1}` }) },
+    }));
+    const m1 = [];
+    const r1 = await a1._executeToolBatchInner(301, calls8, m1, () => {}, { model: 'gpt-4o' }, '', new Set(['fetch_url', 'done']), 1, {}, null, { active: null });
+    assert.equal(r1.action, 'continue');
+    assert.equal(dispatchedIds.length, 6, 'calls 7 and 8 must not dispatch after steering arrives');
+    const toolMsgs1 = m1.filter(m => m.role === 'tool');
+    assert.deepEqual(toolMsgs1.map(m => m.tool_call_id), calls8.map(c => c.id));
+    assert.equal(JSON.parse(toolMsgs1[6].content).skipped, true);
+    assert.equal(JSON.parse(toolMsgs1[7].content).skipped, true);
+
+    // 2. 10 distinct fetch_url calls + 1 trailing non-parallel call:
+    // streak nudges after 4, triggers deliver at 8, preserves completed calls 9 & 10,
+    // and closes only the trailing undispatched call with synthetic skipped result.
+    const a2 = new Agent({ provider: { model: 'gpt-4o', chat: async () => ({ content: '' }) } });
+    a2._currentUrl = async () => 'https://example.com';
+    a2._skipPermissionGate = true;
+    a2._refreshPageFeedbackForCall = async () => false;
+    a2._hasPendingSteering = () => false;
+    a2.executeTool = async (_t, _n, args) => ({ success: true, url: args.url, text: `body ${args.url}` });
+    const calls10AndTrail = [
+      ...Array.from({ length: 10 }, (_, i) => ({
+        id: `d${i + 1}`,
+        function: { name: 'fetch_url', arguments: JSON.stringify({ url: `https://obs.example/${i + 1}` }) },
+      })),
+      { id: 'd11', function: { name: 'click_ax', arguments: JSON.stringify({ ref_id: 'ref_1' }) } },
+    ];
+    const m2 = [];
+    const r2 = await a2._executeToolBatchInner(302, calls10AndTrail, m2, () => {}, { model: 'gpt-4o' }, '', new Set(['fetch_url', 'click_ax', 'done']), 1, {}, null, { active: null });
+    assert.equal(r2.action, 'deliver');
+    assert.equal(r2.status, 'delivery_required');
+    const toolMsgs2 = m2.filter(m => m.role === 'tool');
+    assert.deepEqual(toolMsgs2.map(m => m.tool_call_id), calls10AndTrail.map(c => c.id));
+    assert.match(toolMsgs2[3].content, /DELIVERY CHECKPOINT/);
+    assert.match(toolMsgs2[7].content, /DELIVERY REQUIRED/);
+    assert.match(toolMsgs2[8].content, /body https:\/\/obs\.example\/9/, 'completed parallel call 9 must be preserved');
+    assert.match(toolMsgs2[9].content, /body https:\/\/obs\.example\/10/, 'completed parallel call 10 must be preserved');
+    assert.equal(JSON.parse(toolMsgs2[10].content).skipped, true, 'undispatched post-span call must be closed synthetically');
+
+    // 3. Existing streak of 7 + 3 parallel fetches: all 3 complete and stay in messages.
+    const a3 = new Agent({ provider: { model: 'gpt-4o', chat: async () => ({ content: '' }) } });
+    a3._currentUrl = async () => 'https://example.com';
+    a3._skipPermissionGate = true;
+    a3._refreshPageFeedbackForCall = async () => false;
+    a3._hasPendingSteering = () => false;
+    a3.deliveryObservationStreaks.set(303, 7);
+    a3.executeTool = async (_t, _n, args) => ({ success: true, url: args.url, text: `src ${args.url}` });
+    const calls3 = [1, 2, 3].map(i => ({
+      id: `s7_${i}`,
+      function: { name: 'fetch_url', arguments: JSON.stringify({ url: `https://streak7.example/${i}` }) },
+    }));
+    const m3 = [];
+    const r3 = await a3._executeToolBatchInner(303, calls3, m3, () => {}, { model: 'gpt-4o' }, '', new Set(['fetch_url', 'done']), 1, {}, null, { active: null });
+    assert.equal(r3.action, 'deliver');
+    const toolMsgs3 = m3.filter(m => m.role === 'tool');
+    assert.deepEqual(toolMsgs3.map(m => m.tool_call_id), ['s7_1', 's7_2', 's7_3']);
+    assert.match(toolMsgs3[0].content, /DELIVERY REQUIRED/);
+    assert.match(toolMsgs3[1].content, /src https:\/\/streak7\.example\/2/);
+    assert.match(toolMsgs3[2].content, /src https:\/\/streak7\.example\/3/);
+
+    // 4. Parallel reads credit _planExecutionGuards so _executionEvidenceSatisfied is true.
+    const a4 = new Agent({ provider: { model: 'gpt-4o', chat: async () => ({ content: '' }) } });
+    a4._currentUrl = async () => 'https://example.com';
+    a4._skipPermissionGate = true;
+    a4._refreshPageFeedbackForCall = async () => false;
+    a4._hasPendingSteering = () => false;
+    a4.conversations.set(304, [{ role: 'user', content: 'Research two URLs' }]);
+    const taskKey304 = a4._progressTaskKeyHash(304);
+    a4._planExecutionGuards.set(304, {
+      enabled: true,
+      taskKey: taskKey304,
+      evidenceTaskKey: '',
+      requiresStateChange: false,
+      successfulTaskToolCalls: 0,
+      successfulConsequentialToolCalls: 0,
+      successfulDownloadToolCalls: 0,
+      pendingDownloadIds: [],
+      successfulRequiredSchedulingToolCalls: 0,
+      taskDrifted: false,
+      conditionalMutationBlocked: false,
+      workflowForbiddenSubmission: false,
+      socialPublishSatisfiedTargets: [],
+      siteWorkflow: null,
+    });
+    a4.executeTool = async (_t, _n, args) => ({ success: true, url: args.url, text: `info ${args.url}` });
+    const callsPlan = [1, 2].map(i => ({
+      id: `p_${i}`,
+      function: { name: 'fetch_url', arguments: JSON.stringify({ url: `https://plan.example/${i}` }) },
+    }));
+    const m4 = [];
+    await a4._executeToolBatchInner(304, callsPlan, m4, () => {}, { model: 'gpt-4o' }, '', new Set(['fetch_url', 'done']), 1, {}, null, { active: null });
+    const guard4 = a4._planExecutionGuards.get(304);
+    assert.equal(guard4.successfulTaskToolCalls, 2);
+    assert.equal(guard4.evidenceTaskKey, taskKey304);
+    assert.equal(a4._executionEvidenceSatisfied(guard4), true);
+
+    // 5. Loop stop on call 1 preserves completed parallel call 2 and closes only undispatched trailing call 3.
+    const a5 = new Agent({ provider: { model: 'gpt-4o', chat: async () => ({ content: '' }) } });
+    a5._currentUrl = async () => 'https://example.com';
+    a5._skipPermissionGate = true;
+    a5._refreshPageFeedbackForCall = async () => false;
+    a5._hasPendingSteering = () => false;
+    a5.executeTool = async (_t, _n, args) => ({ success: true, url: args.url, text: `keep ${args.url}` });
+    let loopCalls = 0;
+    a5._checkLoop = () => {
+      loopCalls += 1;
+      return loopCalls === 1 ? { kind: 'stop', message: 'Repeated failure loop' } : { kind: 'none' };
+    };
+    const callsLoopAndTrail = [
+      { id: 'l1', function: { name: 'fetch_url', arguments: JSON.stringify({ url: 'https://loop.example/1' }) } },
+      { id: 'l2', function: { name: 'fetch_url', arguments: JSON.stringify({ url: 'https://loop.example/2' }) } },
+      { id: 'l3', function: { name: 'click_ax', arguments: JSON.stringify({ ref_id: 'ref_1' }) } },
+    ];
+    const m5 = [];
+    const r5 = await a5._executeToolBatchInner(305, callsLoopAndTrail, m5, () => {}, { model: 'gpt-4o' }, '', new Set(['fetch_url', 'click_ax', 'done']), 1, {}, null, { active: null });
+    assert.equal(r5.action, 'recover');
+    assert.equal(r5.status, 'loop_stopped');
+    const toolMsgs5 = m5.filter(m => m.role === 'tool');
+    assert.deepEqual(toolMsgs5.map(m => m.tool_call_id), ['l1', 'l2', 'l3']);
+    assert.match(toolMsgs5[1].content, /keep https:\/\/loop\.example\/2/, 'completed parallel call 2 must be preserved on loop stop');
+    assert.equal(JSON.parse(toolMsgs5[2].content).skipped, true, 'undispatched trailing call must be closed synthetically');
+  });
+
+  test(`${build}: parallel tool_call and tool_result updates correlate by callId in sidepanel compact and verbose modes`, async () => {
+    const agentUrl = pathToFileURL(path.join(ROOT, `src/${build}/src/agent/agent.js`)).href;
+    const { Agent } = await import(agentUrl);
+
+    const agent = new Agent({ provider: { model: 'gpt-4o', chat: async () => ({ content: '' }) } });
+    agent._currentUrl = async () => 'https://example.com';
+    agent._skipPermissionGate = true;
+    agent._refreshPageFeedbackForCall = async () => false;
+    agent._hasPendingSteering = () => false;
+    agent.executeTool = async (_t, _n, args) => {
+      if (args.url.endsWith('/fail')) return { success: false, error: 'HTTP 502 from fail' };
+      return { success: true, url: args.url, text: 'OK from two' };
+    };
+    const calls = [
+      { id: 'call_one', function: { name: 'fetch_url', arguments: JSON.stringify({ url: 'https://correlate.example/fail' }) } },
+      { id: 'call_two', function: { name: 'fetch_url', arguments: JSON.stringify({ url: 'https://correlate.example/ok' }) } },
+    ];
+    const updates = [];
+    await agent._executeToolBatchInner(
+      306, calls, [], (type, data) => updates.push({ type, data }),
+      { model: 'gpt-4o' }, '', new Set(['fetch_url']), 1, {}, null, { active: null },
+    );
+    const toolCalls = updates.filter(u => u.type === 'tool_call');
+    const toolResults = updates.filter(u => u.type === 'tool_result');
+    assert.deepEqual(toolCalls.map(u => [u.data.callId, u.data.parallel]), [['call_one', true], ['call_two', true]]);
+    assert.deepEqual(toolResults.map(u => [u.data.callId, u.data.parallel]), [['call_one', true], ['call_two', true]]);
+
+    const source = (await fs.readFile(path.join(ROOT, `src/${build}/src/ui/sidepanel.js`), 'utf8')).replace(/\r\n/g, '\n');
+    const extract = fnName => {
+      const start = source.search(new RegExp(`^function ${fnName}\\(`, 'm'));
+      const end = source.indexOf('\n}', start);
+      assert.ok(start >= 0 && end > start, `Missing ${fnName} in ${build} sidepanel.js`);
+      return source.slice(start, end + 2);
+    };
+    const helpers = [
+      'findLastActiveCompactStep',
+      'appendCompactStep',
+      'updateActiveToolProgress',
+      'markLastStepDone',
+      'appendVerboseToolCall',
+      'appendVerboseToolResult',
+    ].map(extract).join('\n');
+
+    const browser = await chromium.launch({ headless: true });
+    try {
+      const page = await browser.newPage();
+      const summary = await page.evaluate(({ helpers, updates }) => {
+        document.body.innerHTML = '<div id="assistant"><div class="message-content"><div class="message-text"></div></div></div>';
+        const currentAssistantEl = document.getElementById('assistant');
+        let verboseMode = false;
+        const getOrCreateStepsContainer = () => {
+          const content = currentAssistantEl.querySelector('.message-content');
+          let sc = content.querySelector('.steps-container');
+          if (!sc) { sc = document.createElement('div'); sc.className = 'steps-container'; content.prepend(sc); }
+          return sc;
+        };
+        const isTerminalDoneTool = () => false;
+        const restoreStepFriendlyLabel = () => {};
+        const friendlyToolLabel = (name, args) => `${name}:${args?.url || ''}`;
+        const safeLabelArgs = args => JSON.stringify(args || {});
+        const bindCompactStepDetailsToggle = () => {};
+        const t = k => k;
+        const escapeHtml = s => { const d = document.createElement('span'); d.textContent = String(s); return d.innerHTML; };
+        const truncate = (s, n) => String(s).slice(0, n);
+
+        const fns = eval(`(() => {
+          ${helpers}
+          return { appendCompactStep, markLastStepDone, appendVerboseToolCall, appendVerboseToolResult };
+        })()`);
+
+        // Replay in compact mode:
+        for (const u of updates) {
+          if (u.type === 'tool_call') fns.appendCompactStep(u.data.name, u.data.args, u.data.callId, u.data.parallel);
+          if (u.type === 'tool_result') fns.markLastStepDone(u.data.name, u.data.result, u.data.callId);
+        }
+        const compactSteps = [...currentAssistantEl.querySelectorAll('.step-item')].map(el => ({
+          callId: el.dataset.callId,
+          active: el.classList.contains('active'),
+          fail: el.querySelector('.step-icon')?.classList.contains('fail'),
+          check: el.querySelector('.step-icon')?.classList.contains('check'),
+          resultText: el.nextElementSibling?.querySelector('.detail-result')?.textContent || '',
+        }));
+
+        // Replay in verbose mode (reset container):
+        verboseMode = true;
+        currentAssistantEl.innerHTML = '<div class="message-content"><div class="message-text"></div></div>';
+        for (const u of updates) {
+          if (u.type === 'tool_call') fns.appendVerboseToolCall(u.data.name, u.data.args, u.data.callId, u.data.parallel);
+          if (u.type === 'tool_result') fns.appendVerboseToolResult(u.data.name, u.data.result, u.data.callId);
+        }
+        const verboseTools = [...currentAssistantEl.querySelectorAll('.tool-call')].map(el => ({
+          callId: el.dataset.callId,
+          awaiting: el.dataset.awaitingResult,
+          resultText: el.querySelector('.tool-result')?.textContent || '',
+        }));
+        return { compactSteps, verboseTools };
+      }, { helpers, updates });
+
+      assert.equal(summary.compactSteps.length, 2);
+      assert.equal(summary.compactSteps[0].callId, 'call_one');
+      assert.equal(summary.compactSteps[0].active, false);
+      assert.equal(summary.compactSteps[0].fail, true);
+      assert.match(summary.compactSteps[0].resultText, /HTTP 502 from fail/);
+      assert.equal(summary.compactSteps[1].callId, 'call_two');
+      assert.equal(summary.compactSteps[1].active, false);
+      assert.equal(summary.compactSteps[1].check, true);
+      assert.match(summary.compactSteps[1].resultText, /OK from two/);
+
+      assert.equal(summary.verboseTools.length, 2);
+      assert.equal(summary.verboseTools[0].callId, 'call_one');
+      assert.equal(summary.verboseTools[0].awaiting, 'false');
+      assert.match(summary.verboseTools[0].resultText, /HTTP 502 from fail/);
+      assert.equal(summary.verboseTools[1].callId, 'call_two');
+      assert.equal(summary.verboseTools[1].awaiting, 'false');
+      assert.match(summary.verboseTools[1].resultText, /OK from two/);
+    } finally {
+      await browser.close();
+    }
+  });
+
+  if (build === 'chrome') {
+    test('chrome: _executeParallelSafeSpan preserves _maybePromoteChromeProtectedGalleryResult and _attachImage ordering', async () => {
+      const agentUrl = pathToFileURL(path.join(ROOT, 'src/chrome/src/agent/agent.js')).href;
+      const { Agent } = await import(agentUrl);
+
+      const agent = new Agent({ provider: { model: 'gpt-4o', chat: async () => ({ content: '' }) } });
+      agent._currentUrl = async () => 'https://chromewebstore.google.com/detail/sample';
+      agent._skipPermissionGate = true;
+      agent._refreshPageFeedbackForCall = async () => false;
+      agent._hasPendingSteering = () => false;
+      agent.executeTool = async (_t, _n, args) => ({
+        success: false,
+        error: `Could not access ${args.url}`,
+      });
+      const fakePng = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==';
+      let promoteCalls = 0;
+      agent._maybePromoteChromeProtectedGalleryResult = async (_tabId, _fnName, args, result) => {
+        promoteCalls += 1;
+        if (!args.url.endsWith('/2')) return result;
+        return {
+          ...result,
+          errorCode: 'chrome_protected_page',
+          protectedPage: 'chrome-web-store-gallery',
+          protectedPageConfirmed: true,
+          visualFallbackSucceeded: true,
+          _attachImage: fakePng,
+        };
+      };
+
+      const updates = [];
+      const messages = [];
+      const calls = [
+        { id: 'pg1', function: { name: 'fetch_url', arguments: '{"url":"https://chromewebstore.google.com/detail/1"}' } },
+        { id: 'pg2', function: { name: 'fetch_url', arguments: '{"url":"https://chromewebstore.google.com/detail/2"}' } },
+        { id: 'pg3', function: { name: 'click_ax', arguments: '{"ref_id":"ref_1"}' } },
+      ];
+      const out = await agent._executeToolBatchInner(
+        401,
+        calls,
+        messages,
+        (type, data) => updates.push({ type, data }),
+        { model: 'gpt-4o' },
+        '',
+        new Set(['fetch_url', 'click_ax', 'done']),
+        1,
+        {},
+        null,
+        { active: null },
+      );
+
+      assert.equal(promoteCalls, 2);
+      assert.equal(out.action, 'deliver');
+      assert.equal(out.status, 'chrome_protected_page_visual_fallback');
+
+      const toolIdxs = messages.map((m, i) => (m.role === 'tool' ? i : -1)).filter(i => i >= 0);
+      assert.deepEqual(
+        toolIdxs.map(i => messages[i].tool_call_id),
+        ['pg1', 'pg2', 'pg3'],
+        'all sibling tool calls (including trailing skipped call) must receive role:tool before user attachments',
+      );
+      assert.match(messages[toolIdxs[1]].content, /\[TRUSTED RUNTIME ROUTING: Chrome blocks extension DOM\/debugger access on this Chrome Web Store page/);
+      assert.equal(JSON.parse(messages[toolIdxs[2]].content).skipped, true);
+
+      const userIdx = messages.findIndex(m => m.role === 'user');
+      assert.ok(userIdx > toolIdxs[2], 'attached screenshot user message must come AFTER all role:tool messages');
+      assert.match(messages[userIdx].content[0].text, /\[UNTRUSTED SCREENSHOT/);
+      assert.equal(messages[userIdx].content[1].image_url.url, fakePng);
+      assert.ok(updates.some(u => u.type === 'warning' && /Chrome-protected Web Store page detected/.test(u.data?.message || '')));
+    });
+  }
+}

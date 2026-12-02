@@ -216,7 +216,7 @@ for (const build of ['chrome', 'firefox']) {
       const request = JSON.parse(options.body);
       assert.ok(Buffer.byteLength(JSON.stringify(request.state)) <= 16000);
       assert.match(request.state.context, /<untrusted_page_content.*[\s\S]*<\/untrusted_page_content/);
-      return { ok: true, json: async () => ({ model: 'jev-1.13.0', usage: { input_tokens: 1, output_tokens: 1 }, answers: {
+      return { ok: true, json: async () => ({ model: 'jev-1.14.0', usage: { input_tokens: 1, output_tokens: 1 }, answers: {
         classification: { type: 'choice', choice: 'yes', confidence: .95, probabilities: { yes: .95, no: .05 } },
       } }) };
     };
@@ -232,7 +232,7 @@ for (const build of ['chrome', 'firefox']) {
     Object.assign(storage, { systemOneEnabled: true, systemOneFastBrowser: true, typesafeApiKey: 'synthetic' });
     const session = new mod.JevFastSession(); session.observe(snapshot()); agent._jevSessions = new Map([[1, session]]);
     agent._jevPrepareValues = async () => [];
-    agent.evaluateSystemOne = async () => ({ model: 'jev-1.13.0', answers: { operation: choice('done') } });
+    agent.evaluateSystemOne = async () => ({ model: 'jev-1.14.0', answers: { operation: choice('done') } });
     const messages = [{ role: 'system', content: 'Original policy' }, { role: 'user', content: 'Save record' }];
     const original = structuredClone(messages);
     const result = await agent._maybeJevFastTurn(1, 'Save record', messages, 'act', new Set(['get_accessibility_tree', 'done']), provider, {});

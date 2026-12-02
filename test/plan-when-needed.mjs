@@ -79,7 +79,7 @@ for (const build of BUILDS) {
     const { agent, requests } = decisionAgent({ run_mode: sure('act'), plan_need: sure('direct') });
     const routed = await agent._routeAutoRunMode(3, question);
     assert.equal(requests.length, 1, 'one request answers both');
-    assert.deepEqual(Object.keys(requests[0].questions), ['run_mode', 'plan_need']);
+    assert.deepEqual(Object.keys(requests[0].questions), ['run_mode', 'plan_need', 'research_intent']);
     assert.match(requests[0].questions.plan_need.instructions, /needs a written plan before it starts/);
     assert.equal(routed.mode, 'act');
     assert.equal(routed.plan, 'direct');

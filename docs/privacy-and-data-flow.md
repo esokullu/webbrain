@@ -234,7 +234,7 @@ Reset returns to Auto, deletes keys and resets those scheduler thresholds to 70%
 
 The scheduler sends bounded textual task and allowlisted tool observations to the
 selected endpoint, plus a bounded real previous observation for watches. Legacy
-TypeSafe uses `https://api.typesafe.ai/v1/systemone`, model `jev-1.13.0`. Scheduler
+TypeSafe uses `https://api.typesafe.ai/v1/systemone`, default model `jev-1.14.0` (with `jev-latest` and older `jev-1.13.0` also supported). Scheduler
 sidecar state excludes agent success summaries, full history, screenshots, audio,
 attachments, raw request bodies and credential fields. Text is redacted and wrapped
 as untrusted data. Actions invalidate earlier observations. Missing evidence skips
