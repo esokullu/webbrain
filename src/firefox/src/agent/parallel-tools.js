@@ -161,16 +161,16 @@ export function buildResearchTriageRequest(task, results, capabilities) {
     };
   }
 
-  let state = [
-    wrapSystemOneData('task', redactSystemOneText(boundedSystemOneText(String(task || ''), 800))),
-    wrapSystemOneData('sources', sourceItems),
-  ];
+  let state = {
+    task: wrapSystemOneData(redactSystemOneText(boundedSystemOneText(String(task || ''), 800))),
+    sources: wrapSystemOneData(redactSystemOneText(JSON.stringify(sourceItems))),
+  };
   if (systemOneStateBytes(state) > maxBytes) {
     const shrunk = sourceItems.map(s => ({ ...s, excerpt: boundedSystemOneText(s.excerpt, 320) }));
-    state = [
-      wrapSystemOneData('task', redactSystemOneText(boundedSystemOneText(String(task || ''), 400))),
-      wrapSystemOneData('sources', shrunk),
-    ];
+    state = {
+      task: wrapSystemOneData(redactSystemOneText(boundedSystemOneText(String(task || ''), 400))),
+      sources: wrapSystemOneData(redactSystemOneText(JSON.stringify(shrunk))),
+    };
   }
   return { state, questions, indices: entries.map(e => e.index) };
 }
