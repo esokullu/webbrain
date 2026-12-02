@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs/promises';
 import { pathToFileURL } from 'node:url';
 import path from 'node:path';
+import { chromium } from 'playwright';
 
 const ROOT = process.cwd();
 
@@ -426,5 +427,125 @@ for (const build of ['chrome', 'firefox']) {
     assert.deepEqual(toolMsgs5.map(m => m.tool_call_id), ['l1', 'l2', 'l3']);
     assert.match(toolMsgs5[1].content, /keep https:\/\/loop\.example\/2/, 'completed parallel call 2 must be preserved on loop stop');
     assert.equal(JSON.parse(toolMsgs5[2].content).skipped, true, 'undispatched trailing call must be closed synthetically');
+  });
+
+  test(`${build}: parallel tool_call and tool_result updates correlate by callId in sidepanel compact and verbose modes`, async () => {
+    const agentUrl = pathToFileURL(path.join(ROOT, `src/${build}/src/agent/agent.js`)).href;
+    const { Agent } = await import(agentUrl);
+
+    const agent = new Agent({ provider: { model: 'gpt-4o', chat: async () => ({ content: '' }) } });
+    agent._currentUrl = async () => 'https://example.com';
+    agent._skipPermissionGate = true;
+    agent._refreshPageFeedbackForCall = async () => false;
+    agent._hasPendingSteering = () => false;
+    agent.executeTool = async (_t, _n, args) => {
+      if (args.url.endsWith('/fail')) return { success: false, error: 'HTTP 502 from fail' };
+      return { success: true, url: args.url, text: 'OK from two' };
+    };
+    const calls = [
+      { id: 'call_one', function: { name: 'fetch_url', arguments: JSON.stringify({ url: 'https://correlate.example/fail' }) } },
+      { id: 'call_two', function: { name: 'fetch_url', arguments: JSON.stringify({ url: 'https://correlate.example/ok' }) } },
+    ];
+    const updates = [];
+    await agent._executeToolBatchInner(
+      306, calls, [], (type, data) => updates.push({ type, data }),
+      { model: 'gpt-4o' }, '', new Set(['fetch_url']), 1, {}, null, { active: null },
+    );
+    const toolCalls = updates.filter(u => u.type === 'tool_call');
+    const toolResults = updates.filter(u => u.type === 'tool_result');
+    assert.deepEqual(toolCalls.map(u => [u.data.callId, u.data.parallel]), [['call_one', true], ['call_two', true]]);
+    assert.deepEqual(toolResults.map(u => [u.data.callId, u.data.parallel]), [['call_one', true], ['call_two', true]]);
+
+    const source = (await fs.readFile(path.join(ROOT, `src/${build}/src/ui/sidepanel.js`), 'utf8')).replace(/\r\n/g, '\n');
+    const extract = fnName => {
+      const start = source.search(new RegExp(`^function ${fnName}\\(`, 'm'));
+      const end = source.indexOf('\n}', start);
+      assert.ok(start >= 0 && end > start, `Missing ${fnName} in ${build} sidepanel.js`);
+      return source.slice(start, end + 2);
+    };
+    const helpers = [
+      'findLastActiveCompactStep',
+      'appendCompactStep',
+      'updateActiveToolProgress',
+      'markLastStepDone',
+      'appendVerboseToolCall',
+      'appendVerboseToolResult',
+    ].map(extract).join('\n');
+
+    const browser = await chromium.launch({ headless: true });
+    try {
+      const page = await browser.newPage();
+      const summary = await page.evaluate(({ helpers, updates }) => {
+        document.body.innerHTML = '<div id="assistant"><div class="message-content"><div class="message-text"></div></div></div>';
+        const currentAssistantEl = document.getElementById('assistant');
+        let verboseMode = false;
+        const getOrCreateStepsContainer = () => {
+          const content = currentAssistantEl.querySelector('.message-content');
+          let sc = content.querySelector('.steps-container');
+          if (!sc) { sc = document.createElement('div'); sc.className = 'steps-container'; content.prepend(sc); }
+          return sc;
+        };
+        const isTerminalDoneTool = () => false;
+        const restoreStepFriendlyLabel = () => {};
+        const friendlyToolLabel = (name, args) => `${name}:${args?.url || ''}`;
+        const safeLabelArgs = args => JSON.stringify(args || {});
+        const bindCompactStepDetailsToggle = () => {};
+        const t = k => k;
+        const escapeHtml = s => { const d = document.createElement('span'); d.textContent = String(s); return d.innerHTML; };
+        const truncate = (s, n) => String(s).slice(0, n);
+
+        const fns = eval(`(() => {
+          ${helpers}
+          return { appendCompactStep, markLastStepDone, appendVerboseToolCall, appendVerboseToolResult };
+        })()`);
+
+        // Replay in compact mode:
+        for (const u of updates) {
+          if (u.type === 'tool_call') fns.appendCompactStep(u.data.name, u.data.args, u.data.callId, u.data.parallel);
+          if (u.type === 'tool_result') fns.markLastStepDone(u.data.name, u.data.result, u.data.callId);
+        }
+        const compactSteps = [...currentAssistantEl.querySelectorAll('.step-item')].map(el => ({
+          callId: el.dataset.callId,
+          active: el.classList.contains('active'),
+          fail: el.querySelector('.step-icon')?.classList.contains('fail'),
+          check: el.querySelector('.step-icon')?.classList.contains('check'),
+          resultText: el.nextElementSibling?.querySelector('.detail-result')?.textContent || '',
+        }));
+
+        // Replay in verbose mode (reset container):
+        verboseMode = true;
+        currentAssistantEl.innerHTML = '<div class="message-content"><div class="message-text"></div></div>';
+        for (const u of updates) {
+          if (u.type === 'tool_call') fns.appendVerboseToolCall(u.data.name, u.data.args, u.data.callId, u.data.parallel);
+          if (u.type === 'tool_result') fns.appendVerboseToolResult(u.data.name, u.data.result, u.data.callId);
+        }
+        const verboseTools = [...currentAssistantEl.querySelectorAll('.tool-call')].map(el => ({
+          callId: el.dataset.callId,
+          awaiting: el.dataset.awaitingResult,
+          resultText: el.querySelector('.tool-result')?.textContent || '',
+        }));
+        return { compactSteps, verboseTools };
+      }, { helpers, updates });
+
+      assert.equal(summary.compactSteps.length, 2);
+      assert.equal(summary.compactSteps[0].callId, 'call_one');
+      assert.equal(summary.compactSteps[0].active, false);
+      assert.equal(summary.compactSteps[0].fail, true);
+      assert.match(summary.compactSteps[0].resultText, /HTTP 502 from fail/);
+      assert.equal(summary.compactSteps[1].callId, 'call_two');
+      assert.equal(summary.compactSteps[1].active, false);
+      assert.equal(summary.compactSteps[1].check, true);
+      assert.match(summary.compactSteps[1].resultText, /OK from two/);
+
+      assert.equal(summary.verboseTools.length, 2);
+      assert.equal(summary.verboseTools[0].callId, 'call_one');
+      assert.equal(summary.verboseTools[0].awaiting, 'false');
+      assert.match(summary.verboseTools[0].resultText, /HTTP 502 from fail/);
+      assert.equal(summary.verboseTools[1].callId, 'call_two');
+      assert.equal(summary.verboseTools[1].awaiting, 'false');
+      assert.match(summary.verboseTools[1].resultText, /OK from two/);
+    } finally {
+      await browser.close();
+    }
   });
 }
