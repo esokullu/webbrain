@@ -16921,10 +16921,11 @@ Rules: no prose intro, no conclusion, no "this screenshot shows...", no layout d
     const preflight = [];
     const seenPermGrants = new Map();
     const curUrl = await this._currentUrl(tabId);
-    let gateDisabled = !!this._skipPermissionGate;
+    const scheduledBypassesGate = this.scheduledRunPolicies?.get?.(tabId)?.requireConsequentialConfirmation === false;
+    let gateDisabled = !!this._skipPermissionGate || scheduledBypassesGate;
     if (!gateDisabled) {
       await this._ensureGateSetting();
-      gateDisabled = !!this._skipPermissionGate;
+      gateDisabled = !!this._skipPermissionGate || scheduledBypassesGate;
     }
     const permHydrated = { done: false };
     const ensurePermHydrated = async () => {
@@ -16934,19 +16935,18 @@ Rules: no prose intro, no conclusion, no "this screenshot shows...", no layout d
     };
 
     for (let k = 0; k < spanCalls.length; k++) {
-      const toolIndex = startIndex + k;
       const tc = spanCalls[k];
       const fnName = tc.function?.name || '';
       if (this._checkAbort(tabId)) {
         const value = '[Stopped by user before executing requested tool calls.]';
-        this._appendSyntheticToolResults(tabId, toolCalls, toolIndex, messages, onUpdate, step, () => ({
+        this._appendSyntheticToolResults(tabId, toolCalls, startIndex, messages, onUpdate, step, () => ({
           success: false, cancelled: true, dispatched: false, noDispatch: true, outcomeUnknown: false, error: value,
         }));
         onUpdate('warning', { message: 'Stopped by user.' });
         return { control: { action: 'abort', value } };
       }
       if (this._hasPendingSteering(tabId) || await this._refreshPageFeedbackForCall(tabId, tc, onUpdate)) {
-        this._appendSyntheticToolResults(tabId, toolCalls, toolIndex, messages, onUpdate, step, () => ({
+        this._appendSyntheticToolResults(tabId, toolCalls, startIndex, messages, onUpdate, step, () => ({
           success: false, skipped: true, dispatched: false, noDispatch: true,
           pageFeedbackPending: this._hasPendingPageFeedback(tabId),
           error: 'Skipped because the user steered the current task or the browser changed. Reconsider remaining actions using the latest feedback.',
@@ -17046,10 +17046,10 @@ Rules: no prose intro, no conclusion, no "this screenshot shows...", no layout d
       }
       if (aborted) {
         if (this._hasPendingSteering(tabId) && !this._checkAbort(tabId)) {
-          return { control: skipSteeredPermissionWait(toolIndex) };
+          return { control: skipSteeredPermissionWait(startIndex) };
         }
         const value = '[Stopped by user before executing requested tool calls.]';
-        this._appendSyntheticToolResults(tabId, toolCalls, toolIndex, messages, onUpdate, step, () => ({
+        this._appendSyntheticToolResults(tabId, toolCalls, startIndex, messages, onUpdate, step, () => ({
           success: false, cancelled: true, error: value,
         }));
         onUpdate('warning', { message: 'Stopped by user.' });
