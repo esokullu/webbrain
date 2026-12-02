@@ -35,6 +35,7 @@ test('Phase 4 vision modules (decision-vision, vision-runtime) are byte-identica
 
 for (const build of ['chrome', 'firefox']) {
   const visionMod = await import(pathToFileURL(path.join(ROOT, `src/${build}/src/agent/decision-vision.js`)).href);
+  const fastMod = await import(pathToFileURL(path.join(ROOT, `src/${build}/src/agent/systemone-fast.js`)).href);
   const cfgMod = await import(pathToFileURL(path.join(ROOT, `src/${build}/src/agent/decision-config.js`)).href);
   const judgeMod = await import(pathToFileURL(path.join(ROOT, `src/${build}/src/agent/systemone-judge.js`)).href);
   const { VisionSession } = await import(pathToFileURL(path.join(ROOT, `src/${build}/src/agent/vision-session.js`)).href);
@@ -246,5 +247,49 @@ for (const build of ['chrome', 'firefox']) {
     assert.equal(verdicts.at(-1).phase, 'vision_fast_turn');
     assert.equal(verdicts.at(-1).boxConfidence, 0.96);
     assert.equal(verdicts.at(-1).autoZoomed, false);
+
+    // Unconsumed user attachment defers vision decision turn to the main model; automatic vision_frame is allowed.
+    const visionFrameMsg = {
+      role: 'user',
+      webbrainAppOwned: true,
+      webbrainAppOwnedKind: 'vision_frame',
+      content: [{ type: 'text', text: '[Frame f1]' }, { type: 'image_url', image_url: { url: SAMPLE_PNG } }],
+    };
+    const userAttachmentMsg = {
+      role: 'user',
+      content: [
+        { type: 'text', text: 'Select the product matching the attached photo' },
+        { type: 'text', text: '[UNTRUSTED USER ATTACHMENTS — reference]' },
+        { type: 'image_url', image_url: { url: SAMPLE_PNG } },
+      ],
+    };
+    assert.equal(fastMod.jevVisualInputRequiresMainModel([visionFrameMsg], { allowVisionFrames: true }), false);
+    assert.equal(fastMod.jevVisualInputRequiresMainModel([userAttachmentMsg, visionFrameMsg], { allowVisionFrames: true }), true);
+    assert.equal(
+      fastMod.jevVisualInputRequiresMainModel([userAttachmentMsg, { role: 'assistant', content: 'Looked.' }, visionFrameMsg], { allowVisionFrames: true }),
+      false,
+    );
+
+    let evaluatedWithAttachment = false;
+    agent.evaluateSystemOne = async () => {
+      evaluatedWithAttachment = true;
+      return { model: 'jev-1.14.0', answers: { action: sure('click_at'), target_box: { type: 'box', box: { top: 0.4, bottom: 0.5, left: 0.2, right: 0.3 }, confidence: 0.96 } } };
+    };
+    const deferred = await agent._maybeJevFastTurn(tabId, 'Select the product matching the attached photo', [userAttachmentMsg, visionFrameMsg], 'act', allowed, {}, null);
+    assert.equal(deferred, null);
+    assert.equal(evaluatedWithAttachment, false);
+    assert.equal(verdicts.at(-1).reason, 'current_visual_input');
+
+    const resumed = await agent._maybeJevFastTurn(
+      tabId,
+      'Select the product matching the attached photo',
+      [userAttachmentMsg, { role: 'assistant', content: 'Looked.' }, visionFrameMsg],
+      'act',
+      allowed,
+      {},
+      null,
+    );
+    assert.equal(resumed?.toolCalls?.[0]?.function?.name, 'click_at');
+    assert.equal(evaluatedWithAttachment, true);
   });
 }

@@ -281,4 +281,58 @@ for (const build of ['chrome', 'firefox']) {
     assert.equal(prompts, 0, 'scheduledBypassesGate must skip permission prompts');
     assert.deepEqual(m2.filter(m => m.role === 'tool').map(m => m.tool_call_id), ['c1', 'c2']);
   });
+
+  test(`${build}: _executeParallelSafeSpan rechecks steering before queued wave and enforces delivery observation streak`, async () => {
+    const agentUrl = pathToFileURL(path.join(ROOT, `src/${build}/src/agent/agent.js`)).href;
+    const { Agent } = await import(agentUrl);
+
+    // 1. 8 fetch_url calls: steering flips pending while the first 6-call wave is running.
+    const a1 = new Agent({ provider: { model: 'gpt-4o', chat: async () => ({ content: '' }) } });
+    a1._currentUrl = async () => 'https://example.com';
+    a1._skipPermissionGate = true;
+    a1._refreshPageFeedbackForCall = async () => false;
+    let pendingSteering = false;
+    a1._hasPendingSteering = () => pendingSteering;
+    const dispatchedIds = [];
+    a1.executeTool = async (_t, _n, args) => {
+      dispatchedIds.push(args.url);
+      if (dispatchedIds.length >= 6) pendingSteering = true;
+      await new Promise(r => setTimeout(r, 15));
+      return { success: true, url: args.url, text: 'ok' };
+    };
+    const calls8 = Array.from({ length: 8 }, (_, i) => ({
+      id: `s${i + 1}`,
+      function: { name: 'fetch_url', arguments: JSON.stringify({ url: `https://steer.example/${i + 1}` }) },
+    }));
+    const m1 = [];
+    const r1 = await a1._executeToolBatchInner(301, calls8, m1, () => {}, { model: 'gpt-4o' }, '', new Set(['fetch_url', 'done']), 1, {}, null, { active: null });
+    assert.equal(r1.action, 'continue');
+    assert.equal(dispatchedIds.length, 6, 'calls 7 and 8 must not dispatch after steering arrives');
+    const toolMsgs1 = m1.filter(m => m.role === 'tool');
+    assert.deepEqual(toolMsgs1.map(m => m.tool_call_id), calls8.map(c => c.id));
+    assert.equal(JSON.parse(toolMsgs1[6].content).skipped, true);
+    assert.equal(JSON.parse(toolMsgs1[7].content).skipped, true);
+
+    // 2. 10 distinct fetch_url calls: streak nudges after 4 and requires delivery at 8.
+    const a2 = new Agent({ provider: { model: 'gpt-4o', chat: async () => ({ content: '' }) } });
+    a2._currentUrl = async () => 'https://example.com';
+    a2._skipPermissionGate = true;
+    a2._refreshPageFeedbackForCall = async () => false;
+    a2._hasPendingSteering = () => false;
+    a2.executeTool = async (_t, _n, args) => ({ success: true, url: args.url, text: `body ${args.url}` });
+    const calls10 = Array.from({ length: 10 }, (_, i) => ({
+      id: `d${i + 1}`,
+      function: { name: 'fetch_url', arguments: JSON.stringify({ url: `https://obs.example/${i + 1}` }) },
+    }));
+    const m2 = [];
+    const r2 = await a2._executeToolBatchInner(302, calls10, m2, () => {}, { model: 'gpt-4o' }, '', new Set(['fetch_url', 'done']), 1, {}, null, { active: null });
+    assert.equal(r2.action, 'deliver');
+    assert.equal(r2.status, 'delivery_required');
+    const toolMsgs2 = m2.filter(m => m.role === 'tool');
+    assert.deepEqual(toolMsgs2.map(m => m.tool_call_id), calls10.map(c => c.id));
+    assert.match(toolMsgs2[3].content, /DELIVERY CHECKPOINT/);
+    assert.match(toolMsgs2[7].content, /DELIVERY REQUIRED/);
+    assert.equal(JSON.parse(toolMsgs2[8].content).skipped, true);
+    assert.equal(JSON.parse(toolMsgs2[9].content).skipped, true);
+  });
 }
