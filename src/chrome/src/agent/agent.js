@@ -10420,6 +10420,7 @@ export class Agent extends LoopDetector {
       else if (runOptions.cloudRun) skipReason = 'cloud_run';
       else if (this.selectionGroundingScopes.has(tabId)) skipReason = 'selection_grounded';
       else if (this._isStandaloneChatRun(runOptions)) skipReason = 'standalone_chat';
+      else if (jevVisualInputRequiresMainModel(messages, { allowVisionFrames: true })) skipReason = 'current_visual_input';
       else if (/log.?in|sign.?in|password|passwd|passcode|\b(?:otp|token|secret)\b|one.?time.?code|parola|giriş|oturum|credential|api.?key/i.test(task)) skipReason = 'sensitive_task';
       if (skipReason) {
         this.recordSystemOneVerdict(tabId, { phase: 'vision_fast_turn', decision: 'skip', reason: skipReason }, context);
