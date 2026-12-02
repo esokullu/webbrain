@@ -984,7 +984,8 @@
         jevTotalControlsSeen += 1;
         if (jevCollector.size < 64) jevCollector.set(control.ref, control);
         if ((control.role === 'link' || el.tagName?.toLowerCase?.() === 'a') && jevLinks.length < 20) {
-          const href = modelHref(el);
+          const rawHref = el.getAttribute('href');
+          const href = rawHref ? modelHref(el, rawHref) : '';
           if (href) {
             jevLinks.push({
               ref: control.ref,
