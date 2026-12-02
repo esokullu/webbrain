@@ -23,13 +23,13 @@ export const STAGE2_ESCALATIONS = Object.freeze({
 const STAGE2_VALUES = new Set(Object.values(STAGE2_ESCALATIONS));
 
 export const CLOSED_SAFE_KEYS = Object.freeze([
-  'Enter',
   'Escape',
   'Tab',
-  'ArrowDown',
+  'Enter',
   'ArrowUp',
-  'PageDown',
-  'PageUp',
+  'ArrowDown',
+  'ArrowLeft',
+  'ArrowRight',
 ]);
 
 const SAFE_KEY_SET = new Set(CLOSED_SAFE_KEYS);
@@ -100,12 +100,12 @@ export function buildV50AxDecisionRequest({
 
   const actionCriteria = {
     ...(Object.keys(clickTargets).length ? { click_ax: 'Click a visible link, button, tab, or submit control.' } : {}),
-    ...(Object.keys(fillTargets).length && boundedLiterals.length ? { set_field: 'Fill one observed text field using an exact literal value from state.values.' } : {}),
-    ...(Object.keys(fillTargets).length >= 2 && boundedLiterals.length >= 2 ? { browser_batch: 'Fill multiple independent fields using exact literal values from state.values in one batch.' } : {}),
+    ...(Object.keys(fillTargets).length ? { set_field: 'Fill one observed text field required by the task. Literal values can be prepared right after selection.' } : {}),
+    ...(Object.keys(fillTargets).length >= 2 ? { browser_batch: 'Fill multiple independent fields required by the task in one batch. Values can be prepared right after selection.' } : {}),
     ...(Object.keys(options).length ? { select_option: 'Choose an option in a native <select> element.' } : {}),
     ...(Object.keys(checkTargets).length ? { set_checked: 'Set a checkbox or switch state.' } : {}),
     scroll: 'Scroll viewport to reveal more page controls or content.',
-    press_keys: 'Press a single safe navigation key (Enter, Escape, Tab, arrows, PageUp/PageDown).',
+    press_keys: 'Press a single safe navigation key (Escape, Tab, Enter, ArrowUp, ArrowDown, ArrowLeft, ArrowRight).',
     wait_for_stable: 'Wait briefly for dynamic page content to finish settling.',
     done: 'Candidate completion: hand off to completion check & Stage-2 answer synthesis if needed.',
     escalate_llm: 'Escalate to Stage-2 LLM for reasoning, composing free-form text, code/dev, or complex UI.',
@@ -146,14 +146,6 @@ export function buildV50AxDecisionRequest({
       { ...NONE, ...fillTargets },
     );
   });
-
-  if (Object.keys(fillTargets).length >= 2 && boundedLiterals.length >= 2) {
-    questions.batch_targets = {
-      type: 'multi_select',
-      options: Object.keys(fillTargets),
-      instructions: 'If action is browser_batch, select the fill refs to populate using literal values.',
-    };
-  }
 
   const buildState = ({ ctrlSlice, excerptChars, linksCount, memChars }) => ({
     task: boundedSystemOneText(redactSystemOneText(String(task || '')), 4000),
@@ -296,7 +288,7 @@ export function decideV50AxStep({
     if (!toolAllowed('press_keys')) return escalate(STAGE2_ESCALATIONS.LLM_COMPLEX_UI, 'tool_disallowed_press_keys');
     const key = confidentChoice(answers?.key_name, V50_ACTION_THRESHOLD);
     if (!key || !SAFE_KEY_SET.has(key)) return escalate(STAGE2_ESCALATIONS.LLM_COMPLEX_UI, 'unsafe_or_uncertain_key');
-    return { kind: 'tools', calls: [{ name: 'press_keys', args: { keys: key } }] };
+    return { kind: 'tools', calls: [{ name: 'press_keys', args: { key } }] };
   }
 
   if (pickAction === 'wait_for_stable') {
@@ -347,16 +339,10 @@ export function decideV50AxStep({
       if (!list.length) return escalate(STAGE2_ESCALATIONS.LLM_COMPOSE_VALUES, 'missing_batch_values');
       return { kind: 'tools', calls: list };
     }
-    const batchTargets = answers?.batch_targets?.selected;
-    if (Array.isArray(batchTargets) && batchTargets.length >= 2) {
-      for (const ref of batchTargets) {
-        if (!mapped.has(ref)) return escalate(STAGE2_ESCALATIONS.LLM_COMPOSE_VALUES, 'unmapped_batch_target');
-      }
-    }
     if (mapped.size < 2) {
       return escalate(STAGE2_ESCALATIONS.LLM_COMPOSE_VALUES, 'insufficient_batch_fields');
     }
-    const actions = [...mapped.values()].map(c => ({ tool: 'set_field', args: c.args }));
+    const actions = [...mapped.values()].map(c => ({ name: 'set_field', input: c.args }));
     const firstBinding = [...mapped.values()][0].binding;
     return {
       kind: 'tools',
