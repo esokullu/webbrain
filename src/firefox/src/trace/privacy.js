@@ -349,7 +349,7 @@ export function projectTraceEventData(kind, data, { includeContent = false } = {
       const value = data.extra?.[key];
       if (typeof value === 'string' && /^[a-zA-Z0-9_.-]{1,120}$/.test(value)) extra[key] = value;
     }
-    for (const key of ['latencyMs', 'estimatedCostUsd', 'captureMs', 'evaluateMs', 'elapsedMs', 'timeoutMs', 'httpStatus']) {
+    for (const key of ['latencyMs', 'estimatedCostUsd', 'captureMs', 'evaluateMs', 'elapsedMs', 'timeoutMs', 'httpStatus', 'candidateCount']) {
       const value = data.extra?.[key];
       if (typeof value === 'number' && Number.isFinite(value) && value >= 0) extra[key] = value;
     }
@@ -357,14 +357,24 @@ export function projectTraceEventData(kind, data, { includeContent = false } = {
     if (typeof actionChoice === 'string' && /^[a-z0-9_]{1,40}$/i.test(actionChoice)) {
       extra.actionChoice = actionChoice;
     }
+    const screenState = data.extra?.screenState;
+    if (typeof screenState === 'string' && /^[a-z0-9_]{1,32}$/i.test(screenState)) {
+      extra.screenState = screenState;
+    }
+    const candidateId = data.extra?.candidateId;
+    if (typeof candidateId === 'string' && /^[a-z0-9_]{1,16}$/i.test(candidateId)) {
+      extra.candidateId = candidateId;
+    }
     for (const key of ['boxConfidence', 'actionConfidence']) {
       const value = data.extra?.[key];
       if (typeof value === 'number' && Number.isFinite(value) && value >= 0 && value <= 1) {
         extra[key] = value;
       }
     }
-    if (typeof data.extra?.autoZoomed === 'boolean') {
-      extra.autoZoomed = data.extra.autoZoomed;
+    for (const key of ['autoZoomed', 'somUsed']) {
+      if (typeof data.extra?.[key] === 'boolean') {
+        extra[key] = data.extra[key];
+      }
     }
     const usage = projectUsage(data.extra?.usage);
     for (const key of Object.keys(usage)) {

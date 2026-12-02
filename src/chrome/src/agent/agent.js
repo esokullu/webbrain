@@ -23,6 +23,8 @@ import {
 } from './decision-router.js';
 import {
   buildV50VisionDecisionRequest,
+  buildV50VisionSomRequest,
+  decideV50VisionSomStep,
   decideV50VisionStep,
 } from './decision-vision.js';
 import {
@@ -10459,19 +10461,29 @@ export class Agent extends LoopDetector {
       session = this._jevSessions.get(tabId);
       if (!session) { session = new JevFastSession(); this._jevSessions.set(tabId, session); }
       const visionSession = this._visionSessions?.get(tabId);
-      const latestFrameKey = visionSession?.latestDecisionFrame?.id
-        || visionSession?.latestViewportDecisionFrame?.id
-        || visionSession?.keyframe?.id
-        || null;
-      if (latestFrameKey && session.fallbackContext !== `vision:${latestFrameKey}`) {
+      const screenKey = visionSession
+        ? `vision:${visionSession.epoch}:${Number(visionSession.screenVersion) || 0}`
+        : null;
+      if (screenKey && session.fallbackContext !== screenKey) {
         session.fallbackCount = 0;
         session.completionCandidate = false;
-        session.fallbackContext = `vision:${latestFrameKey}`;
+        session.visionWaitCount = 0;
+        session.lastVisionFallbackScreenKey = null;
+        session.lastVisionActionScreenKey = null;
+        session.noProgress = 0;
+        session.fallbackContext = screenKey;
       }
       if (session.disabled || session.fallbackBlocked) return null;
+      if (screenKey && session.lastVisionFallbackScreenKey === screenKey) return null;
+      if (screenKey && session.lastVisionActionScreenKey === screenKey) {
+        session.noProgress += 1;
+        session.lastVisionFallbackScreenKey = screenKey;
+        return null;
+      }
 
       const protocol = capabilities.imageProtocol || 'image_url';
       const fallback = (reason, stage2 = STAGE2_ESCALATIONS.LLM_COORDINATE_TARGET, meta = null) => {
+        if (screenKey) session.lastVisionFallbackScreenKey = screenKey;
         session.lastEscalation = { stage2, reason };
         session.recordFallback();
         this.recordSystemOneVerdict(tabId, {
@@ -10483,6 +10495,10 @@ export class Agent extends LoopDetector {
           ...(meta?.actionChoice ? { actionChoice: meta.actionChoice } : {}),
           ...(meta?.actionConfidence != null ? { actionConfidence: meta.actionConfidence } : {}),
           ...(meta?.boxConfidence != null ? { boxConfidence: meta.boxConfidence } : {}),
+          ...(meta?.screenState ? { screenState: meta.screenState } : {}),
+          ...(meta?.candidateCount != null ? { candidateCount: meta.candidateCount } : {}),
+          ...(meta?.candidateId ? { candidateId: meta.candidateId } : {}),
+          ...(typeof meta?.somUsed === 'boolean' ? { somUsed: meta.somUsed } : {}),
         }, context);
         return null;
       };
@@ -10490,54 +10506,102 @@ export class Agent extends LoopDetector {
       const frame = await this._visionLatestDecisionFrame?.(tabId, capabilities);
       if (!frame) return fallback('no_decision_frame', STAGE2_ESCALATIONS.LLM_COORDINATE_TARGET);
 
+      const targets = typeof this._visionLatestDecisionTargets === 'function'
+        ? await this._visionLatestDecisionTargets(tabId)
+        : { candidates: [], meta: null };
+      const candidates = Array.isArray(targets?.candidates) ? targets.candidates : [];
+      const candidatesMeta = targets?.meta || null;
+      if (!candidates.length) {
+        return fallback('no_dom_candidates', STAGE2_ESCALATIONS.LLM_COORDINATE_TARGET, { candidateCount: 0, somUsed: false });
+      }
+      if (candidatesMeta?.hasPasswordField === true) {
+        return fallback('sensitive_screen', STAGE2_ESCALATIONS.LLM_CLARIFY_OR_GUARD, { candidateCount: candidates.length, somUsed: false });
+      }
+
+      const somFrame = typeof this._visionRenderSomDecisionFrame === 'function'
+        ? await this._visionRenderSomDecisionFrame(tabId, frame, candidates, capabilities)
+        : frame;
+      if (!somFrame) {
+        return fallback('som_render_failed', STAGE2_ESCALATIONS.LLM_COORDINATE_TARGET, { candidateCount: candidates.length, somUsed: false });
+      }
+
       const taskText = String(task).slice(0, 4000);
-      const req = buildV50VisionDecisionRequest({
+      const req = buildV50VisionSomRequest({
         task: taskText,
-        frame,
+        frame: somFrame,
+        candidates,
+        candidatesMeta,
         capabilities,
         recentActions: session.recentActions,
-        zoomed: !!frame.zoomed,
       });
-      if (req?.escalated) return fallback(req.escalated.reason, req.escalated.stage2);
+      if (req?.escalated) {
+        return fallback(req.escalated.reason, req.escalated.stage2, { candidateCount: candidates.length, somUsed: false });
+      }
 
       const verdict = await this.evaluateSystemOne(tabId, createSystemOneJudge({ timeoutMs: 5000, maxRetries: 0 }), {
         config: settings.decisionConfig,
         apiKey: settings.typesafeApiKey,
         state: req.state,
         ...(req.assets ? { assets: req.assets } : {}),
+        ...(req.images ? { images: req.images } : {}),
         questions: req.questions,
         signal: this._runAbortSignal(tabId),
       }, context);
       if (this._checkAbort(tabId) || !context.isCurrent()) return null;
 
-      const decision = decideV50VisionStep({
+      const decision = decideV50VisionSomStep({
         answers: verdict?.answers,
-        frame,
-        capabilities,
+        frame: somFrame,
+        candidates: req.candidates,
+        candidatesMeta,
         allowedTools: allowed,
-        zoomed: !!frame.zoomed,
+        recentActions: session.recentActions,
+        waitCount: session.visionWaitCount || 0,
       });
       if (decision.kind === 'verify') {
+        if (screenKey) session.lastVisionFallbackScreenKey = screenKey;
         session.completionCandidate = true;
         session.disabled = true;
-        this.recordSystemOneVerdict(tabId, { phase: 'vision_fast_turn', decision: 'verify', reason: 'completion_candidate', model: verdict?.model, protocol }, context);
+        this.recordSystemOneVerdict(tabId, {
+          phase: 'vision_fast_turn',
+          decision: 'verify',
+          reason: decision.reason || 'visual_completion_candidate',
+          model: verdict?.model,
+          protocol,
+          somUsed: true,
+          candidateCount: req.candidates.length,
+          ...(decision.meta?.screenState ? { screenState: decision.meta.screenState } : {}),
+        }, context);
         return null;
       }
       if (decision.kind === 'escalate') return fallback(decision.reason, decision.stage2, decision.meta);
       if (decision.kind !== 'tools' || decision.calls.some(call => !allowed.has(call.name))) {
-        return fallback('unsupported_tool', STAGE2_ESCALATIONS.LLM_COMPLEX_UI);
+        return fallback('unsupported_tool', STAGE2_ESCALATIONS.LLM_COMPLEX_UI, { candidateCount: req.candidates.length, somUsed: true });
       }
 
+      if (screenKey) session.lastVisionActionScreenKey = screenKey;
+      if (decision.meta?.boundedWait === true) session.visionWaitCount = (session.visionWaitCount || 0) + 1;
       session.visionSteps += 1;
-      session.recordAction({ name: decision.calls[0].name, ok: true });
+      const chosenCand = decision.meta?.candidateId
+        ? req.candidates.find(c => String(c.id) === String(decision.meta.candidateId))
+        : null;
+      session.recordAction({
+        name: decision.calls[0].name,
+        ok: true,
+        ...(chosenCand?.label ? { target: chosenCand.label } : {}),
+      });
       this.recordSystemOneVerdict(tabId, {
         phase: 'vision_fast_turn',
         decision: 'tools',
         reason: 'confident',
         model: verdict?.model,
         protocol,
-        ...(decision.meta?.boxConfidence != null ? { boxConfidence: decision.meta.boxConfidence } : {}),
-        ...(decision.meta?.autoZoomed != null ? { autoZoomed: decision.meta.autoZoomed } : {}),
+        somUsed: true,
+        candidateCount: req.candidates.length,
+        ...(decision.meta?.candidateId ? { candidateId: decision.meta.candidateId } : {}),
+        ...(decision.meta?.screenState ? { screenState: decision.meta.screenState } : {}),
+        ...(decision.meta?.actionChoice ? { actionChoice: decision.meta.actionChoice } : {}),
+        ...(decision.meta?.actionConfidence != null ? { actionConfidence: decision.meta.actionConfidence } : {}),
       }, context);
       return this._jevResultForCall(tabId, session, decision.calls[0]);
     } catch (error) {
@@ -19622,9 +19686,26 @@ Rules: no prose intro, no conclusion, no "this screenshot shows...", no layout d
         if (fnName !== 'get_accessibility_tree') jevPending.session.dispatched(toolResult);
         else if (!jevPending.session.snapshot) jevPending.session.disabled = true;
       }
-      if (!jevPending && Agent.STATE_CHANGE_TOOLS.has(fnName)) {
-        const session = this._jevSessions?.get(tabId);
-        if (session) { session.snapshot = null; session.queue = []; session.completionCandidate = false; }
+      if (!jevPending) {
+        let session = this._jevSessions?.get(tabId);
+        if (!session && this._visionRunState?.(tabId)?.active) {
+          this._jevSessions ??= new Map();
+          session = new JevFastSession();
+          this._jevSessions.set(tabId, session);
+        }
+        if (session) {
+          const controlName = typeof toolResult?.control?.name === 'string' ? toolResult.control.name.slice(0, 40) : '';
+          session.recordAction({
+            name: fnName,
+            ok: toolResult?.success !== false && !toolResult?.error,
+            ...(controlName ? { target: controlName } : {}),
+          });
+          if (Agent.STATE_CHANGE_TOOLS.has(fnName)) {
+            session.snapshot = null;
+            session.queue = [];
+            session.completionCandidate = false;
+          }
+        }
       }
       messageRecipientExecutionContext.semanticCommitNavigation = await this._captureCompletionSemanticNavigation(tabId, fnName, fnArgs, toolResult, messageRecipientExecutionContext);
       if (fnName !== 'done') {

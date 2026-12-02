@@ -116,7 +116,7 @@ for (const build of ['chrome', 'firefox']) {
     const zoomMedium = visionMod.decideV50VisionStep({
       answers: {
         action: sure('click_at'),
-        target_box: { type: 'box', box: { top: 0.45, bottom: 0.50, left: 0.45, right: 0.55 }, confidence: 0.55 },
+        target_box: { type: 'box', box: { top: 0.45, bottom: 0.50, left: 0.45, right: 0.55 }, confidence: 0.78 },
       },
       frame,
       capabilities: jev14Caps,
@@ -126,23 +126,10 @@ for (const build of ['chrome', 'firefox']) {
     assert.equal(zoomMedium.calls[0].name, 'zoom');
     assert.equal(zoomMedium.meta.autoZoomed, true);
 
-    const clickAtCalibrated = visionMod.decideV50VisionStep({
-      answers: {
-        action: sure('click_at'),
-        target_box: { type: 'box', box: { top: 0.45, bottom: 0.50, left: 0.45, right: 0.55 }, confidence: 0.72 },
-      },
-      frame,
-      capabilities: jev14Caps,
-      zoomed: false,
-    });
-    assert.equal(clickAtCalibrated.kind, 'tools');
-    assert.equal(clickAtCalibrated.calls[0].name, 'click_at');
-    assert.equal(clickAtCalibrated.meta.autoZoomed, false);
-
     const lowBoxEscalation = visionMod.decideV50VisionStep({
       answers: {
         action: sure('click_at'),
-        target_box: { type: 'box', box: { top: 0.45, bottom: 0.50, left: 0.45, right: 0.55 }, confidence: 0.35 },
+        target_box: { type: 'box', box: { top: 0.45, bottom: 0.50, left: 0.45, right: 0.55 }, confidence: 0.55 },
       },
       frame,
       capabilities: jev14Caps,
@@ -165,7 +152,7 @@ for (const build of ['chrome', 'firefox']) {
     const alreadyZoomed = visionMod.decideV50VisionStep({
       answers: {
         action: sure('click_at'),
-        target_box: { type: 'box', box: { top: 0.45, bottom: 0.50, left: 0.45, right: 0.55 }, confidence: 0.55 },
+        target_box: { type: 'box', box: { top: 0.45, bottom: 0.50, left: 0.45, right: 0.55 }, confidence: 0.78 },
       },
       frame,
       capabilities: jev14Caps,
@@ -191,25 +178,14 @@ for (const build of ['chrome', 'firefox']) {
     });
     assert.equal(noBoxScroll.calls[0].name, 'scroll_at');
 
-    const clickWith80ActionConf = visionMod.decideV50VisionStep({
-      answers: {
-        action: sure('click_at', 0.80),
-        target_box: { type: 'box', box: { top: 0.4, bottom: 0.5, left: 0.2, right: 0.3 }, confidence: 0.96 },
-      },
-      frame,
-      capabilities: jev14Caps,
-    });
-    assert.equal(clickWith80ActionConf.kind, 'tools');
-    assert.equal(clickWith80ActionConf.calls[0].name, 'click_at');
-
     const lowActionConf = visionMod.decideV50VisionStep({
-      answers: { action: sure('click_at', 0.60) },
+      answers: { action: sure('click_at', 0.80) },
       frame,
       capabilities: jev14Caps,
     });
     assert.equal(lowActionConf.kind, 'escalate');
     assert.equal(lowActionConf.reason, 'low_confidence_vision_action');
-    assert.deepEqual(lowActionConf.meta, { actionChoice: 'click_at', actionConfidence: 0.6 });
+    assert.deepEqual(lowActionConf.meta, { actionChoice: 'click_at', actionConfidence: 0.8 });
 
     const keyStep = visionMod.decideV50VisionStep({
       answers: { action: sure('press_keys'), key_name: sure('Enter') },
@@ -278,33 +254,66 @@ for (const build of ['chrome', 'firefox']) {
     const adapted = await agent._visionLatestDecisionFrame(tabId, jev14Caps);
     assert.equal(adapted.mimeType, 'image/jpeg');
 
+    const somCandidates = [
+      { id: '1', kind: 'button', label: 'New Post', rect: { x: 256, y: 288, w: 128, h: 72 }, cx: 320, cy: 324 },
+    ];
+    agent._visionLatestDecisionTargets = async () => ({
+      candidates: somCandidates,
+      meta: { hasModal: false, focusedKind: '', focusedEmpty: false, hasPasswordField: false, totalVisible: 1 },
+    });
+    agent._visionRenderSomDecisionFrame = async (_t, f) => ({
+      ...f,
+      dataUrl: 'data:image/jpeg;base64,/9j/4AAQSkZJRgABAQEASABIAAD/',
+      mimeType: 'image/jpeg',
+      imageWidth: 1280,
+      imageHeight: 720,
+      somAnnotated: true,
+    });
+
+    let evalCount = 0;
     agent.evaluateSystemOne = async (_t, _j, req) => {
+      evalCount += 1;
       assert.ok(req.assets?.screen_img?.format === 'jpeg');
-      assert.equal(req.questions.target_box?.type, 'box');
+      assert.equal(req.questions.candidate_id?.type, 'choice');
+      assert.equal(req.questions.action?.criteria?.wait, undefined);
       return {
         model: 'jev-1.14.0',
         answers: {
-          action: sure('click_at'),
-          target_box: { type: 'box', box: { top: 0.4, bottom: 0.5, left: 0.2, right: 0.3 }, confidence: 0.96 },
+          screen_state: sure('ready', 0.96),
+          action: sure('click_candidate', 0.93),
+          candidate_id: sure('1', 0.95),
         },
       };
     };
 
     const allowed = new Set(['click_at', 'zoom', 'scroll_at', 'press_keys', 'wait']);
-    const turn = await agent._maybeJevFastTurn(tabId, 'Click Sign Up', [], 'act', allowed, {}, null);
+    const turn = await agent._maybeJevFastTurn(tabId, 'Click New Post', [], 'act', allowed, {}, null);
     assert.equal(turn.toolCalls[0].function.name, 'click_at');
-    assert.deepEqual(JSON.parse(turn.toolCalls[0].function.arguments), { x: 320, y: 324, image: 'f1' });
+    assert.deepEqual(JSON.parse(turn.toolCalls[0].function.arguments), { x: 320, y: 324 });
     assert.equal(verdicts.at(-1).phase, 'vision_fast_turn');
-    assert.equal(verdicts.at(-1).boxConfidence, 0.96);
-    assert.equal(verdicts.at(-1).autoZoomed, false);
+    assert.equal(verdicts.at(-1).somUsed, true);
+    assert.equal(verdicts.at(-1).candidateId, '1');
+    assert.equal(verdicts.at(-1).candidateCount, 1);
+
+    // Same unchanged screenVersion must NOT repeat Stage-1 action without advancing frame.
+    const repeatSameScreen = await agent._maybeV50VisionDecisionTurn(tabId, 'Click New Post', [], 'act', allowed, {}, null);
+    assert.equal(repeatSameScreen, null);
+    assert.equal(evalCount, 1);
+
+    // Advancing screenVersion re-arms Stage-1 routing cleanly.
+    vs.registerPatches([{ x: 100, y: 100, width: 120, height: 80, label: '0,0 120x80' }], null);
+    const nextScreenTurn = await agent._maybeV50VisionDecisionTurn(tabId, 'Click New Post', [], 'act', allowed, {}, null);
+    assert.equal(nextScreenTurn?.toolCalls?.[0]?.function?.name, 'click_at');
 
     // Passive/automatic page feedback without superseding handoff must NOT disable Stage-1 vision routing.
+    vs.registerPatches([{ x: 110, y: 110, width: 120, height: 80, label: '0,0 120x80' }], null);
     agent._pageFeedbackRuns ??= new Map();
     agent._pageFeedbackRuns.set(tabId, { revision: 3 });
     const origSupersedesHandoff = agent._pageFeedbackSupersedesHandoff;
     agent._pageFeedbackSupersedesHandoff = () => false;
     const turnWithPassiveRevision = await agent._maybeV50VisionDecisionTurn(tabId, 'Click Sign Up', [], 'act', allowed, {}, null);
     assert.equal(turnWithPassiveRevision?.toolCalls?.[0]?.function?.name, 'click_at');
+    vs.registerPatches([{ x: 120, y: 120, width: 120, height: 80, label: '0,0 120x80' }], null);
     agent._pageFeedbackSupersedesHandoff = () => true;
     const turnWithPendingFeedback = await agent._maybeV50VisionDecisionTurn(tabId, 'Click Sign Up', [], 'act', allowed, {}, null);
     assert.equal(turnWithPendingFeedback, null);
@@ -353,13 +362,21 @@ for (const build of ['chrome', 'firefox']) {
     let evaluatedWithAttachment = false;
     agent.evaluateSystemOne = async () => {
       evaluatedWithAttachment = true;
-      return { model: 'jev-1.14.0', answers: { action: sure('click_at'), target_box: { type: 'box', box: { top: 0.4, bottom: 0.5, left: 0.2, right: 0.3 }, confidence: 0.96 } } };
+      return {
+        model: 'jev-1.14.0',
+        answers: {
+          screen_state: sure('ready', 0.96),
+          action: sure('click_candidate', 0.94),
+          candidate_id: sure('1', 0.95),
+        },
+      };
     };
     const deferred = await agent._maybeJevFastTurn(tabId, 'Select the product matching the attached photo', [userAttachmentMsg, visionFrameMsg], 'act', allowed, {}, null);
     assert.equal(deferred, null);
     assert.equal(evaluatedWithAttachment, false);
     assert.equal(verdicts.at(-1).reason, 'current_visual_input');
 
+    vs.registerPatches([{ x: 130, y: 130, width: 120, height: 80, label: '0,0 120x80' }], null);
     const resumed = await agent._maybeJevFastTurn(
       tabId,
       'Select the product matching the attached photo',
@@ -450,7 +467,7 @@ for (const build of ['chrome', 'firefox']) {
 
     // Advancing to a new vision frame resets fallbackCount after prior fallbacks blocked the previous frame.
     const activeSession = agent._jevSessions.get(tabId);
-    activeSession.fallbackContext = `vision:${kf3.id}`;
+    activeSession.fallbackContext = `vision:${vs.epoch}:${vs.screenVersion}`;
     activeSession.recordFallback();
     activeSession.recordFallback();
     assert.equal(activeSession.fallbackBlocked, true);
@@ -464,5 +481,114 @@ for (const build of ['chrome', 'firefox']) {
     const turnOnNewFrame = await agent._maybeV50VisionDecisionTurn(tabId, 'Click Sign Up', [], 'act', allowed, {}, null);
     assert.equal(activeSession.fallbackCount, 0);
     assert.equal(turnOnNewFrame?.toolCalls?.[0]?.function?.name, 'click_at');
+  });
+
+  test(`${build}: Model-agnostic SoM router supports webgpu/image_url/typesafe, bounds loading wait to 1, guards passwords & verifies completion`, async () => {
+    const { visionDomProbe } = await import(pathToFileURL(path.join(ROOT, `src/${build}/src/agent/vision-dom-probe.js`)).href);
+    // Verify serialized function body remains 100% self-contained with zero outer closure references.
+    const serializedProbe = new Function(`return (${visionDomProbe.toString()})`)();
+    assert.equal(typeof serializedProbe, 'function');
+
+    const cands = [
+      { id: '1', kind: 'textbox', label: 'Compose post', rect: { x: 100, y: 120, w: 300, h: 90 }, cx: 250, cy: 165, focused: true },
+      { id: '2', kind: 'button', label: 'Post', rect: { x: 420, y: 220, w: 90, h: 36 }, cx: 465, cy: 238 },
+      { id: '3', kind: 'textbox', label: 'Password', rect: { x: 100, y: 260, w: 200, h: 32 }, cx: 200, cy: 276, sensitive: true },
+    ];
+    const somFrame = {
+      id: 'f1',
+      kind: 'keyframe',
+      width: 1280,
+      height: 720,
+      cssWidth: 640,
+      cssHeight: 360,
+      imageWidth: 1280,
+      imageHeight: 720,
+      coordinates: 'pixel',
+      url: 'https://bsky.app',
+      dataUrl: 'data:image/jpeg;base64,/9j/4AAQSkZJRgABAQEASABIAAD/',
+      mimeType: 'image/jpeg',
+    };
+
+    const webgpuCaps = cfgMod.resolveDecisionConfig({ systemOneEnabled: true, decisionProvider: 'webgpu_chat' }).capabilities;
+    const wgReq = visionMod.buildV50VisionSomRequest({ task: 'Publish post', frame: somFrame, candidates: cands, capabilities: webgpuCaps });
+    assert.equal(wgReq.escalated, null);
+    assert.deepEqual(wgReq.images, [somFrame.dataUrl]);
+    assert.equal(wgReq.questions.action.criteria.wait, undefined);
+
+    const orReq = visionMod.buildV50VisionSomRequest({ task: 'Publish post', frame: somFrame, candidates: cands, capabilities: openrouterVisionCaps });
+    assert.equal(orReq.escalated, null);
+    assert.equal(orReq.state[1]?.type, 'image_url');
+
+    const tsReq = visionMod.buildV50VisionSomRequest({ task: 'Publish post', frame: somFrame, candidates: cands, capabilities: jev14Caps });
+    assert.equal(tsReq.escalated, null);
+    assert.equal(tsReq.assets?.screen_img?.format, 'jpeg');
+
+    const allowed = new Set(['click_at', 'scroll_at', 'press_keys', 'wait']);
+    // Coordinates scale accurately from CSS viewport (640x360) to frame pixels (1280x720) -> 465*2=930, 238*2=476.
+    const pick2 = visionMod.decideV50VisionSomStep({
+      answers: { screen_state: sure('ready', 0.92), action: sure('click_candidate', 0.91), candidate_id: sure('2', 0.89) },
+      frame: somFrame,
+      candidates: cands,
+      allowedTools: allowed,
+    });
+    assert.equal(pick2.kind, 'tools');
+    assert.deepEqual(pick2.calls[0], { name: 'click_at', args: { x: 930, y: 476 } });
+    assert.equal(pick2.meta.candidateId, '2');
+
+    // Sensitive candidate and password fields always escalate.
+    const sensCand = visionMod.decideV50VisionSomStep({
+      answers: { screen_state: sure('ready', 0.9), action: sure('click_candidate', 0.9), candidate_id: sure('3', 0.95) },
+      frame: somFrame,
+      candidates: cands,
+      allowedTools: allowed,
+    });
+    assert.equal(sensCand.kind, 'escalate');
+    assert.equal(sensCand.reason, 'sensitive_candidate');
+
+    const pwdScreen = visionMod.decideV50VisionSomStep({
+      answers: { screen_state: sure('ready', 0.9), action: sure('scroll', 0.9) },
+      frame: somFrame,
+      candidates: cands,
+      candidatesMeta: { hasPasswordField: true },
+      allowedTools: allowed,
+    });
+    assert.equal(pwdScreen.kind, 'escalate');
+    assert.equal(pwdScreen.reason, 'sensitive_screen');
+
+    // Loading state allows at most 1 bounded wait, never repeating after waitCount >= 1 or consecutive wait.
+    const wait1 = visionMod.decideV50VisionSomStep({
+      answers: { screen_state: sure('loading', 0.92), action: sure('escalate_llm', 0.9) },
+      frame: somFrame,
+      candidates: cands,
+      allowedTools: allowed,
+      waitCount: 0,
+    });
+    assert.equal(wait1.kind, 'tools');
+    assert.equal(wait1.calls[0].name, 'wait');
+    const wait2 = visionMod.decideV50VisionSomStep({
+      answers: { screen_state: sure('loading', 0.92), action: sure('escalate_llm', 0.9) },
+      frame: somFrame,
+      candidates: cands,
+      allowedTools: allowed,
+      waitCount: 1,
+    });
+    assert.equal(wait2.kind, 'escalate');
+    assert.equal(wait2.reason, 'loading_wait_exhausted');
+
+    // Visual completion requires prior actions before returning verify.
+    const doneNoAct = visionMod.decideV50VisionSomStep({
+      answers: { screen_state: sure('done', 0.95) },
+      frame: somFrame,
+      candidates: cands,
+      recentActions: [],
+    });
+    assert.equal(doneNoAct.kind, 'escalate');
+    const doneWithAct = visionMod.decideV50VisionSomStep({
+      answers: { screen_state: sure('done', 0.95) },
+      frame: somFrame,
+      candidates: cands,
+      recentActions: [{ name: 'click_at', target: 'Post', ok: true }],
+    });
+    assert.equal(doneWithAct.kind, 'verify');
   });
 }

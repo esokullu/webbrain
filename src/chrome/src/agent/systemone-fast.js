@@ -169,6 +169,9 @@ export class JevFastSession {
     this.lastEscalation = null;
     this.visionSteps = 0;
     this.paginationCursor = null;
+    this.lastVisionFallbackScreenKey = null;
+    this.lastVisionActionScreenKey = null;
+    this.visionWaitCount = 0;
   }
   recordAction(entry) {
     if (!entry || typeof entry !== 'object') return;

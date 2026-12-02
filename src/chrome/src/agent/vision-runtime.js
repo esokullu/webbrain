@@ -21,7 +21,8 @@ import {
   VISION_PROFILES, planVisionImageSize, planZoomImageSize, estimateVisionTokens, visionEncodingFor,
   normalizeVisionQuality,
 } from './vision-budget.js';
-import { rasterizeFrame, encodeCanvasRegion, cropImage, supportsWebpEncoding } from './vision-encoder.js';
+import { rasterizeFrame, encodeCanvasRegion, cropImage, supportsWebpEncoding, renderSetOfMarkOverlay } from './vision-encoder.js';
+import { TYPESAFE_MIN_IMAGE_DIM, TYPESAFE_MAX_IMAGE_DIM } from './decision-vision.js';
 import {
   VISION_NATIVE_TOOLS, VISION_TRANSLATED_TOOLS, VISION_NO_OBSERVE_TOOLS, VISION_TOOL_NAMES,
   VISION_SCROLL_STEP_CSS_PX, VISION_DEFAULT_SCROLL_STEPS, VISION_MAX_WAIT_SECONDS,
@@ -1716,6 +1717,7 @@ export function installVisionRuntime(AgentClass, { trace = null } = {}) {
           epoch: frame.epoch,
           coordinates: frame.coordinates,
           zoomed: !!frame.zoomed,
+          canvas: frame.canvas || null,
         };
       } catch {
         return null;
@@ -1734,7 +1736,50 @@ export function installVisionRuntime(AgentClass, { trace = null } = {}) {
       epoch: frame.epoch,
       coordinates: frame.coordinates,
       zoomed: !!frame.zoomed,
+      canvas: frame.canvas || null,
     };
+  };
+
+  /** Collect visible, interactive DOM candidates in viewport CSS coords for Set-of-Mark routing. */
+  proto._visionLatestDecisionTargets = async function _visionLatestDecisionTargets(tabId) {
+    try {
+      const probe = await this._visionDomProbe?.(tabId, { listCandidates: true });
+      return {
+        candidates: Array.isArray(probe?.candidates) ? probe.candidates : [],
+        meta: probe?.candidatesMeta || null,
+      };
+    } catch (error) {
+      if (isControlFlowError(error)) throw error;
+      return { candidates: [], meta: null };
+    }
+  };
+
+  /** Render an offscreen Set-of-Mark annotated copy of `frame` without mutating the underlying canvas. */
+  proto._visionRenderSomDecisionFrame = async function _visionRenderSomDecisionFrame(tabId, frame, candidates = [], capabilities = null) {
+    if (!frame || !Array.isArray(candidates) || !candidates.length) return null;
+    const isTypesafe = capabilities?.imageProtocol === 'typesafe_assets';
+    try {
+      const rendered = await renderSetOfMarkOverlay(frame.canvas || frame.dataUrl, candidates, {
+        cssWidth: frame.cssWidth,
+        cssHeight: frame.cssHeight,
+        width: frame.width,
+        height: frame.height,
+        minDim: isTypesafe ? TYPESAFE_MIN_IMAGE_DIM : 0,
+        maxDim: isTypesafe ? TYPESAFE_MAX_IMAGE_DIM : 0,
+        mimeType: 'image/jpeg',
+        quality: 0.85,
+      });
+      return {
+        ...frame,
+        dataUrl: rendered.dataUrl,
+        mimeType: rendered.mimeType,
+        imageWidth: rendered.width,
+        imageHeight: rendered.height,
+        somAnnotated: true,
+      };
+    } catch {
+      return null;
+    }
   };
 }
 
