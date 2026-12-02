@@ -345,11 +345,11 @@ export function projectTraceEventData(kind, data, { includeContent = false } = {
   // Auxiliary decisions never retain evidence, even in the opt-in content tier.
   if (kind === 'note' && data?.note === 'system_one') {
     const extra = {};
-    for (const key of ['decision', 'reason', 'model', 'phase', 'engine', 'modality', 'outcome', 'stage2', 'protocol']) {
+    for (const key of ['decision', 'reason', 'model', 'phase', 'engine', 'modality', 'outcome', 'stage2', 'protocol', 'errorCode']) {
       const value = data.extra?.[key];
       if (typeof value === 'string' && /^[a-zA-Z0-9_.-]{1,120}$/.test(value)) extra[key] = value;
     }
-    for (const key of ['latencyMs', 'estimatedCostUsd', 'captureMs', 'evaluateMs', 'elapsedMs', 'timeoutMs']) {
+    for (const key of ['latencyMs', 'estimatedCostUsd', 'captureMs', 'evaluateMs', 'elapsedMs', 'timeoutMs', 'httpStatus']) {
       const value = data.extra?.[key];
       if (typeof value === 'number' && Number.isFinite(value) && value >= 0) extra[key] = value;
     }

@@ -10060,8 +10060,9 @@ export class Agent extends LoopDetector {
     };
     const runSignal = signal || this._runAbortSignal(tabId);
     const context = this.systemOneContext(tabId);
+    let settings = null;
     try {
-      const settings = await this._jevSettings(tabId, provider);
+      settings = await this._jevSettings(tabId, provider);
       decisionKey = this._semanticDecisionKey(settings);
       if (!settings) diag.decisionModel = 'off';
       const plainText = JSON.stringify({ request: trusted, page: data });
@@ -10107,7 +10108,11 @@ export class Agent extends LoopDetector {
       }
     } catch (error) {
       if (this._isCostAllowanceError(error) || this._checkAbort(tabId)) throw error;
-      this.recordSystemOneVerdict(tabId, { decision: 'fallback', reason: `${kind}_${systemOneFailureReason(error)}` }, context);
+      this.recordSystemOneVerdict(tabId, {
+        decision: 'fallback',
+        reason: `${kind}_${systemOneFailureReason(error)}`,
+        ...this._systemOneFallbackDiagnostics(settings, error),
+      }, context);
       Object.assign(diag, { decisionModel: 'failed', decisionModelFailure: systemOneFailureReason(error) });
     }
     if (!mainModel || !provider?.chat || this._checkAbort(tabId)) {
@@ -10177,8 +10182,9 @@ export class Agent extends LoopDetector {
       costState: background.costState || this._newCostRunState(), isCurrent: () => runContext.isCurrent() && !stopped() } : runContext;
     let open = pending();
     if (open.length) {
+      let settings = null;
       try {
-        const settings = await this._jevSettings(tabId, provider);
+        settings = await this._jevSettings(tabId, provider);
         decisionKey = this._semanticDecisionKey(settings);
         // Decision servers cap one request's questions (16 KB on the default route), and each item adds its own question, so the chunk size follows the question bytes, not just the item count.
         const questionBudget = settings?.decisionConfig?.capabilities?.maxTextBytes > 16000 ? 56000 : 14000;
@@ -10237,7 +10243,11 @@ export class Agent extends LoopDetector {
         }
       } catch (error) {
         if (this._isCostAllowanceError(error) || stopped()) throw error;
-        this.recordSystemOneVerdict(tabId, { decision: 'fallback', reason: `${kind}_${systemOneFailureReason(error)}` }, context);
+        this.recordSystemOneVerdict(tabId, {
+          decision: 'fallback',
+          reason: `${kind}_${systemOneFailureReason(error)}`,
+          ...this._systemOneFallbackDiagnostics(settings, error),
+        }, context);
       }
     }
     open = pending();
@@ -10406,13 +10416,28 @@ export class Agent extends LoopDetector {
     return `[V50 RESEARCH BATCH HINT: Multiple explicit URLs detected (${batchUrls.length}). Emit fetch_url (or research_url for JS-heavy pages) calls for these exact URLs in the same turn so they execute concurrently. Never fabricate URLs not given by the user or retrieved in tool output.]`;
   }
 
+  _systemOneFallbackDiagnostics(settings, error) {
+    const engine = settings?.decisionConfig?.provider;
+    const model = settings?.decisionConfig?.model;
+    const status = Number(error?.status);
+    const rawCode = error?.code || error?.name || '';
+    const errorCode = rawCode ? String(rawCode).replace(/[^a-zA-Z0-9_.-]/g, '_').slice(0, 64) : '';
+    return {
+      ...(engine ? { engine } : {}),
+      ...(model ? { model } : {}),
+      ...(Number.isFinite(status) && status > 0 ? { httpStatus: status } : {}),
+      ...(errorCode ? { errorCode } : {}),
+    };
+  }
+
   async _maybeV50VisionDecisionTurn(tabId, task, messages, mode, allowed, provider, costState, runOptions = {}, recovery = null) {
-    if (this._steeringRuns.get(tabId)?.acceptedIds.size || this._pageFeedbackRuns?.get(tabId)?.revision) return null;
+    if (this._steeringRuns.get(tabId)?.acceptedIds.size || this._hasPendingPageFeedback?.(tabId)) return null;
     const context = this.systemOneContext(tabId);
     if (!['act', 'dev'].includes(mode) || this._checkAbort(tabId)) return null;
     let session;
+    let settings = null;
     try {
-      const settings = await this._jevSettings(tabId, provider, 'browser');
+      settings = await this._jevSettings(tabId, provider, 'browser');
       if (!decisionFeatureEnabled(settings?.decisionConfig, 'browser') || !context.isCurrent()) return null;
       const capabilities = settings.decisionConfig?.capabilities || null;
       if (capabilities?.images !== true && capabilities?.supportsVision !== true) {
@@ -10503,7 +10528,13 @@ export class Agent extends LoopDetector {
       if (costLimit || isSystemOneResponseContractError(error)) session?.hardStop();
       else session?.recordFallback();
       if (session) session.lastEscalation = { stage2, reason };
-      this.recordSystemOneVerdict(tabId, { phase: 'vision_fast_turn', decision: 'fallback', reason, stage2 }, context);
+      this.recordSystemOneVerdict(tabId, {
+        phase: 'vision_fast_turn',
+        decision: 'fallback',
+        reason,
+        stage2,
+        ...this._systemOneFallbackDiagnostics(settings, error),
+      }, context);
       return null;
     }
   }
@@ -10512,12 +10543,13 @@ export class Agent extends LoopDetector {
     if (this._visionRunState(tabId, mode).active) {
       return await this._maybeV50VisionDecisionTurn(tabId, task, messages, mode, allowed, provider, costState, runOptions, recovery);
     }
-    if (this._steeringRuns.get(tabId)?.acceptedIds.size || this._pageFeedbackRuns?.get(tabId)?.revision) return null;
+    if (this._steeringRuns.get(tabId)?.acceptedIds.size || this._hasPendingPageFeedback?.(tabId)) return null;
     const context = this.systemOneContext(tabId);
     if (!['act', 'dev'].includes(mode) || this._checkAbort(tabId)) return null;
     let session;
+    let settings = null;
     try {
-      const settings = await this._jevSettings(tabId, provider, 'browser');
+      settings = await this._jevSettings(tabId, provider, 'browser');
       if (!decisionFeatureEnabled(settings?.decisionConfig, 'browser') || !context.isCurrent()) return null;
       let skipReason = '';
       if (recovery) skipReason = 'recovery_turn';
@@ -10654,7 +10686,12 @@ export class Agent extends LoopDetector {
       if (costLimit || isSystemOneResponseContractError(error)) session?.hardStop();
       else session?.recordFallback();
       if (session) session.lastEscalation = { stage2, reason };
-      this.recordSystemOneVerdict(tabId, { decision: 'fallback', reason, stage2 }, context);
+      this.recordSystemOneVerdict(tabId, {
+        decision: 'fallback',
+        reason,
+        stage2,
+        ...this._systemOneFallbackDiagnostics(settings, error),
+      }, context);
       return null;
     }
   }
