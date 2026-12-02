@@ -300,4 +300,120 @@ for (const build of ['chrome', 'firefox']) {
     assert.equal(prepCalls, 1, 'initial set_field must trigger _jevPrepareValues');
     assert.equal(turnFill.toolCalls[0].function.name, 'browser_batch');
   });
+
+  test(`${build}: decideV50AxStep bounds browser_batch by prompt tier and _executeToolBatch propagates child Jev bindings`, async () => {
+    const controls = Array.from({ length: 7 }, (_, i) => ({
+      ref: `ref_${i + 1}`,
+      role: 'textbox',
+      name: `Field ${i + 1}`,
+      kinds: ['fill'],
+      disabled: false,
+      form: 'form_1',
+      value: '',
+      checked: null,
+      options: [],
+      signature: `sig_${i + 1}`,
+    }));
+    const snap7 = makeSnapshot(7, { controls });
+    const literals7 = controls.map((c, i) => ({ purpose: c.name, text: `Val${i + 1}` }));
+    const req7 = router.buildV50AxDecisionRequest({
+      task: 'Fill all seven fields Val1 Val2 Val3 Val4 Val5 Val6 Val7',
+      snapshot: snap7,
+      capabilities: { maxTextBytes: 100_000 },
+      literalValues: literals7,
+    });
+    const answers7 = { action: sure('browser_batch') };
+    for (let i = 0; i < 7; i++) answers7[`value_${i}`] = sure(`ref_${i + 1}`);
+
+    const midDecision = router.decideV50AxStep({
+      request: req7,
+      answers: answers7,
+      snapshot: snap7,
+      literalValues: literals7,
+      promptTier: 'mid',
+    });
+    assert.equal(midDecision.kind, 'tools');
+    assert.equal(midDecision.calls.length, 2);
+    assert.equal(midDecision.calls[0].name, 'browser_batch');
+    assert.equal(midDecision.calls[0].args.actions.length, 6);
+    assert.equal(midDecision.calls[0].bindings.length, 6);
+    assert.equal(midDecision.calls[1].name, 'set_field');
+    assert.equal(midDecision.calls[1].binding.ref, 'ref_7');
+    const midValid = batchMod.validateBrowserBatch({
+      id: 'parent_mid',
+      type: 'function',
+      function: { name: 'browser_batch', arguments: JSON.stringify(midDecision.calls[0].args) },
+    }, {
+      tier: 'mid',
+      allowedToolNames: new Set(['browser_batch', 'set_field']),
+      toolSchemas: new Map([['set_field', setFieldSchema]]),
+    });
+    assert.equal(midValid.ok, true, `mid-tier generated batch must pass validateBrowserBatch: ${JSON.stringify(midValid)}`);
+
+    const compactDecision = router.decideV50AxStep({
+      request: req7,
+      answers: answers7,
+      snapshot: snap7,
+      literalValues: literals7,
+      promptTier: 'compact',
+    });
+    assert.equal(compactDecision.kind, 'tools');
+    assert.equal(compactDecision.calls.length, 7);
+    assert.equal(compactDecision.calls.every(c => c.name === 'set_field'), true);
+
+    // Execute a Jev-generated browser_batch through _executeToolBatch and verify per-child jevBinding propagation.
+    const provider = { name: 'test', model: 'gpt-4o', promptTier: 'full', contextWindow: 128000, supportsVision: false };
+    const agent = new Agent({ getActive: () => provider, getProvider: () => provider, getVisionProvider: async () => null });
+    agent._persist = () => {};
+    agent._persistNow = async () => ({ ok: true });
+    agent._currentUrl = async () => snap7.pageUrl;
+    agent._skipPermissionGate = true;
+    agent._ensureGateSetting = async () => true;
+    agent._refreshPageFeedbackForCall = async () => false;
+    agent._chromeProtectedPageFailure = async () => null;
+    agent._captchaMutationPreflight = async () => null;
+    agent._adoptLiveSocialPublishWorkflow = async () => false;
+    agent._workflowPreSubmitDispatchBlock = async () => null;
+    agent._messageRecipientGuardBlock = async () => null;
+    agent._detectLikelySubmitAction = async () => null;
+    agent._isFormValidationCandidate = () => false;
+    agent._preflightRichTextToolbarTarget = async () => ({ block: null });
+    agent._socialPublicationPreSubmitBlock = async () => null;
+    agent._auditRichTextToolbarTarget = async () => {};
+    agent._shouldAutoScreenshot = () => false;
+    agent._maybeDispatchAutoScreenshot = async () => {};
+    agent._resolveVisionRoute = async () => ({ provider: null });
+    agent._settleBrowserBatchNavigation = async () => ({ settled: true, navigationObserved: false });
+    const session = new fast.JevFastSession();
+    session.observe(snap7);
+    const parentCall = {
+      name: 'browser_batch',
+      args: midDecision.calls[0].args,
+      binding: midDecision.calls[0].binding,
+      bindings: midDecision.calls[0].bindings,
+    };
+    const jevTurn = agent._jevResultForCall(88, session, parentCall);
+    const parentId = jevTurn.toolCalls[0].id;
+    const seenBindings = [];
+    agent.executeTool = async (_tabId, name, args, _onUpdate, opts) => {
+      seenBindings.push({ name, ref: args.ref_id, jevBinding: opts?.jevBinding });
+      assert.equal(agent._jevPendingCalls.has(parentId), false, 'parent Jev pending entry must be cleared on expansion');
+      return { success: true, verified: true, ref_id: args.ref_id };
+    };
+    const msgs = [{ role: 'user', content: 'Fill fields' }, { role: 'assistant', content: '', tool_calls: jevTurn.toolCalls }];
+    agent.conversations.set(88, msgs);
+    const actTools = toolsMod.getToolsForMode('act', { tier: 'full' });
+    await agent._executeToolBatch(
+      88, jevTurn.toolCalls, msgs, () => {}, provider, null,
+      new Set(['browser_batch', 'set_field']), 1, {},
+      new Map(actTools.map(t => [t.function.name, t.function.parameters])),
+    );
+    assert.equal(seenBindings.length, 6);
+    for (let i = 0; i < 6; i++) {
+      assert.equal(seenBindings[i].ref, `ref_${i + 1}`);
+      assert.equal(seenBindings[i].jevBinding?.ref, `ref_${i + 1}`, `child ${i} must receive its own jevBinding`);
+      assert.equal(seenBindings[i].jevBinding?.signature, `sig_${i + 1}`);
+    }
+    assert.equal(agent._jevPendingCalls.size, 0, 'all expanded child pending entries must be cleaned up');
+  });
 }

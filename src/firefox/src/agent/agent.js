@@ -10205,6 +10205,7 @@ export class Agent extends LoopDetector {
           snapshot: session.snapshot,
           allowedTools: allowed,
           literalValues: request.values,
+          promptTier: this._resolvePromptTier(provider),
         });
         if (decision.kind === 'escalate') return fallback(decision.reason, decision.stage2);
         if (decision.kind === 'verify') {
@@ -14872,6 +14873,30 @@ Rules: no prose intro, no conclusion, no "this screenshot shows...", no layout d
     toolCalls = expandBrowserBatchCalls(toolCalls, {
       enabled: this.browserBatchEnabled !== false, tier: this._resolvePromptTier(provider), allowedToolNames, toolSchemas: batchSchemas,
     });
+    if (parentCalls.length && this._jevPendingCalls?.size) {
+      for (const parent of parentCalls) {
+        const parentPending = this._jevPendingCalls.get(parent.id);
+        if (!parentPending) continue;
+        const children = toolCalls.filter(item => item._browserBatch?.parentId === parent.id);
+        if (!children.length) continue;
+        this._jevPendingCalls.delete(parent.id);
+        const parentBindings = Array.isArray(parentPending.call?.bindings) ? parentPending.call.bindings : null;
+        for (const child of children) {
+          const idx = child._browserBatch.index;
+          const binding = parentBindings ? parentBindings[idx] : (idx === 0 ? parentPending.call?.binding : null);
+          const parsedChildArgs = this._parseToolCallArgs(child);
+          this._jevPendingCalls.set(child.id, {
+            tabId: parentPending.tabId,
+            session: parentPending.session,
+            call: {
+              name: child.function?.name || '',
+              args: parsedChildArgs.error ? {} : (parsedChildArgs.args || {}),
+              ...(binding ? { binding } : {}),
+            },
+          });
+        }
+      }
+    }
     // Vision mode: click_at becomes an ordinary coordinate click here, before
     // any gate or guard runs (vision-runtime.js). Points read from a frame the
     // window was resized or zoomed since are refused first.

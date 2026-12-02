@@ -4,6 +4,7 @@
  */
 
 import { confidentChoice } from './systemone-fast.js';
+import { MAX_BATCH_ACTIONS } from './browser-batch.js';
 import { boundedSystemOneText, redactSystemOneText, systemOneStateBytes, wrapSystemOneData } from './systemone-evidence.js';
 
 export const V50_ACTION_THRESHOLD = 0.90;
@@ -207,6 +208,8 @@ export function decideV50AxStep({
   snapshot,
   allowedTools = null,
   literalValues = [],
+  promptTier = 'full',
+  maxBatchActions = null,
 } = {}) {
   if (!snapshot || snapshot.hasSensitiveControls === true) {
     return { kind: 'escalate', stage2: STAGE2_ESCALATIONS.LLM_CLARIFY_OR_GUARD, reason: 'sensitive_controls' };
@@ -333,26 +336,33 @@ export function decideV50AxStep({
       return { kind: 'tools', calls: [primary, ...rest] };
     }
 
-    // browser_batch multi-fill requires >= 2 distinct mapped literal fields and browser_batch permission
-    if (!toolAllowed('browser_batch')) {
-      const list = [...mapped.values()];
+    // browser_batch multi-fill requires >= 2 distinct mapped literal fields, batch allowance, and tier limit >= 2.
+    const batchLimit = Number.isFinite(Number(maxBatchActions)) && Number(maxBatchActions) > 0
+      ? Math.floor(Number(maxBatchActions))
+      : (promptTier === 'compact' ? 0 : (MAX_BATCH_ACTIONS[promptTier] || MAX_BATCH_ACTIONS.full));
+    const list = [...mapped.values()];
+    if (!toolAllowed('browser_batch') || batchLimit < 2) {
       if (!list.length) return escalate(STAGE2_ESCALATIONS.LLM_COMPOSE_VALUES, 'missing_batch_values');
       return { kind: 'tools', calls: list };
     }
-    if (mapped.size < 2) {
+    if (list.length < 2) {
       return escalate(STAGE2_ESCALATIONS.LLM_COMPOSE_VALUES, 'insufficient_batch_fields');
     }
-    const actions = [...mapped.values()].map(c => ({ name: 'set_field', input: c.args }));
-    const firstBinding = [...mapped.values()][0].binding;
-    return {
-      kind: 'tools',
-      calls: [{
-        name: 'browser_batch',
-        args: { actions },
-        binding: firstBinding,
-        bindings: [...mapped.values()].map(c => c.binding),
-      }],
-    };
+    const batchCalls = [];
+    for (let i = 0; i < list.length; i += batchLimit) {
+      const chunk = list.slice(i, i + batchLimit);
+      if (chunk.length === 1) {
+        batchCalls.push(chunk[0]);
+      } else {
+        batchCalls.push({
+          name: 'browser_batch',
+          args: { actions: chunk.map(c => ({ name: 'set_field', input: c.args })) },
+          binding: chunk[0].binding,
+          bindings: chunk.map(c => c.binding),
+        });
+      }
+    }
+    return { kind: 'tools', calls: batchCalls };
   }
 
   return escalate(STAGE2_ESCALATIONS.LLM_COMPLEX_UI, 'unsupported_operation');
