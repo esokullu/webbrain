@@ -77697,8 +77697,8 @@ test('extended provider catalog is complete, mirrored, safe, and excluded-provid
     cloudferro-sherlock cohere cortecs dagon deepinfra digitalocean dinference drun
     evroc experientiallabs fastrouter freebuff2api friendli google-vertex google-vertex-anthropic heabsy helicone
     iflowcn inception inference io-net jiekou kilo kimi-for-coding
-    kuae-cloud-coding-plan lebrel llama lucidquery lutheos lyber maple martllm meganova minimax-cn-coding-plan
-    minimax-coding-plan moark modelscope morph nano-gpt nearai nebius nodecode nova novita-ai
+    kuae-cloud-coding-plan lebrel llama llmtr lucidquery lutheos lyber maple martllm meganova minimax-cn-coding-plan
+    minimax-coding-plan moark modelscope morph morse nano-gpt nearai nebius nodecode nova novita-ai
     ollama-cloud onomeo opencode opencode-go openllm openuncensored opper orcarouter ovhcloud perplexity
     perplexity-agent phala poe pollinations privatemode-ai qihang-ai qiniu-ai redpill refuseless requesty routerhub runcrate scaleway silkcompute siliconflow
     siliconflow-cn stackit standardcompute stepfun strata submodel synthetic teamorouter tencent-coding-plan
@@ -77708,7 +77708,7 @@ test('extended provider catalog is complete, mirrored, safe, and excluded-provid
   `.trim().split(/\s+/);
   const excluded = ['github-models', 'github-copilot', 'gitlab', 'sap-ai-core'];
 
-  assert.equal(expectedIds.length, 116);
+  assert.equal(expectedIds.length, 118);
   assert.deepEqual(ProviderCatalogCh.ADDITIONAL_PROVIDER_IDS, expectedIds);
   assert.deepEqual(ProviderCatalogFx.ADDITIONAL_PROVIDER_IDS, expectedIds);
   assert.deepEqual(
@@ -77723,8 +77723,8 @@ test('extended provider catalog is complete, mirrored, safe, and excluded-provid
   ]) {
     const defaults = new PM()._defaultConfigs();
     // Includes the sidepanel-only WebBrain Compass XL runtime profile, which is
-    // deliberately omitted from the 151/150 Settings provider cards.
-    const expectedDefaultCount = label === 'chrome' ? 152 : 151;
+    // deliberately omitted from the 153/152 Settings provider cards.
+    const expectedDefaultCount = label === 'chrome' ? 154 : 153;
     assert.equal(
       Object.keys(defaults).length,
       expectedDefaultCount,
@@ -77850,7 +77850,7 @@ test('extended provider catalog is complete, mirrored, safe, and excluded-provid
   );
   assert.deepEqual(
     ProviderCatalogCh.ADDITIONAL_PROVIDER_UI.nearai.suggestions,
-    ['z-ai/glm-5.3-flash', 'Qwen/Qwen3.8-27B'],
+    ['z-ai/glm-5.3-flash', 'deepseek-ai/DeepSeek-V4.1-Flash-1017', 'deepseek-ai/DeepSeek-V4.1-Flash-1017-abliterated', 'Qwen/Qwen3.8-27B'],
   );
   assert.deepEqual(
     {
@@ -79876,16 +79876,16 @@ test('_defaultConfigs: migrates untouched shipped provider defaults without pinn
     assert.equal(vercel.model, defaults.vercel.model);
     assert.equal(vercel.supportsVision, true);
 
-    const alreadyVision = {
-      model: 'chatgpt-4o-latest',
-      supportsVision: true,
-      configured: false,
-      apiKey: '',
-    };
-    assert.deepEqual(
-      mgr._migrateStoredProviderConfigs({ helicone: alreadyVision }).helicone,
-      alreadyVision,
-    );
+    const heliconeVision = mgr._migrateStoredProviderConfigs({
+      helicone: {
+        model: 'chatgpt-4o-latest',
+        supportsVision: true,
+        configured: false,
+        apiKey: '',
+      },
+    }).helicone;
+    assert.equal(heliconeVision.model, defaults.helicone.model);
+    assert.equal(heliconeVision.supportsVision, true);
 
     const bedrock = mgr._migrateStoredProviderConfigs({
       aws_bedrock: {
@@ -80012,6 +80012,11 @@ test('ProviderManager load persists untouched default-model migrations', async (
         storageData.providers.cohere.contextWindow,
         defaults.cohere.contextWindow,
         `${label}: migrated Cohere context window must be saved`,
+      );
+      assert.equal(
+        storageData.providers.helicone.model,
+        defaults.helicone.model,
+        `${label}: migrated Helicone model must be saved`,
       );
       assert.equal(
         storageData.providers.helicone.supportsVision,
@@ -128213,7 +128218,7 @@ for (const [label, Provider, VertexProvider, AgentClass] of [
       assert.equal(requestBody.max_tokens, 321);
       assert.equal(requestBody.stream, undefined);
       assert.equal(requestBody.temperature, undefined, 'thinking requests must omit incompatible sampling parameters');
-      assert.deepEqual(requestBody.messages, [{ role: 'user', content: 'Inspect it.' }]);
+      assert.deepEqual(requestBody.messages, [{ role: 'user', content: [{ type: 'text', text: 'Inspect it.', cache_control: { type: 'ephemeral' } }] }]);
       assert.equal(requestBody.tools[0].name, 'read_page');
       assert.deepEqual(requestBody.thinking, { type: 'adaptive', display: 'summarized' });
       assert.deepEqual(requestBody.metadata, { user_id: 'webbrain-test' });
