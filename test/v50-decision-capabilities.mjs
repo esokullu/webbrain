@@ -60,6 +60,7 @@ for (const build of ['chrome', 'firefox']) {
     assert.equal(d1.capabilities.imageProtocol, 'webgpu_images');
 
     const compassAuto = configMod.resolveDecisionConfig({}, { baseUrl: 'https://api.webbrain.one/v1', apiKey: 'managed' });
+    assert.equal(compassAuto.url, 'https://api.webbrain.one/v1/decisions');
     assert.equal(compassAuto.provider, 'compass');
     assert.equal(compassAuto.model, 'jev-1.14.0');
     assert.deepEqual(compassAuto.capabilities, {
@@ -69,6 +70,9 @@ for (const build of ['chrome', 'firefox']) {
     assert.deepEqual(compassAuto.features, {
       done: true, watch: false, completion: false, classifications: true, browser: true, semantic: true,
     });
+
+    const compassRootUrl = configMod.resolveDecisionConfig({}, { baseUrl: 'https://api.webbrain.one', apiKey: 'wb_test' });
+    assert.equal(compassRootUrl.url, 'https://api.webbrain.one/v1/decisions');
   });
 
   test(`${build}: Jev 1.14 box validation, assets header, long-context header, and jev-latest alias`, async () => {

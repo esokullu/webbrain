@@ -10431,7 +10431,7 @@ export class Agent extends LoopDetector {
   }
 
   async _maybeV50VisionDecisionTurn(tabId, task, messages, mode, allowed, provider, costState, runOptions = {}, recovery = null) {
-    if (this._steeringRuns.get(tabId)?.acceptedIds.size || this._hasPendingPageFeedback?.(tabId)) return null;
+    if (this._steeringRuns.get(tabId)?.acceptedIds.size || this._pageFeedbackSupersedesHandoff?.(tabId)) return null;
     const context = this.systemOneContext(tabId);
     if (!['act', 'dev'].includes(mode) || this._checkAbort(tabId)) return null;
     let session;
@@ -10543,7 +10543,7 @@ export class Agent extends LoopDetector {
     if (this._visionRunState(tabId, mode).active) {
       return await this._maybeV50VisionDecisionTurn(tabId, task, messages, mode, allowed, provider, costState, runOptions, recovery);
     }
-    if (this._steeringRuns.get(tabId)?.acceptedIds.size || this._hasPendingPageFeedback?.(tabId)) return null;
+    if (this._steeringRuns.get(tabId)?.acceptedIds.size || this._pageFeedbackSupersedesHandoff?.(tabId)) return null;
     const context = this.systemOneContext(tabId);
     if (!['act', 'dev'].includes(mode) || this._checkAbort(tabId)) return null;
     let session;

@@ -253,17 +253,17 @@ for (const build of ['chrome', 'firefox']) {
     assert.equal(verdicts.at(-1).boxConfidence, 0.96);
     assert.equal(verdicts.at(-1).autoZoomed, false);
 
-    // Passive DOM/resize revisions without pending page feedback must NOT disable Stage-1 vision routing.
+    // Passive/automatic page feedback without superseding handoff must NOT disable Stage-1 vision routing.
     agent._pageFeedbackRuns ??= new Map();
     agent._pageFeedbackRuns.set(tabId, { revision: 3 });
-    const origHasPending = agent._hasPendingPageFeedback;
-    agent._hasPendingPageFeedback = () => false;
+    const origSupersedesHandoff = agent._pageFeedbackSupersedesHandoff;
+    agent._pageFeedbackSupersedesHandoff = () => false;
     const turnWithPassiveRevision = await agent._maybeV50VisionDecisionTurn(tabId, 'Click Sign Up', [], 'act', allowed, {}, null);
     assert.equal(turnWithPassiveRevision?.toolCalls?.[0]?.function?.name, 'click_at');
-    agent._hasPendingPageFeedback = () => true;
+    agent._pageFeedbackSupersedesHandoff = () => true;
     const turnWithPendingFeedback = await agent._maybeV50VisionDecisionTurn(tabId, 'Click Sign Up', [], 'act', allowed, {}, null);
     assert.equal(turnWithPendingFeedback, null);
-    agent._hasPendingPageFeedback = origHasPending;
+    agent._pageFeedbackSupersedesHandoff = origSupersedesHandoff;
     agent._pageFeedbackRuns.delete(tabId);
 
     // Unconsumed user attachment defers vision decision turn to the main model; automatic vision_frame is allowed.

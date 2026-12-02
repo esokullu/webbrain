@@ -267,7 +267,7 @@ function selectedDecisionConfig(stored, compass, on) {
     : provider === 'typesafe' ? JEV_VISION_MODEL_RE.test(model) : stored.decisionVisionSupported === true));
   const resolved = {
     provider, model, apiKey, baseUrl: baseUrl.replace(/\/$/, ''),
-    url: baseUrl.replace(/\/$/, '') + (['compass', 'openrouter'].includes(provider) ? '/decisions' : provider === 'typesafe' || url.pathname.replace(/\/$/, '').endsWith('/v1') ? '/systemone' : '/v1/systemone'),
+    url: baseUrl.replace(/\/$/, '') + (provider === 'compass' ? (url.pathname.replace(/\/$/, '').endsWith('/v1') ? '/decisions' : '/v1/decisions') : provider === 'openrouter' ? '/decisions' : provider === 'typesafe' || url.pathname.replace(/\/$/, '').endsWith('/v1') ? '/systemone' : '/v1/systemone'),
     local: provider === 'local' && loopback,
     enabled: !!compass || (on && (provider === 'local' || !!apiKey)),
     doneEnabled: !!compass || stored.systemOneDoneEnabled !== false,
