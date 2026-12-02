@@ -1202,7 +1202,7 @@ for (const build of BUILDS) {
     const seen = planRoute(f);
     fixtureReplies(f, [stopAfterCall(f)]);
     await f.run('Turn on dark mode in the settings.');
-    assert.deepEqual(asked, [['plan_need']], 'the route asks plan_need with run_mode');
+    assert.deepEqual(asked, [['plan_need', 'research_intent']], 'the route asks plan_need and research_intent with run_mode');
     assert.equal(seen[0].mode, 'act');
     assert.equal(seen[0].route.plan, 'direct');
     assert.deepEqual(runModes(f.updates), [{ mode: 'act', source: 'decision_model' }], 'the mode update is unchanged');

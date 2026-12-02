@@ -1,0 +1,138 @@
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import path from 'node:path';
+import { test } from 'node:test';
+import { fileURLToPath } from 'node:url';
+
+const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+const storage = {};
+const area = { get: async () => ({ ...storage }), set: async values => Object.assign(storage, values) };
+globalThis.chrome = globalThis.browser = {
+  storage: { local: area, session: area },
+  runtime: { getURL: x => x, sendMessage: async () => ({}) },
+  tabs: { get: async id => ({ id, url: 'https://example.com/' }), sendMessage: async () => ({}) },
+};
+
+const SHARED_FILES = [
+  'src/agent/systemone-judge.js',
+  'src/agent/semantic-decisions.js',
+  'src/agent/completion-runtime.js',
+];
+
+test('Phase 1 shared decision modules are byte-identical across Chrome and Firefox', () => {
+  for (const rel of SHARED_FILES) {
+    const chromeBytes = readFileSync(path.join(ROOT, 'src/chrome', rel));
+    const firefoxBytes = readFileSync(path.join(ROOT, 'src/firefox', rel));
+    assert.equal(Buffer.compare(chromeBytes, firefoxBytes), 0, `${rel} must match byte-for-byte`);
+  }
+});
+
+for (const build of ['chrome', 'firefox']) {
+  const judgeMod = await import(`../src/${build}/src/agent/systemone-judge.js`);
+  const configMod = await import(`../src/${build}/src/agent/decision-config.js`);
+  const semanticMod = await import(`../src/${build}/src/agent/semantic-decisions.js`);
+  const { Agent } = await import(`../src/${build}/src/agent/agent.js`);
+
+  test(`${build}: provider-agnostic capability matrix prioritizes Jev 1.14 and degrades cleanly`, () => {
+    const ts14 = configMod.resolveDecisionConfig({ decisionMode: 'on', decisionProvider: 'typesafe', typesafeApiKey: 'k' });
+    assert.equal(ts14.model, 'jev-1.14.0');
+    assert.deepEqual(ts14.capabilities, {
+      choice: true, noul: true, score: true, box: true, images: true, longContext: true,
+      imageProtocol: 'typesafe_assets', maxTextBytes: 128_000,
+    });
+
+    const ts13 = configMod.resolveDecisionConfig({ decisionMode: 'on', decisionProvider: 'typesafe', decisionModel: 'jev-1.13.0', typesafeApiKey: 'k' });
+    assert.equal(ts13.capabilities.box, false);
+    assert.equal(ts13.capabilities.images, true);
+    assert.equal(ts13.capabilities.longContext, true);
+
+    const orClef = configMod.resolveDecisionConfig({ decisionMode: 'on', decisionProvider: 'openrouter', decisionApiKey: 'k', decisionVisionSupported: true });
+    assert.equal(orClef.capabilities.box, false);
+    assert.equal(orClef.capabilities.imageProtocol, 'image_url');
+    assert.equal(orClef.capabilities.maxTextBytes, 1500);
+
+    const localBox = configMod.resolveDecisionConfig({ decisionMode: 'on', decisionProvider: 'local', decisionVisionSupported: true, decisionBoxSupported: true });
+    assert.equal(localBox.capabilities.box, true);
+    assert.equal(localBox.capabilities.imageProtocol, 'image_url');
+
+    const d1 = configMod.resolveDecisionConfig({ decisionMode: 'on', decisionProvider: 'webgpu_d1', d1ExperimentalConsent: 1 });
+    assert.equal(d1.capabilities.box, false);
+    assert.equal(d1.capabilities.imageProtocol, 'webgpu_images');
+  });
+
+  test(`${build}: Jev 1.14 box validation, assets header, long-context header, and jev-latest alias`, async () => {
+    const validBox = { type: 'box', box: { top: 0.1, bottom: 0.3, left: 0.2, right: 0.5 }, confidence: 0.91 };
+    const questions = { target: { type: 'box', instructions: 'Find Save button in screen' } };
+    assert.deepEqual(judgeMod.validateSystemOneAnswers({ target: validBox }, questions), { target: validBox });
+
+    for (const bad of [
+      { type: 'box', box: { top: 0.5, bottom: 0.2, left: 0.1, right: 0.4 }, confidence: 0.9 },
+      { type: 'box', box: { top: 0.1, bottom: 0.2, left: 0.6, right: 0.3 }, confidence: 0.9 },
+      { type: 'box', box: { top: -0.1, bottom: 0.2, left: 0.1, right: 0.4 }, confidence: 0.9 },
+      { type: 'box', box: { top: 0.1, bottom: 0.2, left: 0.1, right: 0.4 }, confidence: 1.5 },
+    ]) {
+      assert.throws(
+        () => judgeMod.validateSystemOneAnswers({ target: bad }, questions),
+        err => err.code === 'JEV_INVALID_BOX' && judgeMod.systemOneFailureReason(err) === 'invalid_box',
+      );
+    }
+
+    const calls = [];
+    const judge = judgeMod.createSystemOneJudge({
+      fetchImpl: async (_url, init) => {
+        calls.push({ headers: init.headers, body: JSON.parse(init.body) });
+        return {
+          ok: true,
+          json: async () => ({ model: 'jev-1.14.0', answers: { target: validBox }, usage: { input_tokens: 120, output_tokens: 24 } }),
+        };
+      },
+    });
+    const config = configMod.resolveDecisionConfig({
+      decisionMode: 'on', decisionProvider: 'typesafe', decisionModel: 'jev-latest', typesafeApiKey: 'test-key',
+    });
+    const payload = judgeMod.prepareDecisionImagePayload('data:image/png;base64,iVBORw0KGgo=', 'screen', config.capabilities);
+    assert.equal(payload.protocol, 'typesafe_assets');
+    assert.equal(judgeMod.prepareDecisionImagePayload('data:image/webp;base64,UklGRg==', 'screen', config.capabilities), null);
+
+    const longState = { screen: 'screen', context: 'x'.repeat(20_000) };
+    const result = await judge.evaluate({ config, state: longState, assets: payload.assets, questions });
+    assert.equal(result.model, 'jev-1.14.0');
+    assert.equal(calls[0].headers['TypeSafe-Danger-Zone-Images'], 'true');
+    assert.equal(calls[0].headers['TypeSafe-Danger-Zone-Long-Context'], 'true');
+    assert.ok(calls[0].body.assets?.screen?.data_base64);
+  });
+
+  test(`${build}: _semanticDecisions evaluates multi-chunk batches concurrently and _routeAutoRunMode carries research_intent`, async () => {
+    const agent = new Agent({ getActive: () => ({ name: 'test', model: 'active-model', config: {} }) });
+    Object.assign(storage, { decisionMode: 'on', decisionProvider: 'typesafe', typesafeApiKey: 'test-key' });
+    let inFlight = 0;
+    let maxInFlight = 0;
+    agent.evaluateSystemOne = async (_tabId, _client, args) => {
+      inFlight += 1;
+      maxInFlight = Math.max(maxInFlight, inFlight);
+      await new Promise(resolve => setTimeout(resolve, 25));
+      inFlight -= 1;
+      const answers = {};
+      for (const [id, q] of Object.entries(args.questions)) {
+        if (id === 'run_mode') answers[id] = { type: 'choice', choice: 'answer', confidence: 0.95, probabilities: { answer: 0.95, act: 0.05 } };
+        else if (id === 'plan_need') answers[id] = { type: 'choice', choice: 'direct', confidence: 0.95, probabilities: { direct: 0.95, plan: 0.05 } };
+        else if (id === 'research_intent') answers[id] = { type: 'choice', choice: 'multi_source_parallel', confidence: 0.92, probabilities: { multi_source_parallel: 0.92, none: 0.08 } };
+        else {
+          const first = Object.keys(q.criteria)[0];
+          answers[id] = { type: 'choice', choice: first, confidence: 0.95, probabilities: { [first]: 0.95 } };
+        }
+      }
+      return { model: 'jev-1.14.0', answers };
+    };
+
+    const items = Array.from({ length: 40 }, (_, i) => ({ text: `Button ${i} ${'z'.repeat(200)}` }));
+    const batch = await agent._semanticDecisions(1, 'control_effect', { items }, { mainModel: false });
+    assert.equal(batch.length, 40);
+    assert.ok(maxInFlight >= 2, `expected concurrent chunks, saw maxInFlight=${maxInFlight}`);
+
+    const routed = await agent._routeAutoRunMode(1, { request: 'Compare prices on 3 stores', page: { previous_mode: 'none', current_task: '' } });
+    assert.equal(routed.mode, 'ask');
+    assert.equal(routed.researchIntent, 'multi_source_parallel');
+    assert.ok(semanticMod.SEMANTIC_QUESTIONS.research_intent);
+  });
+}

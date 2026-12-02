@@ -1,7 +1,7 @@
 import { semanticCommitDocumentMatches } from './semantic-commit-navigation.js';
 import { DECISION_SETTINGS_KEYS, decisionFeatureEnabled } from './decision-config.js';
 import { resolveCurrentDecisionConfig } from './decision-availability.js';
-import { createSystemOneJudge } from './systemone-judge.js';
+import { createSystemOneJudge, prepareDecisionImagePayload } from './systemone-judge.js';
 import { redactSystemOneText, wrapSystemOneData, boundedSystemOneText as boundedText } from './systemone-evidence.js';
 import { COMPLETION_INSTRUCTIONS, LATER_OUTCOME_FIELD, SUMMARY_KIND_FIELD, READ_METHOD_FIELD, completionQuestions, decisionCompletionVerdict, llmCompletionVerdict, verifyCompletion, withCompletionTimeout, completionStopError } from './completion-verifier.js';
 import { calculationResultInText } from './calculator.js';
@@ -570,10 +570,19 @@ async function evaluateBrowserCompletion(agent, tabId, options = {}) {
   const sidecar = decisionFeatureEnabled(config, 'done') && (config.local || online) ? {
     name: config.provider, model: config.model, supportsVision: config.supportsVision,
     requiresIndependentSuccessConfirmation: config.requiresIndependentSuccessConfirmation === true,
-    evaluate: async evidence => {
+    evaluate: async (evidence, modality) => {
       const headers = compass ? { 'X-WebBrain-Device-Id': compass.deviceGuid || '', 'X-WebBrain-Client': 'extension', 'X-WebBrain-Help-Improve': compass.helpImproveWebBrain === false ? '0' : '1' } : {};
+      let state = evidence.state;
+      let assets;
+      if (modality === 'vision' && config.capabilities?.imageProtocol === 'typesafe_assets') {
+        const imgUrl = Array.isArray(evidence.state) ? evidence.state[1]?.image_url?.url : null;
+        const prepared = prepareDecisionImagePayload(imgUrl, 'completion_screen', config.capabilities);
+        if (!prepared?.assets) throw Object.assign(new Error('Unsupported image format for TypeSafe assets.'), { status: 415 });
+        assets = prepared.assets;
+        state = [evidence.state[0], { screenshot: prepared.ref }];
+      }
       const result = await agent.evaluateSystemOne(tabId, createSystemOneJudge({ maxRetries: 0 }), {
-        config, state: evidence.state, questions: completionQuestions({ readMethod }), signal, headers,
+        config, state, ...(assets ? { assets } : {}), questions: completionQuestions({ readMethod }), signal, headers,
         metadata: compass ? { session_id: agent.conversationIds.get(tabId), trace: { generation_name: 'completion_verification' } } : {},
       }, context);
       const verdict = decisionCompletionVerdict(result, config.threshold);

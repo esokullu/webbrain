@@ -10162,26 +10162,34 @@ export class Agent extends LoopDetector {
       try {
         const settings = await this._jevSettings(tabId, provider);
         decisionKey = this._semanticDecisionKey(settings);
-        for (const chunk of settings ? semanticBatchChunks(open.map(index => data[index]), SEMANTIC_BATCH_LIMITS.decision) : []) {
-          if (stopped()) break;
-          const indexes = chunk.map(position => open[position]);
-          const verdict = await this.evaluateSystemOne(tabId, createSystemOneJudge({ timeoutMs: 4000, maxRetries: 0 }), {
-            config: settings.decisionConfig, apiKey: settings.typesafeApiKey, signal: runSignal,
-            state: { context: wrapSystemOneData(boundedSystemOneText(redactSystemOneText(JSON.stringify({
-              request: trusted, items: indexes.map(index => data[index]) })), 12000)) },
-            questions: semanticSystemOneBatchQuestions(kind, indexes.length),
-          }, context);
-          // A background read whose run ended or moved on while the request
-          // was in flight keeps nothing from it.
-          if (background && stopped()) break;
-          let sure = 0;
-          indexes.forEach((index, position) => {
-            const answer = verdict.answers?.[`item_${position}`];
-            const choice = confidentChoice(answer, spec.authorizing.includes(answer?.choice) ? 0.85 : 0.7);
-            if (choice) { sure += 1; remember(index, { choice, evidence: '', source: 'decision_model' }); }
-          });
-          this.recordSystemOneVerdict(tabId, { decision: sure ? 'semantic' : 'fallback',
-            reason: sure === indexes.length ? kind : `${kind}_low_confidence`, model: verdict.model }, context);
+        const chunks = settings ? semanticBatchChunks(open.map(index => data[index]), SEMANTIC_BATCH_LIMITS.decision) : [];
+        if (chunks.length) {
+          let cursor = 0;
+          const worker = async () => {
+            while (!stopped()) {
+              const pos = cursor++;
+              if (pos >= chunks.length) return;
+              const indexes = chunks[pos].map(position => open[position]);
+              const verdict = await this.evaluateSystemOne(tabId, createSystemOneJudge({ timeoutMs: 4000, maxRetries: 0 }), {
+                config: settings.decisionConfig, apiKey: settings.typesafeApiKey, signal: runSignal,
+                state: { context: wrapSystemOneData(boundedSystemOneText(redactSystemOneText(JSON.stringify({
+                  request: trusted, items: indexes.map(index => data[index]) })), 12000)) },
+                questions: semanticSystemOneBatchQuestions(kind, indexes.length),
+              }, context);
+              // A background read whose run ended or moved on while the request
+              // was in flight keeps nothing from it.
+              if (background && stopped()) return;
+              let sure = 0;
+              indexes.forEach((index, position) => {
+                const answer = verdict.answers?.[`item_${position}`];
+                const choice = confidentChoice(answer, spec.authorizing.includes(answer?.choice) ? 0.85 : 0.7);
+                if (choice) { sure += 1; remember(index, { choice, evidence: '', source: 'decision_model' }); }
+              });
+              this.recordSystemOneVerdict(tabId, { decision: sure ? 'semantic' : 'fallback',
+                reason: sure === indexes.length ? kind : `${kind}_low_confidence`, model: verdict.model }, context);
+            }
+          };
+          await Promise.all(Array.from({ length: Math.min(3, chunks.length) }, worker));
         }
       } catch (error) {
         if (this._isCostAllowanceError(error) || stopped()) throw error;
@@ -29802,15 +29810,17 @@ Rules: no prose intro, no conclusion, no "this screenshot shows...", no layout d
     const startedAt = Date.now();
     const diagnostics = {};
     try {
-      const verdict = await this._semanticDecision(tabId, 'run_mode', question, { mainModel: false, alongside: ['plan_need'], diagnostics });
+      const verdict = await this._semanticDecision(tabId, 'run_mode', question, { mainModel: false, alongside: ['plan_need', 'research_intent'], diagnostics });
       const tier = this._resolvePromptTier(this._activeProvider(tabId));
       const plan = autoModePlanForChoice(verdict.alongside?.plan_need);
+      const researchIntent = verdict.alongside?.research_intent || null;
       return {
         mode: autoModeForChoice(verdict.choice, { tier }),
         choice: verdict.choice || null,
         source: verdict.choice ? verdict.source : 'ask_first',
         latencyMs: Date.now() - startedAt,
         ...(plan ? { plan } : {}),
+        ...(researchIntent ? { researchIntent } : {}),
         decision: runModeDecisionNote('route', verdict, diagnostics),
       };
     } catch {
@@ -29870,6 +29880,7 @@ Rules: no prose intro, no conclusion, no "this screenshot shows...", no layout d
           choice: routed.choice ?? null,
           routeMs: Number.isFinite(routed.latencyMs) ? routed.latencyMs : null,
           waitedMs: Date.now() - waitStartedAt,
+          ...(routed.researchIntent ? { researchIntent: routed.researchIntent } : {}),
           // Recorded as its own trace note (RUN_MODE_DECISION_NOTE). A late
           // route has none: the turn went on without its answer.
           ...(routed.decision ? { decision: routed.decision } : {}),
