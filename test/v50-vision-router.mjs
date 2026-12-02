@@ -335,5 +335,27 @@ for (const build of ['chrome', 'firefox']) {
     assert.equal(restoredAfterDelete?.id, kf.id);
     vs.images.delete(kf.id);
     assert.equal(await agent._visionLatestDecisionFrame(tabId, jev14Caps), null);
+
+    // Composite frames (id: '') require a live keyframe and are cleared by retireKeyframe().
+    const kf2 = vs.registerKeyframe({ imageWidth: 1280, imageHeight: 720, cssWidth: 1280, cssHeight: 720, devicePixelRatio: 1, url: 'https://v.example' }, null);
+    const composite = {
+      id: '', kind: 'patch_composite', dataUrl: SAMPLE_PNG, mimeType: 'image/png',
+      width: 1280, height: 720, cssWidth: 1280, cssHeight: 720, url: 'https://v.example',
+      epoch: kf2.epoch, coordinates: 'pixel', zoomed: false, canvas: { mock: true },
+    };
+    vs.latestDecisionFrame = composite;
+    vs.latestViewportDecisionFrame = composite;
+    const liveComp = await agent._visionLatestDecisionFrame(tabId, jev14Caps);
+    assert.equal(liveComp?.kind, 'patch_composite');
+
+    vs.retireKeyframe();
+    assert.equal(vs.latestDecisionFrame, null);
+    assert.equal(vs.latestViewportDecisionFrame, null);
+    assert.equal(await agent._visionLatestDecisionFrame(tabId, jev14Caps), null);
+
+    // Even if a stale composite remains cached without a live keyframe, it must be rejected.
+    vs.latestDecisionFrame = composite;
+    vs.latestViewportDecisionFrame = composite;
+    assert.equal(await agent._visionLatestDecisionFrame(tabId, jev14Caps), null);
   });
 }

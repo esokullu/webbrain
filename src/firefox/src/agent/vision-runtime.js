@@ -1689,9 +1689,10 @@ export function installVisionRuntime(AgentClass, { trace = null } = {}) {
   proto._visionLatestDecisionFrame = async function _visionLatestDecisionFrame(tabId, capabilities = null) {
     const session = this._visionSessions?.get(tabId);
     if (!session) return null;
+    const hasLiveKeyframe = !!session.keyframe && !!session.images?.has?.(session.keyframe.id);
     const isLiveFrame = candidate => !!candidate
       && candidate.epoch === session.epoch
-      && (!candidate.id || session.images?.has?.(candidate.id));
+      && (candidate.id ? !!session.images?.has?.(candidate.id) : hasLiveKeyframe);
     const frame = isLiveFrame(session.latestDecisionFrame)
       ? session.latestDecisionFrame
       : (isLiveFrame(session.latestViewportDecisionFrame) ? session.latestViewportDecisionFrame : null);
