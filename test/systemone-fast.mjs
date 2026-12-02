@@ -41,7 +41,7 @@ for (const build of ['chrome', 'firefox']) {
       assert.equal(requests.length, 2);
       for (const request of requests) {
         assert.equal(request.url, 'https://api.webbrain.one/v1/decisions');
-        assert.equal(request.body.model, 'cloudflare/clef-flash');
+        assert.equal(request.body.model, 'jev-1.14.0');
         assert.equal(request.headers['X-WebBrain-Device-Id'], 'decision-test-device');
         assert.equal(request.headers['X-WebBrain-Help-Improve'], '0');
         assert.equal(request.headers['X-WebBrain-Client'], 'extension');
@@ -63,7 +63,7 @@ for (const build of ['chrome', 'firefox']) {
     { ref: 'ref_3', name: 'Send', role: 'button', kinds: ['click'], signature: 'send' },
     { ref: 'ref_4', name: 'City', role: 'combobox', kinds: ['select'], signature: 'city', options: [{ value: '34', label: 'Istanbul' }] },
   ] });
-  test(`${build}: Compass master opt-out blocks optional fast calls and queued actions`, async () => {
+  test(`${build}: Compass Auto enables V50 fast calls and decisionMode off blocks them`, async () => {
     const saved = { ...storage };
     for (const key of Object.keys(storage)) delete storage[key];
     Object.assign(storage, { systemOneFastBrowser: true, systemOneFastClassifications: true });
@@ -78,19 +78,15 @@ for (const build of ['chrome', 'firefox']) {
     const classify = () => agent._jevClassify(1, 'Classify this request', { yes: 'yes', no: 'no' }, { task: 'Read the page' });
     const turn = () => agent._maybeJevFastTurn(1, 'Click Send', [], 'act', new Set(['get_accessibility_tree', 'click_ax']), provider, {});
     try {
-      storage.systemOneEnabled = true;
       assert.equal(await classify(), 'yes');
       assert.equal((await turn()).toolCalls[0].function.name, 'click_ax');
-      assert.equal(calls, 2, 'Explicit opt-in still enables optional fast paths');
+      assert.equal(calls, 2, 'Compass Auto enables V50 optional fast paths by default');
       session.pending = null;
       session.queue = [{ name: 'click_ax', args: { ref_id: 'ref_3' } }];
-      for (const master of [false, undefined]) {
-        if (master === undefined) delete storage.systemOneEnabled;
-        else storage.systemOneEnabled = master;
-        assert.equal(await classify(), null);
-        assert.equal(await turn(), null);
-      }
-      assert.equal(calls, 2, 'Disabled or unset master switch must prevent all optional judge calls');
+      storage.decisionMode = 'off';
+      assert.equal(await classify(), null);
+      assert.equal(await turn(), null);
+      assert.equal(calls, 2, 'decisionMode=off must prevent all optional judge calls');
       assert.equal(session.queue.length, 1, 'The fast path must not consume a queued action after opt-out');
     } finally {
       for (const key of Object.keys(storage)) delete storage[key];

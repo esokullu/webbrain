@@ -1,6 +1,7 @@
 import { D1_MODEL_ID, D1_CONSENT_KEY, D1_CONSENT_VERSION } from '../providers/d1-config.js';
 import { fetchWithFallback } from '../providers/fetch-with-fallback.js';
 export const DEFAULT_DECISION_MODEL = 'cloudflare/clef-flash';
+export const COMPASS_DECISION_MODEL = 'jev-1.14.0';
 // Auto (the default) uses a decision model only when one is already on hand,
 // On uses the configured one for every decision, Off never uses one.
 export const DECISION_MODE_KEY = 'decisionMode';
@@ -42,10 +43,10 @@ export const WEBGPU_CHAT_DECISION_MODELS = Object.freeze([
 ]);
 
 const NO_DECISION_FEATURES = Object.freeze(Object.fromEntries(DECISION_FEATURES.map(feature => [feature, false])));
-// Auto with Compass keeps what Compass did before modes existed: completion
-// checks and semantic decisions on its managed model. A downloaded D1 takes
-// the completion checks (AUTO_LOCAL_FEATURES).
-const AUTO_COMPASS_FEATURES = Object.freeze({ ...NO_DECISION_FEATURES, done: true, semantic: true });
+// Auto with Compass enables completion checks, semantic decisions, fast
+// classifications, and V50 browser action routing on Compass's managed Jev 1.14
+// endpoint. Downloaded Compass VLD or D1 takes completion checks (AUTO_LOCAL_FEATURES).
+const AUTO_COMPASS_FEATURES = Object.freeze({ ...NO_DECISION_FEATURES, done: true, semantic: true, browser: true, classifications: true });
 // Auto with an on-device decision model downloaded (Compass VLD, or
 // else D1): the checks it answers by itself. It is Auto's decision model for
 // them, in place of Compass's managed model too. Fast classifications, fast
@@ -146,11 +147,12 @@ export function resolveDecisionCapabilities(config = {}, stored = {}) {
   const provider = String(config?.provider || '');
   const model = String(config?.model || '');
   const images = config?.supportsVision === true;
-  const longContext = provider === 'typesafe' && JEV_VISION_MODEL_RE.test(model);
-  const box = (provider === 'typesafe' && JEV_BOX_MODEL_RE.test(model))
-    || (['openrouter', 'local', 'compass'].includes(provider) && stored?.decisionBoxSupported === true);
+  const longContext = provider === 'compass' || (provider === 'typesafe' && JEV_VISION_MODEL_RE.test(model));
+  const box = provider === 'compass'
+    || (provider === 'typesafe' && JEV_BOX_MODEL_RE.test(model))
+    || (['openrouter', 'local'].includes(provider) && stored?.decisionBoxSupported === true);
   const imageProtocol = !images ? 'none'
-    : provider === 'typesafe' ? 'typesafe_assets'
+    : ['typesafe', 'compass'].includes(provider) ? 'typesafe_assets'
       : ['webgpu_chat', 'webgpu_d1'].includes(provider) ? 'webgpu_images'
         : 'image_url';
   const maxTextBytes = model === 'cloudflare/clef-flash' ? 1500 : longContext ? 128_000 : 16_000;
@@ -262,8 +264,8 @@ function selectedDecisionConfig(stored, compass, on) {
     return { ...chatConfig, capabilities: resolveDecisionCapabilities(chatConfig, stored) };
   }
   if (!['compass', 'openrouter', 'typesafe', 'local'].includes(provider)) throw new Error('Unknown decision provider.');
-  const defaults = { compass: DEFAULT_DECISION_MODEL, openrouter: DEFAULT_DECISION_MODEL, typesafe: 'jev-1.14.0', local: 'kev-latest' };
-  const model = compass ? DEFAULT_DECISION_MODEL : String(stored.decisionModel || defaults[provider]).trim();
+  const defaults = { compass: COMPASS_DECISION_MODEL, openrouter: DEFAULT_DECISION_MODEL, typesafe: 'jev-1.14.0', local: 'kev-latest' };
+  const model = compass ? COMPASS_DECISION_MODEL : String(stored.decisionModel || defaults[provider]).trim();
   const baseUrl = provider === 'compass' ? String(compass.baseUrl || 'https://api.webbrain.one/v1')
     : provider === 'openrouter' ? 'https://openrouter.ai/api/alpha'
       : provider === 'typesafe' ? 'https://api.typesafe.ai/v1'
@@ -286,7 +288,7 @@ function selectedDecisionConfig(stored, compass, on) {
     threshold: doneThreshold(stored),
     supportsVision,
     config: { category: provider === 'local' && loopback ? 'local' : 'cloud', providerName: provider === 'compass' ? 'webbrain-cloud' : provider,
-      inputCostPerMillionUsd: rate(stored.decisionInputRate, provider === 'typesafe' ? .042 : provider === 'local' ? 0 : .02),
+      inputCostPerMillionUsd: rate(stored.decisionInputRate, ['typesafe', 'compass'].includes(provider) ? .042 : provider === 'local' ? 0 : .02),
       outputCostPerMillionUsd: rate(stored.decisionOutputRate, 0) },
   };
   return { ...resolved, capabilities: resolveDecisionCapabilities(resolved, stored) };

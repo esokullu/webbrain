@@ -132,10 +132,28 @@ Every resolved decision configuration from `resolveDecisionConfig()` includes a 
 | `typesafe` | `jev-1.14.0` | **Yes** (`jev-1.14+`, `jev-latest`, `jev-preview`) | **Yes** (`typesafe_assets`, PNG/JPEG 280..1568 px) | **Yes** (`128,000` B; header sent when `>16 KB`) | Primary V50 reference model |
 | `typesafe` (explicit older) | `jev-1.13.0` | No (`llm_coordinate_target` in Vision) | **Yes** (`typesafe_assets`) | **Yes** (`128,000` B) | Preserves full backwards compatibility |
 | `openrouter` | `cloudflare/clef-flash` (or user choice) | Opt-in (`decisionBoxSupported`) | Configured (`image_url`) | No (`1,500` B for `clef-flash`, `16,000` B otherwise) | Strict byte-budget enforcement |
-| `compass` | Managed (`cloudflare/clef-flash`) | Managed / Opt-in | Yes (`image_url`) | No (`16,000` B / model-bounded) | Server selects upstream model |
+| `compass` | Managed (`jev-1.14.0`) | **Yes** (`box` enabled) | **Yes** (`typesafe_assets`, PNG/JPEG 280..1568 px) | **Yes** (`128,000` B; header forwarded when `>16 KB`) | Managed `api.webbrain.one/v1/decisions` proxy (`webbrain-cloud`) |
 | `local` | `kev-latest` (or user LAN model) | Opt-in (`decisionBoxSupported`) | Configured (`image_url`) | No (`16,000` B) | Uses Chrome offscreen proxy on LAN hosts |
 | `webgpu_chat` (Chrome only) | `Compass VLD v6 2B` | No | Yes (`webgpu_images`) | No (`16,000` B) | On-device; `requiresIndependentSuccessConfirmation` |
 | `webgpu_d1` | `D1 FP16` | No | Yes (`webgpu_images`) | No (`16,000` B) | On-device; `requiresIndependentSuccessConfirmation` |
+
+### 3.3 Provider Runtime Routing & Feature Availability Matrix
+
+Across deployment topologies (`decision-config.js`, `decision-availability.js`), WebBrain resolves decision routing without requiring repeated key entry once configured (`typesafeApiKey`, `decisionProvider`, and `decisionMode` persist in extension storage). Provider precedence in `selectedDecisionConfig()` is:
+1. Explicit `webgpu_d1` (`decisionMode: 'on'`, consented) or explicit `webgpu_chat` (`decisionMode: 'on'`, Chrome)
+2. Active **WebBrain Compass** (`provider: 'compass'`)
+3. Stored BYOK provider (`typesafe`, `openrouter`, or `local`)
+
+In default `decisionMode: 'auto'`, if an in-browser decision model with a trained probe (`webbrain-one/webbrain-compass-vld-v6-2b-onnx`, `webbrain-one/webbrain-compass-vld-tiny-v5-onnx`, or consented `webgpu_d1`) is downloaded and free on the WebGPU worker, it handles local checks (`done`, `watch`, `completion`) as `local_assist`; on WebBrain Compass, `semantic`, `classifications`, and V50 `browser` AX/Vision routing stay on Compass's managed endpoint.
+
+| Deployment Mode | Endpoint / Model | Enabled Features | Text Budget (`maxTextBytes`) | Phase 2 Parallel Tools & Triage | Phase 3 AX Router (`64` controls) | Phase 4 Vision Router (`box` + Image) |
+| --- | --- | --- | --- | --- | --- | --- |
+| **WebBrain Compass (`decisionMode: 'auto'`, default)** | `api.webbrain.one/v1/decisions` (`jev-1.14.0` managed proxy) | `done`, `semantic`, `classifications`, `browser` *(+ `watch`/`completion` via downloaded Compass VLD or D1)* | **128,000 B** | **Always on** (parallel span execution + choice triage) | **Enabled** (`64` controls, `1,500`-char excerpt, `20` links) | **Enabled** (`typesafe_assets` + native `box` click/auto-zoom) |
+| **WebBrain Compass (`decisionMode: 'on'`)** | `api.webbrain.one/v1/decisions` (`jev-1.14.0` managed proxy) | All switches (`done`, `watch`, `completion`, `classifications`, `browser`, `semantic`) | **128,000 B** | **Always on** | **Enabled** | **Enabled** (`typesafe_assets` + `box`) |
+| **TypeSafe Jev 1.14 BYOK (`provider: 'typesafe'`)** | `api.typesafe.ai/v1/systemone` (`jev-1.14.0` / `jev-latest`) | All switches when `decisionMode: 'on'` | **128,000 B** | **Always on** | **Enabled** | **Enabled** (`typesafe_assets` + `box`) |
+| **Localhost / LAN Server (`provider: 'local'`)** | `http://127.0.0.1:8009/v1/systemone` (`kev-latest` or custom) | All switches when `decisionMode: 'on'` *(loopback skips redaction; LAN uses redacted state)* | **16,000 B** | Parallel tools **on**; triage bounded to 16 KB | Bounded AX (`<=24` controls) | Safe vision (`box` only if `decisionBoxSupported: true`, else `llm_coordinate_target`) |
+| **On-device WebGPU (`Compass VLD v6 2B` / `D1`)** | In-browser WebGPU worker | `auto`: `done`, `watch`, `completion`; `on`: all switches *(with `requiresIndependentSuccessConfirmation`)* | **16,000 B** | Parallel tools **on**; triage active only in `on` | Bounded AX in `on` | `webgpu_images`, `box: false` (coordinates escalate to Stage-2 LLM) |
+| **No Decision Model / `decisionMode: 'off'`** | Main Stage-2 LLM only (`enabled: false`) | None (`done`..`semantic` all `false`) | N/A | **Parallel tool span execution still runs**; triage skipped | Skipped (Stage-2 LLM handles AX tools) | Skipped (Stage-2 LLM handles vision) |
 
 > **Graceful Degradation:** When `capabilities.box === false` in Vision Mode, coordinate-requiring operations (`click_at`, `hover_at`, `zoom`) are omitted from Stage-1 choices and replaced by `llm_coordinate_target`, while non-coordinate vision operations (`scroll_at`, `wait`, `press_keys`, `go_back`, `read_page`, `done_ready`) still execute in Stage 1 without an LLM round-trip. When `capabilities.images === false`, Vision Mode runs skip Stage-1 cleanly and stay on Stage-2.
 

@@ -340,7 +340,7 @@ for (const build of ['chrome', 'firefox']) {
     };
     try {
       let verdict = await runtime.verifyBrowserCompletion(agent, 1, { pageUrl: 'https://old.reddit.com/comments/new' });
-      assert.equal(verdict.engine, 'compass'); assert.equal(verdict.modality, 'vision'); assert.equal(lastRequest.config.model, config.DEFAULT_DECISION_MODEL);
+      assert.equal(verdict.engine, 'compass'); assert.equal(verdict.modality, 'vision'); assert.equal(lastRequest.config.model, config.COMPASS_DECISION_MODEL);
       assert.equal(lastRequest.headers['X-WebBrain-Help-Improve'], '0'); assert.equal(lastRequest.metadata.session_id, 'session');
       assert.match(JSON.stringify(lastRequest.state), /Community rules/);
       assert.doesNotMatch(JSON.stringify(lastRequest.state), /entered-value/);
