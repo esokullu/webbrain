@@ -10180,7 +10180,11 @@ export class Agent extends LoopDetector {
       try {
         const settings = await this._jevSettings(tabId, provider);
         decisionKey = this._semanticDecisionKey(settings);
-        const chunks = settings ? semanticBatchChunks(open.map(index => data[index]), SEMANTIC_BATCH_LIMITS.decision) : [];
+        // Decision servers cap one request's questions (16 KB on the default route), and each item adds its own question, so the chunk size follows the question bytes, not just the item count.
+        const questionBudget = settings?.decisionConfig?.capabilities?.maxTextBytes > 16000 ? 56000 : 14000;
+        const perItemQuestionBytes = Math.max(1, JSON.stringify(semanticSystemOneBatchQuestions(kind, 1)).length);
+        const decisionLimits = { ...SEMANTIC_BATCH_LIMITS.decision, maxItems: Math.max(1, Math.min(SEMANTIC_BATCH_LIMITS.decision.maxItems, Math.floor(questionBudget / perItemQuestionBytes))) };
+        const chunks = settings ? semanticBatchChunks(open.map(index => data[index]), decisionLimits) : [];
         if (chunks.length) {
           const initialOpen = open.slice();
           const chunkIndexes = chunks.map(chunk => chunk.map(position => initialOpen[position]));
@@ -10452,7 +10456,7 @@ export class Agent extends LoopDetector {
       });
       if (req?.escalated) return fallback(req.escalated.reason, req.escalated.stage2);
 
-      const verdict = await this.evaluateSystemOne(tabId, createSystemOneJudge({ timeoutMs: 2500, maxRetries: 0 }), {
+      const verdict = await this.evaluateSystemOne(tabId, createSystemOneJudge({ timeoutMs: 5000, maxRetries: 0 }), {
         config: settings.decisionConfig,
         apiKey: settings.typesafeApiKey,
         state: req.state,

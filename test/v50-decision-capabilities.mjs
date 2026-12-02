@@ -147,6 +147,30 @@ for (const build of ['chrome', 'firefox']) {
     assert.ok(semanticMod.SEMANTIC_QUESTIONS.research_intent);
   });
 
+  test(`${build}: semantic batch chunks keep each request's questions under the server's 16 KB cap`, async () => {
+    const agent = new Agent({ getActive: () => ({ name: 'test', model: 'active-model', config: {} }) });
+    // typesafe jev-1.14 is long-context (128 KB text) but a 16 KB route (jev-1.13, local, openrouter) must still chunk by question bytes.
+    Object.assign(storage, { decisionMode: 'on', decisionProvider: 'typesafe', decisionModel: 'jev-1.12.0', typesafeApiKey: 'test-key' });
+    const sizes = [];
+    agent.evaluateSystemOne = async (_tabId, _client, args) => {
+      sizes.push({ bytes: JSON.stringify(args.questions).length, count: Object.keys(args.questions).length });
+      const answers = {};
+      for (const [id, q] of Object.entries(args.questions)) {
+        const first = Object.keys(q.criteria)[0];
+        answers[id] = { type: 'choice', choice: first, confidence: 0.95, probabilities: { [first]: 0.95 } };
+      }
+      return { model: 'jev-1.12.0', answers };
+    };
+    const items = Array.from({ length: 16 }, (_, i) => ({ text: `Button ${i}` }));
+    for (const kind of ['control_effect', 'page_blocker', 'run_mode']) {
+      sizes.length = 0;
+      agent._semanticDecisionCache?.clear?.();
+      await agent._semanticDecisions(1, kind, { items }, { mainModel: false });
+      assert.ok(sizes.length >= 2, `${kind}: 16 items must be split into several requests, saw ${sizes.length}`);
+      for (const s of sizes) assert.ok(s.bytes <= 16000, `${kind}: request questions ${s.bytes} B exceed the 16000 B server cap`);
+    }
+  });
+
   test(`${build}: _semanticDecisions settles all workers before fallback and never populates undefined cache entries`, async () => {
     let activeWorkers = 0;
     let settledBeforeMainFallback = false;
