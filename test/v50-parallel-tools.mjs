@@ -32,23 +32,24 @@ for (const build of ['chrome', 'firefox']) {
   const mod = await import(parallelUrl);
 
   test(`${build}: isParallelSafeToolCall allows read-only tools and excludes mutations and batch items`, () => {
-    const allowed = new Set(['fetch_url', 'research_url', 'calculate', 'click_ax']);
+    const allowed = new Set(['fetch_url', 'research_url', 'memory_search', 'click_ax']);
     assert.equal(mod.isParallelSafeToolCall({ function: { name: 'fetch_url', arguments: '{"url":"https://a.com"}' } }, allowed), true);
     assert.equal(mod.isParallelSafeToolCall({ function: { name: 'fetch_url', arguments: '{"url":"https://a.com","method":"head"}' } }, allowed), true);
     assert.equal(mod.isParallelSafeToolCall({ function: { name: 'fetch_url', arguments: '{"url":"https://a.com","method":"POST"}' } }, allowed), false);
     assert.equal(mod.isParallelSafeToolCall({ function: { name: 'fetch_url', arguments: '{"url":"https://a.com","replayRequestId":"r1"}' } }, allowed), false);
-    assert.equal(mod.isParallelSafeToolCall({ _browserBatch: { index: 0, total: 2 }, function: { name: 'calculate', arguments: '{"expression":"1+1"}' } }, allowed), false);
+    assert.equal(mod.isParallelSafeToolCall({ _browserBatch: { index: 0, total: 2 }, function: { name: 'memory_search', arguments: '{"query":"x"}' } }, allowed), false);
+    assert.equal(mod.isParallelSafeToolCall({ function: { name: 'calculate', arguments: '{"expression":"1+1"}' } }, new Set(['calculate'])), false);
     assert.equal(mod.isParallelSafeToolCall({ function: { name: 'click_ax', arguments: '{"ref_id":"ref_1"}' } }, allowed), false);
     assert.equal(mod.isParallelSafeToolCall({ function: { name: 'research_url', arguments: '{"url":"https://b.com"}' } }, allowed), true);
   });
 
   test(`${build}: partitionToolCallsForExecution groups contiguous >=2 parallel-safe spans and preserves sequential barriers`, () => {
-    const allowed = new Set(['fetch_url', 'research_url', 'calculate', 'click_ax', 'scroll']);
+    const allowed = new Set(['fetch_url', 'research_url', 'memory_search', 'click_ax', 'scroll']);
     const calls = [
       { id: '1', function: { name: 'fetch_url', arguments: '{"url":"https://a.com"}' } },
       { id: '2', function: { name: 'fetch_url', arguments: '{"url":"https://b.com"}' } },
       { id: '3', function: { name: 'click_ax', arguments: '{"ref_id":"ref_1"}' } },
-      { id: '4', function: { name: 'calculate', arguments: '{"expression":"2+2"}' } },
+      { id: '4', function: { name: 'memory_search', arguments: '{"query":"test"}' } },
       { id: '5', function: { name: 'scroll', arguments: '{"direction":"down"}' } },
       { id: '6', function: { name: 'research_url', arguments: '{"url":"https://c.com"}' } },
       { id: '7', function: { name: 'research_url', arguments: '{"url":"https://d.com"}' } },
@@ -59,7 +60,7 @@ for (const build of ['chrome', 'firefox']) {
     assert.equal(segments[0].kind, 'parallel');
     assert.deepEqual(segments[0].calls.map(c => c.id), ['1', '2']);
     assert.equal(segments[1].kind, 'sequential');
-    assert.equal(segments[2].kind, 'sequential'); // lone calculate stays sequential
+    assert.equal(segments[2].kind, 'sequential'); // lone memory_search stays sequential
     assert.equal(segments[3].kind, 'sequential');
     assert.equal(segments[4].kind, 'parallel');
     assert.deepEqual(segments[4].calls.map(c => c.id), ['6', '7', '8']);

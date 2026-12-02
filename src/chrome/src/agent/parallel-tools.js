@@ -8,7 +8,6 @@ import { boundedSystemOneText, redactSystemOneText, systemOneStateBytes, wrapSys
 export const PARALLEL_SAFE_TOOLS = new Set([
   'fetch_url',
   'research_url',
-  'calculate',
   'memory_search',
   'memory_read',
   'scratchpad_read',
