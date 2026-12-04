@@ -2447,7 +2447,20 @@
       return { ready: false, runToken, documentToken, reason: 'context_changed' };
     }
     const focusTarget = deepActiveElement();
-    const focusedTargetAvailable = targets.has(focusTarget);
+    const focusedBinding = targets.get(focusTarget);
+    const focusedTargetAvailable = !!focusedBinding;
+    let focusedEditor;
+    if (params.includeFocusedEditor === true && focusedTargetAvailable && textEntryField(focusTarget)
+        && (focusTarget.matches('input,textarea') || !focusTarget.parentElement?.isContentEditable)
+        && focusTarget.contains(focusedBinding.hit)) {
+      // Only describe an editor the screenshot can show. A keyboard-only
+      // certificate may still type safely beneath an overlay, but supplies no visual cue.
+      const rect = focusTarget.getBoundingClientRect();
+      const viewport = window.visualViewport;
+      const x = (rect.left + rect.width / 2 - (viewport?.offsetLeft || 0)) / (viewport?.width || innerWidth);
+      const y = (rect.top + rect.height / 2 - (viewport?.offsetTop || 0)) / (viewport?.height || innerHeight);
+      if (x >= 0 && x <= 1 && y >= 0 && y <= 1) focusedEditor = { xPercent: Math.round(100 * x), yPercent: Math.round(100 * y) };
+    }
     // Metadata-only tests/integration use an existing AX lookup without a new
     // tree. Record those refs lazily only when they resolve to an original node.
     modelSnapshots.set(snapshotToken, { runToken, until: Date.now() + MODEL_SNAPSHOT_MS, targets, uncertified, refs,
@@ -2456,6 +2469,7 @@
     for (const [key, snapshot] of modelSnapshots) if (!modelSnapshotLive(snapshot)) modelSnapshots.delete(key);
     while (modelSnapshots.size > 2) modelSnapshots.delete(modelSnapshots.keys().next().value);
     return { ready: true, runToken, documentToken, snapshotToken, targetCount: targets.size, focusedTargetAvailable,
+      ...(focusedEditor ? { focusedEditor } : {}),
       monitoringRelaxed: !!relaxedGrantToken && currentRelaxedGrant(relaxedGrantToken),
       ...(priorityTarget && captureFailures.has(priorityTarget) ? { certificationFailure: captureFailures.get(priorityTarget) } : {}),
       ...(params.observationRef ? { observationScopeCaptured } : {}),
@@ -4135,7 +4149,19 @@
       const layoutChanged = !params.release && active && (prepared?.frameReceiver === true && prepared.visionPoint === true
         ? frameReceiverShifted(prepared, params) : coordinatePreparationShifted(prepared));
       const bindingChanged = !params.release && preparedBindingChanged(prepared);
-      const receiverPredicate = !params.release ? nativeReceiverPredicate(prepared, params) : '';
+      let receiverPredicate = !params.release ? nativeReceiverPredicate(prepared, params) : '';
+      // A framed keyboard operation can arrive without a preparation in this
+      // document. Bind its first marked receiver and require the same focused
+      // node for every later command, even when focus changed synchronously
+      // without a revision event during our own input.
+      const unpreparedInput = !params.release && params.nativeInput === true && params.kind === 'input'
+        && !Number.isFinite(prepared?.preparedRevision);
+      let unpreparedReceiver = null;
+      if (unpreparedInput) {
+        unpreparedReceiver = params.nativeTarget ? resolveTarget({ nativeTarget: params.nativeTarget }) : null;
+        if (!unpreparedReceiver || unpreparedReceiver !== deepActiveElement()) receiverPredicate ||= 'target_unresolved';
+        else if (prepared?.unpreparedInputTarget && prepared.unpreparedInputTarget !== unpreparedReceiver) receiverPredicate ||= 'target_changed';
+      }
       const rebased = !params.release && !layoutChanged && !receiverPredicate && rebasePassivePreparation(prepared, params);
       // An operation this document never prepared (native keyboard input
       // that reaches an embedded frame focused by a click in an earlier step)
@@ -4169,7 +4195,10 @@
       const typingPreparation = typingFocusPhase(prepared, params);
       dispatch(params, false, typingPreparation); publishRevision();
       const commanded = operations.get(params.operationId);
-      if (!params.release && commanded && !Number.isFinite(commanded.preparedRevision)) commanded.commandRevision = revision;
+      if (!params.release && commanded && !Number.isFinite(commanded.preparedRevision)) {
+        commanded.commandRevision = revision;
+        if (unpreparedInput && unpreparedReceiver) commanded.unpreparedInputTarget ||= unpreparedReceiver;
+      }
       respond({ ready: true, ...(typingPreparation ? { typingPreparation: true } : {}), ...(active && params.runToken === runToken ? { guard: {
         documentToken, revision, operationId: params.operationId, runToken,
         navigationCandidate: params.navigationCandidate !== false,

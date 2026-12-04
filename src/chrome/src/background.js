@@ -4186,6 +4186,7 @@ async function handleMessage(msg, sender) {
           askStreamingEnabled: askStreamingSettings.openaiAskStreamingEnabled !== false,
           detachedRequestId: runUi.requestId,
           isDetachedStartCancelled: () => isDetachedRunStartCancelled(tabId, msg),
+          parallelReadCheckpoints: true,
           beforeConsequentialTool: () => flushRunUiSnapshot(tabId, runUi.requestId),
           afterConsequentialTool: async ({ name } = {}) => {
             runUiJournal.settleToolCall(tabId, runUi.requestId, name);
@@ -4422,6 +4423,7 @@ async function handleMessage(msg, sender) {
           ...(msg.standaloneChat === true && msg.standaloneWebTools === true ? { standaloneWebTools: true } : {}),
           detachedRequestId: runUi.requestId,
           isDetachedStartCancelled: () => isDetachedRunStartCancelled(tabId, msg),
+          parallelReadCheckpoints: true,
           beforeConsequentialTool: () => flushRunUiSnapshot(tabId, runUi.requestId),
           afterConsequentialTool: async ({ name } = {}) => {
             runUiJournal.settleToolCall(tabId, runUi.requestId, name);
