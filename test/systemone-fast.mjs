@@ -131,6 +131,9 @@ for (const build of ['chrome', 'firefox']) {
     const session = new mod.JevFastSession(); session.observe(snapshot());
     session.dispatched({ success: true }); session.observe(snapshot()); assert.equal(session.noProgress, 1);
     session.dispatched({ success: true }); session.observe(snapshot()); assert.equal(session.disabled, true);
+    session.resetDocument();
+    assert.equal(session.disabled, false);
+    assert.equal(session.noProgress, 0);
     const another = new mod.JevFastSession(); another.observe(snapshot());
     another.queue = [{ binding: { ref: 'ref_1', structure: 'form', documentToken: 'doc', signature: 'name' } }];
     const changed = snapshot(); changed.controls[0].signature = 'different-value'; another.observe(changed); assert.equal(another.nextQueued(), null);
@@ -243,6 +246,20 @@ for (const build of ['chrome', 'firefox']) {
     session.observe({ ...snapshot(), progress: 'new-observation' });
     assert.equal(agent._jevModelMessages(1, messages), messages);
     assert.equal(agent._jevPendingCalls?.size || 0, 0);
+    session.resetDocument();
+    assert.equal(session.disabled, false, 'A completion candidate belongs to the document it evaluated');
+  });
+  test(`${build}: a Stage-1 call already prepared for a replaced document cannot dispatch`, async () => {
+    const provider = { name: 'test', model: 'active-model' }, agent = new Agent({ getActive: () => provider });
+    const session = new mod.JevFastSession();
+    const result = agent._jevResultForCall(1, session, { name: 'click_ax', args: { ref_id: 'ref_3' } });
+    session.resetDocument();
+    agent.executeTool = async () => assert.fail('A replaced document cannot supply a click target');
+    const messages = [];
+    await agent._executeToolBatch(1, result.toolCalls, messages, () => {}, provider, null, new Set(['click_ax']));
+    assert.match(messages.at(-1).content, /replaced the document/);
+    assert.equal(agent._jevPendingCalls.size, 0);
+    assert.equal(session.disabled, false);
   });
   test(`${build}: generated calls denied by available tool policy cannot be retried by Jev`, async () => {
     const provider = { name: 'test', model: 'active-model' }; const agent = new Agent({ getActive: () => provider });
@@ -323,6 +340,7 @@ for (const build of ['chrome', 'firefox']) {
     assert.equal(await decide(), null);
     assert.equal(session.disabled, true);
     assert.equal(notes.at(-1)?.reason, 'invalid_distribution');
+    session.resetDocument();
     session.observe({ ...snapshot(), documentToken: 'changed-doc', structure: 'changed', progress: 'changed' });
     assert.equal(await decide(), null);
     assert.equal(calls, 1);

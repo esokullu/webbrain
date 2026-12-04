@@ -79,6 +79,53 @@ async function validate(page, snapshot, target = { tool: 'type_ax', ref_id: snap
 }
 
 for (const build of ['chrome', 'firefox']) {
+  test(`${build}: Vision identifies the visible focused editor and binds direct typing to it`, async () => {
+    const browser = await browsers.lease(build === 'chrome' ? chromium : firefox);
+    const { context, page } = await fixture(browser, build);
+    const observe = () => page.evaluate(() => deliver('page_monitor_capture_model', { includeTree: true, includeFocusedEditor: true }));
+    try {
+      await page.locator('#post').focus();
+      const buttonFocus = await observe();
+      assert.equal(buttonFocus.focusedTargetAvailable, true);
+      assert.equal(buttonFocus.focusedEditor, undefined);
+
+      await page.locator('#editor').focus();
+      const snapshot = await observe();
+      const rect = await page.locator('#editor').boundingBox();
+      const viewport = page.viewportSize();
+      assert.deepEqual(snapshot.focusedEditor, {
+        xPercent: Math.round(100 * (rect.x + rect.width / 2) / viewport.width),
+        yPercent: Math.round(100 * (rect.y + rect.height / 2) / viewport.height),
+      });
+      await page.evaluate(() => { document.getElementById('counter').textContent = '15'; });
+      assert.equal((await validate(page, snapshot, { tool: 'type_text' })).ready, true);
+
+      await page.locator('#anonymous-editor').focus();
+      assert.equal((await validate(page, snapshot, { tool: 'type_text' })).ready, false);
+      await page.locator('#editor').focus();
+      await page.evaluate(() => {
+        const original = document.getElementById('editor');
+        const replacement = original.cloneNode(true);
+        original.replaceWith(replacement);
+        replacement.focus();
+      });
+      assert.equal((await validate(page, snapshot, { tool: 'type_text' })).ready, false);
+
+      await page.locator('#editor').evaluate(editor => { editor.setAttribute('aria-readonly', 'true'); });
+      assert.equal((await observe()).focusedEditor, undefined);
+      await page.locator('#editor').evaluate(editor => {
+        editor.removeAttribute('aria-readonly');
+        const cover = document.createElement('div');
+        cover.style.cssText = 'position:fixed;inset:0;background:white;z-index:999';
+        document.body.append(cover);
+      });
+      assert.equal((await observe()).focusedEditor, undefined);
+    } finally {
+      await context.close();
+      await browser.close();
+    }
+  });
+
   // Sixty isolated scenarios run sequentially; coverage plus other browser files
   // can exhaust a one-minute collection even when every scenario completes.
   // Keep individual hangs bounded while budgeting the full collection by its

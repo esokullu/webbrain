@@ -16383,7 +16383,7 @@ const ADAPTERS = [
     matches: (url) => /^https?:\/\/(www\.)?bsky\.app\//.test(url),
     notes: `
 - The composer opens from "Compose new post" (also the "New Post" button on wider layouts) and renders as a dialog over the current feed; the URL does not change while it is open.
-- The post body is a contenteditable rich-text editor, not a textarea. Use set_field / type_ax against the composer textbox ref rather than clicking into it by coordinates. Re-read it after filling and verify the complete text, mentions, link card, media, language, and account before publishing.
+- The post body is a rich-text editor. In Vision mode, use type_text directly when WebBrain reports that the editor in the composer is focused. With a textbox ref, use set_field or type_ax. Re-read it after filling and verify the complete text, mentions, link card, media, language, and account before publishing.
 - Images attach through a hidden <input type=file> behind "Add media to post" / "Add images". Do NOT click that control to open an OS file dialog — call upload_file with the file input's selector and the downloadId or absolute path, which attaches the file without any dialog. Alt text is a separate per-image control; add it only when requested.
 - For public video downloads, call an enabled \`download_public_media\` skill first with the exact /profile/<handle-or-DID>/post/<id> permalink; on a feed/profile, inspect the visible target and its post link first. FreeSkillz assembles HLS into one MP4 with audio on its server. Use \`download_social_media\` only if the skill is unavailable or actually fails.
 - Bluesky enforces a 300-character graphene limit and shows a live counter; a post over the limit leaves "Post" disabled rather than reporting an error.

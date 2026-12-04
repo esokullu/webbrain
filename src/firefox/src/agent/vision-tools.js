@@ -174,7 +174,7 @@ export function visionToolDefinitions({ coordinates = 'pixel' } = {}) {
   ];
 }
 
-const VISION_TYPE_TEXT_DESCRIPTION = 'Type text into the focused field. Click the field with click_at first; the focused field receives the text. clear:true replaces the field\'s current content (WebBrain proves the field empty first; if it cannot, nothing is typed). For a native dropdown, click it and type the option label. For a native date or time field (a calendar or clock picker), click it and type one ISO value, whatever order the screen shows: YYYY-MM-DD, HH:MM (24-hour), YYYY-MM-DDTHH:MM, YYYY-MM or YYYY-Www.';
+const VISION_TYPE_TEXT_DESCRIPTION = 'Type into the focused field. If the browser reports that the intended editor is already focused, type directly. Otherwise focus it with click_at first. clear:true replaces the field\'s current content (WebBrain proves the field empty first; if it cannot, nothing is typed). For a native dropdown, click it and type the option label. For a native date or time field (a calendar or clock picker), click it and type one ISO value, whatever order the screen shows: YYYY-MM-DD, HH:MM (24-hour), YYYY-MM-DDTHH:MM, YYYY-MM or YYYY-Www.';
 
 /** type_text without selector targeting: in vision mode the focus decides. */
 export function visionTypeTextTool(baseTool) {
@@ -324,7 +324,7 @@ DEFAULT LOOP:
 - Report only what you saw on screen. Match the exact item (full title, name, amount) before acting on it or reporting it.
 
 TYPING AND FORMS:
-- Click the field (click_at), then type_text({text}). clear:true replaces the current value. press_keys for Enter, Tab, Escape and arrows.
+- When the browser reports a focused editor, match its position to the intended field on the screen and use type_text({text}) directly. Otherwise click the field first. clear:true replaces the current value. press_keys for Enter, Tab, Escape and arrows.
 - Type only values the user gave or facts the page states; a value the page pre-fills for a date, amount or recipient is not the user's choice. When a needed value is missing, ask with clarify (require_explicit_answer:true) instead of choosing.
 - Before filling an external email/message/post composer, settle the exact recipient, subject and body; save a long body as [pending draft] with scratchpad_write first.
 - After submitting, CONFIRM success on screen (toast, the new item, a detail page). An item that existed before is not yours.

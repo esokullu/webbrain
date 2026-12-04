@@ -2448,6 +2448,17 @@
     }
     const focusTarget = deepActiveElement();
     const focusedTargetAvailable = targets.has(focusTarget);
+    let focusedEditor;
+    if (params.includeFocusedEditor === true && focusedTargetAvailable && textEntryField(focusTarget)
+        && focusTarget.contains(targets.get(focusTarget).hit)) {
+      // Only describe an editor the screenshot can show. A keyboard-only
+      // certificate may still type safely beneath an overlay, but supplies no visual cue.
+      const rect = focusTarget.getBoundingClientRect();
+      const viewport = window.visualViewport;
+      const x = (rect.left + rect.width / 2 - (viewport?.offsetLeft || 0)) / (viewport?.width || innerWidth);
+      const y = (rect.top + rect.height / 2 - (viewport?.offsetTop || 0)) / (viewport?.height || innerHeight);
+      if (x >= 0 && x <= 1 && y >= 0 && y <= 1) focusedEditor = { xPercent: Math.round(100 * x), yPercent: Math.round(100 * y) };
+    }
     // Metadata-only tests/integration use an existing AX lookup without a new
     // tree. Record those refs lazily only when they resolve to an original node.
     modelSnapshots.set(snapshotToken, { runToken, until: Date.now() + MODEL_SNAPSHOT_MS, targets, uncertified, refs,
@@ -2456,6 +2467,7 @@
     for (const [key, snapshot] of modelSnapshots) if (!modelSnapshotLive(snapshot)) modelSnapshots.delete(key);
     while (modelSnapshots.size > 2) modelSnapshots.delete(modelSnapshots.keys().next().value);
     return { ready: true, runToken, documentToken, snapshotToken, targetCount: targets.size, focusedTargetAvailable,
+      ...(focusedEditor ? { focusedEditor } : {}),
       monitoringRelaxed: !!relaxedGrantToken && currentRelaxedGrant(relaxedGrantToken),
       ...(priorityTarget && captureFailures.has(priorityTarget) ? { certificationFailure: captureFailures.get(priorityTarget) } : {}),
       ...(params.observationRef ? { observationScopeCaptured } : {}),

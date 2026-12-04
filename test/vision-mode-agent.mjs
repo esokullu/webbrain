@@ -188,6 +188,40 @@ for (const build of (process.env.VISION_BUILDS || 'chrome,firefox').split(',')) 
   for (const streaming of [false, true]) {
     const label = `${build}${streaming ? ' (streaming)' : ''}`;
 
+    test(`${label}: only the current certified editor position reaches the model`, async t => {
+      const tab = nextTab++;
+      const cues = [];
+      const ctx = runAgent((step, messages) => {
+        cues.push(messages.map(textOf).filter(text => text.includes('A text editor is already focused')));
+        if (step < 3) return { toolCalls: [call('take_screenshot', {})] };
+        return { content: 'Finished.' };
+      });
+      ctx.agent._enrichUserMessageWithCurrentPage = async (_tab, _messages, content) => {
+        ctx.agent.pageMonitorState({ tab: { id: tab }, frameId: 0, documentId: 'document-1', url: PAGE }, 'content-1');
+        return { role: 'user', content };
+      };
+      let captures = 0;
+      const original = api.tabs.sendMessage;
+      t.mock.method(api.tabs, 'sendMessage', async (id, message, options) => {
+        if (message.action !== 'page_monitor_capture_model') return original.call(api.tabs, id, message, options);
+        assert.equal(message.params.includeFocusedEditor, true);
+        captures++;
+        if (captures === 2) return { ready: false };
+        return {
+          ready: true, runToken: message.params.runToken, documentToken: 'content-1', snapshotToken: 'snapshot-' + captures,
+          targetCount: 1, focusedTargetAvailable: true,
+          focusedEditor: captures === 1 ? { xPercent: 32, yPercent: 40, label: 'PRIVATE EDITOR' } : undefined,
+          page: { success: true, url: PAGE, pageContent: 'PRIVATE EDITOR' },
+        };
+      });
+      await runLoop(ctx.agent, tab, streaming);
+      assert.ok(cues.length >= 3);
+      assert.equal(cues[0].length, 1);
+      assert.match(cues[0][0], /32% from the left and 40% from the top.*call type_text directly/);
+      assert.ok(cues.slice(1).every(matches => matches.length === 0), 'Expired cues must be removed even when the new capture fails');
+      assert.ok(ctx.requests.every(request => !request.messages.some(message => textOf(message).includes('PRIVATE EDITOR'))));
+    });
+
     test(`${label}: a vision run starts from a full frame, offers coordinate tools and the vision prompt`, async () => {
       const { agent, requests } = runAgent(step => (step === 1
         ? { toolCalls: [call('done', { summary: 'Looked.', outcome: 'success' })] }

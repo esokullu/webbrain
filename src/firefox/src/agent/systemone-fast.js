@@ -153,10 +153,21 @@ export function decideJevBrowser(request, answers, snapshot) {
 
 export class JevFastSession {
   constructor() {
+    this.runDisabled = false;
+    this.hardStopped = false;
+    this.visionSteps = 0;
+    this.lastEscalation = null;
+    this.documentRevision = 0;
+    this.resetDocument();
+  }
+  // A replacement document has new AX refs, values and screen coordinates.
+  // Run-wide stops, diagnostics and usage survive it.
+  resetDocument() {
+    this.documentRevision++;
+    this.documentDisabled = false;
     this.snapshot = null;
     this.queue = [];
     this.noProgress = 0;
-    this.disabled = false;
     this.pending = false;
     this.lastProgress = null;
     this.values = null;
@@ -164,15 +175,16 @@ export class JevFastSession {
     this.fallbackCount = 0;
     this.fallbackContext = null;
     this.completionCandidate = false;
-    this.hardStopped = false;
     this.recentActions = [];
-    this.lastEscalation = null;
-    this.visionSteps = 0;
     this.paginationCursor = null;
     this.lastVisionFallbackScreenKey = null;
     this.lastVisionActionScreenKey = null;
     this.visionWaitCount = 0;
   }
+  get disabled() { return this.runDisabled || this.documentDisabled; }
+  // External stops (steering, human input, provider or dispatch failures)
+  // apply to the entire run, including documents visited afterwards.
+  set disabled(value) { this.runDisabled = value; }
   recordAction(entry) {
     if (!entry || typeof entry !== 'object') return;
     this.recentActions = [...this.recentActions.slice(-5), entry];
@@ -190,15 +202,16 @@ export class JevFastSession {
     if (this.pending && this.lastProgress === snapshot?.progress) this.noProgress++;
     else if (this.pending) this.noProgress = 0;
     this.pending = false;
-    if (this.noProgress >= 2) this.disabled = true;
+    if (this.noProgress >= 2) this.documentDisabled = true;
     if (this.snapshot?.structure !== snapshot?.structure || this.snapshot?.documentToken !== snapshot?.documentToken
         || (this.snapshot?.hasSensitiveControls === true) !== (snapshot?.hasSensitiveControls === true)) this.queue = [];
     this.snapshot = snapshot;
   }
-  dispatched(result) {
+  dispatched(result, documentRevision = this.documentRevision) {
     if (result?.outcomeUnknown || result?.inconclusive || result?.mutationMayHaveOccurred || result?.denied || result?.cancelled) {
       this.disabled = true; this.queue = []; return;
     }
+    if (documentRevision !== this.documentRevision) return;
     this.lastProgress = this.snapshot?.progress;
     this.pending = true;
     if (result?.noDispatch === true || result?.success === false) this.queue = [];
