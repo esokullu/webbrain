@@ -145,6 +145,50 @@ for (const build of ['chrome', 'firefox']) {
     assert.ok(Buffer.byteLength(JSON.stringify(req12k.state), 'utf8') <= 12_000);
   });
 
+  test(`${build}: only bound HTTP paths leave in AX links and excerpts`, () => {
+    const hrefs = ['../report?sig=private-one#fragment', '//cdn.example/file?sig=private-two',
+      'https://reader:private-three@a.example/export#private-four', '?q=private-five', 'data:text/plain,private-six'];
+    const snapshot = makeSnapshot(4, {
+      pageUrl: 'https://app.example/section/form?sig=private-page',
+      links: hrefs.map((href, i) => ({ ref: 'ref_' + i, text: 'Open', href })),
+      textExcerpt: hrefs.map(href => 'link "Open" href="' + href + '"').join('\n')
+        + '\nlink "Next" href="/next?sig=private-cut',
+    });
+    const { state } = router.buildV50AxDecisionRequest({ task: 'Open report', snapshot, capabilities: { maxTextBytes: 128000 } });
+    assert.doesNotMatch(JSON.stringify(state), /private-|fragment|reader:/);
+    const page = JSON.parse(state.page.split('\n').slice(1, -1).join('\n'));
+    assert.deepEqual(page.links.map(l => l.href), [
+      'https://app.example/report', 'https://cdn.example/file', 'https://a.example/export',
+      'https://app.example/section/form', '',
+    ]);
+    assert.match(page.excerpt, /href="https:\/\/app\.example\/report"/);
+    assert.match(page.excerpt, /href="https:\/\/app\.example\/next"/);
+  });
+
+  test(`${build}: AX questions and tool bindings are limited to the surviving controls`, () => {
+    const snapshot = makeSnapshot(64);
+    for (const [i, control] of snapshot.controls.entries()) {
+      control.name = 'Form control ' + i;
+      if (i % 2) continue;
+      control.kinds = ['select'];
+      control.options = Array.from({ length: 20 }, (_, j) => ({
+        value: 'office-region-' + i + '-' + j, label: 'Regional operating office ' + j,
+      }));
+    }
+    const request = router.buildV50AxDecisionRequest({ task: 'Change region', snapshot, capabilities: { maxTextBytes: 50000 } });
+    assert.ok(request && request.controls.length < 64);
+    const visible = new Set(request.controls.map(c => c.ref));
+    const click = snapshot.controls.at(-1).ref;
+    const option = snapshot.controls.at(-2).ref + '_0';
+    assert.equal(Object.hasOwn(request.questions.target.criteria, click), false);
+    assert.equal(Object.hasOwn(request.questions.select_option.criteria, option), false);
+    assert.ok(Object.values(request.options).every(o => visible.has(o.ref)));
+    for (const answers of [
+      { action: sure('click_ax'), target: sure(click) },
+      { action: sure('select_option'), select_option: sure(option) },
+    ]) assert.equal(router.decideV50AxStep({ request, answers, snapshot }).kind, 'escalate');
+  });
+
   test(`${build}: decideV50AxStep handles all 8 typed Stage-2 escalations and sensitive controls`, () => {
     const snap = makeSnapshot(4);
     const req = router.buildV50AxDecisionRequest({ task: 'Do task', snapshot: snap, capabilities: { maxTextBytes: 100_000 } });
@@ -265,9 +309,16 @@ for (const build of ['chrome', 'firefox']) {
     assert.equal(session.recentActions[0].ref, 'ref_2');
 
     const agent = new Agent({ provider: { model: 'gpt-4o', chat: async () => ({ content: '' }) } });
-    const hint = agent._v50PrepareResearchPlan(1, 'Compare https://a.example/x and https://b.example/y', { researchIntent: 'multi_source_research' });
-    assert.match(hint, /V50 RESEARCH BATCH HINT/);
-    assert.equal(agent._v50PrepareResearchPlan(1, 'Check https://a.example/x only', { researchIntent: 'multi_source_research' }), '');
+    const task = 'Compare https://a.example/x and https://b.example/y';
+    const route = { researchIntent: 'multi_source_parallel' };
+    const tools = new Set(['fetch_url']);
+    assert.match(agent._v50PrepareResearchPlan(task, route, tools), /read-only fetch_url calls/);
+    assert.equal(agent._v50PrepareResearchPlan(task, route, new Set()), '');
+    assert.equal(agent._v50PrepareResearchPlan(task, route, tools, 'none'), '');
+    assert.equal(agent._v50PrepareResearchPlan(task, route, tools, { type: 'function', function: { name: 'done' } }), '');
+    assert.equal(agent._v50PrepareResearchPlan(task, { researchIntent: 'single_source' }, tools), '');
+    assert.equal(agent._v50PrepareResearchPlan('Check https://a.example/x only', route, tools), '');
+    assert.equal(agent._v50PrepareResearchPlan('Read https://a.example and https://a.example/#anchor', route, tools), '');
   });
 
   test(`${build}: _maybeJevFastTurn routes rich V50 snapshot through decision-router and records stage2 escalation`, async () => {

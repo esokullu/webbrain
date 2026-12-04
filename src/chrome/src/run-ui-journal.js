@@ -128,6 +128,7 @@ export function compactRunUiData(type, data) {
   if (type === 'tool_result') {
     return {
       name: data.name,
+      ...(data.parallel === true && data.callId ? { parallel: true, callId: data.callId } : {}),
       result: compactRunUiToolResult(data.result, data.name),
     };
   }
@@ -410,10 +411,12 @@ export class RunUiJournal {
         decision: String(data?.decision || ''),
       };
     }
-    if (type === 'tool_call' && data?.outcomeUnknown === true) {
+    if (type === 'tool_call' && data?.outcomeUnknown === true
+        && !(data.parallel === true && snapshot.pendingToolCall?.parallel === true)) {
       snapshot.pendingToolCall = {
         name: String(data?.name || ''),
         seq: event.seq,
+        ...(data.parallel === true ? { parallel: true } : {}),
       };
     }
     if (type === 'steering_applied') {

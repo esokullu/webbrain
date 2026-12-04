@@ -57,6 +57,17 @@ function normalizePurpose(value) {
   return String(value || '').normalize('NFKC').trim().toLocaleLowerCase().replace(/\s+/g, ' ');
 }
 
+// AX links can be relative, protocol-relative or query-only.
+function decisionLink(href, baseUrl) {
+  if (!href) return '';
+  try {
+    const url = new URL(href, baseUrl || undefined);
+    return ['http:', 'https:'].includes(url.protocol) ? url.origin + url.pathname : '';
+  } catch {
+    return '';
+  }
+}
+
 export function buildV50AxDecisionRequest({
   task,
   page = {},
@@ -77,7 +88,65 @@ export function buildV50AxDecisionRequest({
   const linkLimit = legacyBudget ? 5 : 20;
   const memoryLimit = legacyBudget ? 400 : 1500;
 
-  const controls = snapshot.controls.slice(0, controlLimit);
+  const pageUrl = page.url || snapshot.pageUrl;
+  // The AX reader escapes quotes and may cut the excerpt inside a link.
+  const excerpt = String(snapshot.textExcerpt || '').replace(
+    /\bhref="((?:\\.|[^"\\\n])*)"?/g,
+    (_attribute, href) => 'href="' + decisionLink(href.replace(/\\(["\\])/g, '$1'), pageUrl) + '"',
+  );
+
+  let state, controls, options, boundedLiterals;
+  // Only offer and bind controls that survived the state's byte limit.
+  for (const [count, excerptChars, linksCount, memChars] of [
+    [controlLimit, excerptLimit, linkLimit, memoryLimit],
+    [24, 300, 5, 200],
+    [12, 0, 0, 0],
+  ]) {
+    controls = snapshot.controls.slice(0, count);
+    options = {};
+    for (const c of controls.filter(ctrl => !ctrl.disabled && Array.isArray(ctrl.kinds) && ctrl.kinds.includes('select'))) {
+      for (const [i, opt] of (c.options || []).entries()) {
+        options[`${c.ref}_${i}`] = { ref: c.ref, text: opt.value, label: opt.label };
+      }
+    }
+
+    boundedLiterals = controls.some(c => !c.disabled && c.kinds?.includes('fill'))
+      ? (Array.isArray(literalValues) ? literalValues : []).slice(0, 10).filter(v => typeof v?.text === 'string' && v.text.length <= 3000 && typeof v?.purpose === 'string')
+      : [];
+
+    state = {
+      task: boundedSystemOneText(redactSystemOneText(String(task || '')), 4000),
+      page: wrapSystemOneData(JSON.stringify({
+        url: boundedSystemOneText(redactSystemOneText(decisionLink(pageUrl)), 300),
+        title: boundedSystemOneText(redactSystemOneText(String(page.title || snapshot.pageTitle || '')), 160),
+        hasOpenDialog: snapshot.hasOpenDialog === true,
+        hasMore: snapshot.hasMore === true,
+        scrollState: snapshot.scrollState || null,
+        excerpt: boundedSystemOneText(redactSystemOneText(excerpt), excerptChars),
+        links: (Array.isArray(snapshot.links) ? snapshot.links : []).slice(0, linksCount).map(l => ({
+          ref: l.ref,
+          text: boundedSystemOneText(redactSystemOneText(String(l.text || '')), 80),
+          href: boundedSystemOneText(redactSystemOneText(decisionLink(l.href, pageUrl)), 200),
+        })),
+      })),
+      controls: wrapSystemOneData(redactSystemOneText(JSON.stringify(controls))),
+      options: wrapSystemOneData(redactSystemOneText(JSON.stringify(options))),
+      values: boundedLiterals.map(v => ({
+        purpose: boundedSystemOneText(redactSystemOneText(v.purpose), 160),
+        text: redactSystemOneText(v.text),
+      })),
+      recentActions: (Array.isArray(recentActions) ? recentActions : []).slice(-6).map(a => ({
+        name: String(a?.name || ''),
+        ref: a?.ref ? String(a.ref) : undefined,
+        ok: a?.ok !== false,
+      })),
+      memory: boundedSystemOneText(redactSystemOneText(String(memory || '')), memChars),
+    };
+    if (systemOneStateBytes(state) <= maxBytes) break;
+    state = null;
+  }
+  if (!state) return null;
+
   const targetsByKind = kind => Object.fromEntries(
     controls.filter(c => !c.disabled && Array.isArray(c.kinds) && c.kinds.includes(kind))
       .map(c => [c.ref, `Observed ${kind} target ${c.ref} in state.controls.`]),
@@ -87,17 +156,6 @@ export function buildV50AxDecisionRequest({
   const fillTargets = targetsByKind('fill');
   const checkTargets = targetsByKind('check');
   const allTargets = { ...clickTargets, ...fillTargets, ...checkTargets };
-
-  const options = {};
-  for (const c of controls.filter(ctrl => !ctrl.disabled && Array.isArray(ctrl.kinds) && ctrl.kinds.includes('select'))) {
-    for (const [i, opt] of (c.options || []).entries()) {
-      options[`${c.ref}_${i}`] = { ref: c.ref, text: opt.value, label: opt.label };
-    }
-  }
-
-  const boundedLiterals = Object.keys(fillTargets).length
-    ? (Array.isArray(literalValues) ? literalValues : []).slice(0, 10).filter(v => typeof v?.text === 'string' && v.text.length <= 3000 && typeof v?.purpose === 'string')
-    : [];
 
   const actionCriteria = {
     ...(Object.keys(clickTargets).length ? { click_ax: 'Click a visible link, button, tab, or submit control.' } : {}),
@@ -147,44 +205,6 @@ export function buildV50AxDecisionRequest({
       { ...NONE, ...fillTargets },
     );
   });
-
-  const buildState = ({ ctrlSlice, excerptChars, linksCount, memChars }) => ({
-    task: boundedSystemOneText(redactSystemOneText(String(task || '')), 4000),
-    page: wrapSystemOneData(redactSystemOneText(JSON.stringify({
-      url: boundedSystemOneText(redactSystemOneText(String(page.url || snapshot.pageUrl || '')), 300),
-      title: boundedSystemOneText(redactSystemOneText(String(page.title || snapshot.pageTitle || '')), 160),
-      hasOpenDialog: snapshot.hasOpenDialog === true,
-      hasMore: snapshot.hasMore === true,
-      scrollState: snapshot.scrollState || null,
-      excerpt: boundedSystemOneText(redactSystemOneText(String(snapshot.textExcerpt || '')), excerptChars),
-      links: (Array.isArray(snapshot.links) ? snapshot.links : []).slice(0, linksCount).map(l => ({
-        ref: l.ref,
-        text: boundedSystemOneText(redactSystemOneText(String(l.text || '')), 80),
-        href: boundedSystemOneText(redactSystemOneText(String(l.href || '')), 200),
-      })),
-    }))),
-    controls: wrapSystemOneData(redactSystemOneText(JSON.stringify(ctrlSlice))),
-    options: wrapSystemOneData(redactSystemOneText(JSON.stringify(options))),
-    values: boundedLiterals.map(v => ({
-      purpose: boundedSystemOneText(redactSystemOneText(v.purpose), 160),
-      text: redactSystemOneText(v.text),
-    })),
-    recentActions: (Array.isArray(recentActions) ? recentActions : []).slice(-6).map(a => ({
-      name: String(a?.name || ''),
-      ref: a?.ref ? String(a.ref) : undefined,
-      ok: a?.ok !== false,
-    })),
-    memory: boundedSystemOneText(redactSystemOneText(String(memory || '')), memChars),
-  });
-
-  let state = buildState({ ctrlSlice: controls, excerptChars: excerptLimit, linksCount: linkLimit, memChars: memoryLimit });
-  if (systemOneStateBytes(state) > maxBytes) {
-    state = buildState({ ctrlSlice: controls.slice(0, Math.min(controls.length, 24)), excerptChars: 300, linksCount: 5, memChars: 200 });
-  }
-  if (systemOneStateBytes(state) > maxBytes) {
-    state = buildState({ ctrlSlice: controls.slice(0, Math.min(controls.length, 12)), excerptChars: 0, linksCount: 0, memChars: 0 });
-  }
-  if (systemOneStateBytes(state) > maxBytes) return null;
 
   return {
     state,
@@ -315,7 +335,7 @@ export function decideV50AxStep({
       if (!control) return escalate(STAGE2_ESCALATIONS.LLM_COMPLEX_UI, 'unsupported_field');
       const pNorm = normalizePurpose(control.name);
       if (pNorm !== normalizePurpose(values[i].purpose)
-          || controls.filter(c => normalizePurpose(c.name) === pNorm).length !== 1) {
+          || snapshot.controls.filter(c => normalizePurpose(c.name) === pNorm).length !== 1) {
         return escalate(STAGE2_ESCALATIONS.LLM_COMPOSE_VALUES, 'field_label_mismatch');
       }
       if (!literalSet.has(values[i].text)) {

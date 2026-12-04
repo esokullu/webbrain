@@ -151,6 +151,39 @@ for (const build of ['chrome', 'firefox']) {
     assert.ok(semanticMod.SEMANTIC_QUESTIONS.research_intent);
   });
 
+  test(`${build}: metered semantic chunks share the remaining allowance and overlap when it permits`, async t => {
+    const original = { ...storage };
+    t.after(() => { for (const key of Object.keys(storage)) delete storage[key]; Object.assign(storage, original); });
+    Object.assign(storage, { decisionMode: 'on', decisionProvider: 'typesafe', decisionModel: 'jev-1.14.0',
+      typesafeApiKey: 'test-key', costAllowanceSessionUsd: 1, costAllowanceTotalUsd: 1 });
+    const items = Array.from({ length: 45 }, (_, i) => ({ text: `Button ${i}` }));
+    let started = 0, live = 0, peak = 0;
+    t.mock.method(globalThis, 'fetch', async (_url, init) => {
+      const { model, questions } = JSON.parse(init.body);
+      started++;
+      peak = Math.max(peak, ++live);
+      await new Promise(resolve => setTimeout(resolve, 15));
+      live--;
+      const answers = Object.fromEntries(Object.entries(questions).map(([id, question]) => {
+        const choices = Object.keys(question.criteria);
+        return [id, { type: 'choice', choice: choices[0], confidence: 1,
+          probabilities: Object.fromEntries(choices.map((c, i) => [c, i === 0 ? 1 : 0])) }];
+      }));
+      return Response.json({ model, usage: { input_tokens: 1000, output_tokens: 0, cost: 0.000042 }, answers });
+    });
+    for (const [spent, expectedCalls, expectedPeak] of [[0.99996, 1, 1], [0.99985, 3, 1], [0, 3, 3]]) {
+      const agent = new Agent({ getActive: () => ({ model: 'active-model', config: {} }) });
+      started = live = peak = 0;
+      storage.meteredProviderCostSpentUsd = spent;
+      const read = agent._semanticDecisions(1, 'control_effect', { items }, { mainModel: false });
+      if (expectedCalls === 1) await assert.rejects(read, { code: 'WB_COST_ALLOWANCE' });
+      else assert.ok((await read).every(r => r.choice));
+      assert.equal(started, expectedCalls);
+      assert.equal(peak, expectedPeak);
+      assert.equal(agent._costHolds.size, 0);
+    }
+  });
+
   test(`${build}: semantic batch chunks keep each request's questions under the server's 16 KB cap`, async () => {
     const agent = new Agent({ getActive: () => ({ name: 'test', model: 'active-model', config: {} }) });
     // typesafe jev-1.14 is long-context (128 KB text) but a 16 KB route (jev-1.13, local, openrouter) must still chunk by question bytes.

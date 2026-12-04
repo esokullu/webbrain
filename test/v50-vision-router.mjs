@@ -424,6 +424,12 @@ for (const build of ['chrome', 'firefox']) {
       width: 640, height: 360, cssWidth: 320, cssHeight: 180, url: 'https://v.example',
       epoch: vs.epoch, coordinates: 'pixel', zoomed: true,
     };
+    agent._jevSessions.delete(tabId);
+    const afterZoom = await agent._maybeJevFastTurn(tabId, 'Click New Post', [], 'act', allowed, {}, null);
+    const point = vs.resolvePoint(JSON.parse(afterZoom.toolCalls[0].function.arguments));
+    assert.deepEqual([point.cssX, point.cssY], [somCandidates[0].cx, somCandidates[0].cy]);
+    assert.equal((await agent._visionLatestDecisionFrame(tabId, jev14Caps)).id, zoom.id);
+    assert.equal(vs.resolvePoint({ image: zoom.id, x: 20, y: 20 }).ok, true);
     agent._visionImageBudget = () => ({ limit: 1, nonVisionCount: 0 });
     const msgsWithZoom = [{
       role: 'user',

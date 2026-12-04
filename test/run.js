@@ -17609,8 +17609,10 @@ test('delivery checkpoints escalate at eight and reset only after meaningful pro
 test('delivery checkpoint enforcement is wired into both agent loops', () => {
   for (const browserName of ['chrome', 'firefox']) {
     const source = fs.readFileSync(path.join(ROOT, `src/${browserName}/src/agent/agent.js`), 'utf8');
-    assert.match(source, /const deliveryCheck = this\._checkDeliveryObservationStreak\([\s\S]{0,180}?toolResult,[\s\S]{0,800}?requiredReadProgress,[\s\S]{0,300}?enforceTerminal: runOptions\?\.cloudRun !== true[\s\S]{0,120}?!this\._isWebBrainCloudProvider\(provider\)[\s\S]{0,120}?allowedToolNames\.has\('done'\)/, `${browserName}: every eligible interactive mode with done must preserve required-read progress and enforce the second checkpoint`);
-    assert.doesNotMatch(source, /enforceTerminal:[\s\S]{0,160}?_isActionMode/, `${browserName}: Ask research must not be excluded from terminal delivery`);
+    const enforcement = source.match(/const enforceTerminal\s*=\s*([^;]+);/)?.[1] || '';
+    assert.match(enforcement, /^runOptions\?\.cloudRun !== true\s*&& !this\._isWebBrainCloudProvider\(provider\)\s*&& allowedToolNames\.has\('done'\)$/, `${browserName}: all interactive modes with done enforce the checkpoint, except Compass and managed runs`);
+    const deliveryChecks = source.match(/const deliveryCheck = this\._checkDeliveryObservationStreak\([\s\S]{0,180}?toolResult,[\s\S]{0,800}?requiredReadProgress,[\s\S]{0,400}?enforceTerminal,/g) || [];
+    assert.equal(deliveryChecks.length, 2, `${browserName}: serial and parallel calls must both preserve required-read progress and terminal enforcement`);
     assert.match(source, /deliveryCheck\.kind === 'nudge'/, `${browserName}: warning must reach the model`);
     assert.match(source, /deliveryCheck\.kind === 'deliver'[\s\S]{0,900}?action: 'deliver'/, `${browserName}: second checkpoint must leave the browser loop`);
     assert.match(source, /batchResult\.action === 'deliver'[\s\S]{0,300}?_recoverDeliveryCheckpointTurn/, `${browserName}: caller must enter done-only recovery`);
@@ -49428,7 +49430,7 @@ test('sidepanel activity-step labels treat tool names as text', () => {
     ['firefox', 'src/firefox/src/ui/sidepanel.js'],
   ]) {
     const panel = fs.readFileSync(path.join(ROOT, panelRel), 'utf8');
-    const start = panel.indexOf('function appendCompactStep(toolName, args) {');
+    const start = panel.indexOf('function appendCompactStep(');
     const end = panel.indexOf('function updateActiveToolProgress(', start);
     assert.ok(start >= 0 && end > start, `${label}: activity-step renderer missing`);
     const body = panel.slice(start, end);
@@ -59370,8 +59372,8 @@ test('sidepanel long replies use reading-first turn navigation', () => {
     );
     assert.match(
       compactLifecycleSource,
-      /querySelectorAll\('\.steps-container \.step-item\.active'\)[\s\S]*?step\.dataset\.tool === toolName/,
-      `${label}: compact results should find their pending step across timeline segments`,
+      /querySelectorAll\('\.steps-container \.step-item\.active'\)[\s\S]*?if \(callId\) \{\s*return activeSteps\.find\(step => step\.dataset\.callId === String\(callId\)\) \|\| null;[\s\S]*?step\.dataset\.tool === toolName/,
+      `${label}: compact results should find their pending step across timeline segments by call ID, falling back to tool name for older events`,
     );
     assert.match(
       compactLifecycleSource,
@@ -59384,7 +59386,7 @@ test('sidepanel long replies use reading-first turn navigation', () => {
     );
     assert.match(
       compactResultSource,
-      /const active = findLastActiveCompactStep\(toolName\);/,
+      /const active = findLastActiveCompactStep\(toolName, callId\);/,
       `${label}: compact tool results should settle the matching pre-clarification step`,
     );
     assert.doesNotMatch(
@@ -59788,9 +59790,21 @@ test('status-strip clicks hide default compact history while verbose restores fu
     const toolCallStart = panel.indexOf("case 'tool_call':");
     const toolResultEnd = panel.indexOf("case 'run_capture_warning':", toolCallStart);
     const activityDispatch = panel.slice(toolCallStart, toolResultEnd);
-    assert.match(activityDispatch, /if \(verboseMode\) appendVerboseToolCall\(data\.name, data\.args\);\s*else appendCompactStep\(data\.name, data\.args\);/, `${label}: verbose calls should use the original full-card renderer`);
-    assert.match(activityDispatch, /if \(verboseMode\) appendVerboseToolResult\(data\.name, data\.result\);\s*else markLastStepDone\(data\.name, data\.result\);/, `${label}: verbose results should settle the original full-card renderer`);
-    assert.match(panel, /function appendVerboseToolCall\(name, args\)[\s\S]*?className = 'tool-call'[\s\S]*?function appendVerboseToolResult\(name, result\)[\s\S]*?className = 'tool-result'/, `${label}: verbose mode should once again render always-open argument and result blocks`);
+    assert.match(
+      activityDispatch,
+      /if \(verboseMode\) appendVerboseToolCall\(data\.name, data\.args, data\.callId \|\| '', data\.parallel === true\);\s*else appendCompactStep\(data\.name, data\.args, data\.callId \|\| '', data\.parallel === true\);/,
+      `${label}: verbose and compact calls should pass the call ID and parallel flag to their respective renderers`,
+    );
+    assert.match(
+      activityDispatch,
+      /if \(verboseMode\) appendVerboseToolResult\(data\.name, data\.result, data\.callId \|\| ''\);\s*else markLastStepDone\(data\.name, data\.result, data\.callId \|\| ''\);/,
+      `${label}: verbose and compact results should settle the matching call in their respective renderers`,
+    );
+    assert.match(
+      panel,
+      /function appendVerboseToolCall\([^)]*\) \{[\s\S]*?className = 'tool-call'[\s\S]*?function appendVerboseToolResult\([^)]*\) \{[\s\S]*?className = 'tool-result'/,
+      `${label}: verbose mode should render always-open argument and result blocks`,
+    );
   }
 });
 
@@ -60104,7 +60118,7 @@ test('TypeSafe System One judge uses the documented wire contract and retries tr
           status: 200,
           async json() {
             return {
-              model: 'jev-1.13.0',
+              model: mod.SYSTEM_ONE_MODEL,
               answers: {
                 condition_met: { type: 'noul', noul: 0.91 },
                 task_completeness: { type: 'score', score: 1.8, confidence: 0.88, probabilities: { 0: 0, 1: 0.2, 2: 0.8 }, legend: { 0: 'none', 1: 'some', 2: 'clear' } },

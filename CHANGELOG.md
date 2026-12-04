@@ -6,6 +6,13 @@ This changelog was generated from the repository Git history and release tags. V
 
 ## [Unreleased]
 
+## [50.1.1] - 2026-12-02
+
+### Fixed
+
+- In Chrome and Firefox, screenshot patches that change less than 3% of the image no longer trigger another fast vision decision. A focused, empty text field goes directly to the main model for writing, and a loading verdict hands control back without adding a wait.
+- On crowded screens, the vision router gives focused fields and uniquely labeled controls priority among its 24 numbered targets. It can accept a lower-confidence click decision when the model identifies the numbered target with high confidence.
+
 ## [50.1.0] - 2026-12-02
 
 ### Why 50.0.0's Initial Vision Routing Fell Short — and What Changed
@@ -31,7 +38,7 @@ This changelog was generated from the repository Git history and release tags. V
 - **Decision-First V50 Agent Architecture & WebBrain Compass `jev-1.14.0` Support (Chrome and Firefox):** Restructures routine execution steps from an LLM-every-step loop into a two-stage decision-first pipeline (`docs/v50-decision-first-architecture.md`) paired with parallel read-only tool execution:
   - **Provider-Agnostic Decision Capabilities & Routing (`decision-config.js`, `systemone-judge.js`, `completion-runtime.js`):** Upgrades WebBrain Compass to managed `jev-1.14.0` (`AUTO_COMPASS_FEATURES` with `done`, `semantic`, `browser`, `classifications`), adds TypeSafe `assets` image transport (`TypeSafe-Danger-Zone-Images: true`, `[280, 1568]` px static PNG/JPEG), 128 KB Long-Context mode (`TypeSafe-Danger-Zone-Long-Context: true`), normalized provider capability flags (`choice`, `noul`, `score`, `box`, `images`, `longContext`, `imageProtocol`, `maxTextBytes`), and normalized Compass `/v1/decisions` URL resolution.
   - **Hybrid Accessibility-Tree Stage-1 Router (`decision-router.js`, `accessibility-tree.js`):** Expands Stage-1 AX snapshots up to 64 interactive controls with visible links, scroll state, open-dialog awareness, text excerpt, auto-pagination (`read_next_page`), cached/literal form filling (`set_field` / `type_ax` / `browser_batch`), and 8 typed `stage2` escalation routes (`llm_compose_values`, `llm_research_plan`, `llm_synthesize_answer`, `llm_dev_or_code`, `llm_complex_ui`, `llm_clarify_or_guard`, `llm_low_confidence`, `llm_coordinate_target`).
-  - **Parallel Read-Only Tool Execution & Decision Research Triage (`parallel-tools.js`, `agent.js`):** Executes contiguous read-only tool spans (`fetch_url` max 6, `research_url` max 4 hidden tabs, memory/scratchpad/local/uploaded file reads) concurrently while preserving sequential barriers, deduplicated host permission prompts, and exact `tool_call_id` ordering, plus single-request `score` + `noul` research triage.
+  - **Parallel Read-Only Tool Execution & Decision Research Triage (`parallel-tools.js`, `agent.js`):** Executes contiguous read-only tool spans (up to six `fetch_url` GET/HEAD calls and four `research_url` hidden tabs) concurrently while preserving sequential barriers, deduplicated host permission prompts, and exact `tool_call_id` ordering, plus optional single-request research triage with one `choice` verdict per source.
   - **Consolidated Turn-Start Routing & Dynamic Semantic Batching:** Combines `run_mode`, `plan_need`, and `research_intent` into a single parallel turn-start decision request and dynamically chunks `_semanticDecisions` batches to fit within server question byte budgets with bounded concurrency (`3`).
 
 ## [49.4.0] - 2026-12-02

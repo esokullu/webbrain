@@ -328,6 +328,111 @@ const stopAfterCall = f => () => { f.agent.abort(f.tab); return { content: 'Stop
 for (const build of BUILDS) {
   const { Agent } = await import(`../src/${build}/src/agent/agent.js`);
 
+  for (const streamed of [false, true]) {
+    test(`${build}: the ${streamed ? 'streamed' : 'routed'} research turn gets parallel guidance only on its first request`, async () => {
+      const intent = 'multi_source_parallel';
+      const f = fixture(Agent, { decide: () => ({
+        choice: 'answer', source: 'decision_model', alongside: { research_intent: intent },
+      }) });
+      const read = { id: 'research-read', type: 'function', function: { name: 'read_page', arguments: '{}' } };
+      const task = 'Compare https://a.example/x and https://b.example/y';
+      if (streamed) {
+        f.agent._activeProvider(f.tab).chatStream = async function* (messages) {
+          f.calls.push({ messages: structuredClone(messages) });
+          if (f.calls.length === 1) {
+            yield { type: 'tool_call', content: [{ ...read, index: 0 }] };
+            yield { type: 'done', finishReason: 'tool_calls' };
+          } else {
+            f.agent.abort(f.tab);
+            yield { type: 'done', finishReason: 'stop' };
+          }
+        };
+        // The explicit streaming entry point accepts the caller's resolved route.
+        await f.agent.processMessageStream(f.tab, task, () => {}, 'ask', { modeRoute: { researchIntent: intent } });
+      } else {
+        fixtureReplies(f, [{ toolCalls: [read] }, stopAfterCall(f)]);
+        await f.run(task);
+      }
+      assert.equal(f.calls.length, 2);
+      const guidance = /Read the independent URLs in the user's request in parallel/g;
+      assert.equal(f.calls[0].messages[0].content.match(guidance)?.length, 1);
+      assert.doesNotMatch(JSON.stringify(f.calls[1].messages), guidance);
+      assert.doesNotMatch(JSON.stringify(f.agent.conversations.get(f.tab)), guidance);
+    });
+
+    test(`${build}: ${streamed ? 'streamed' : 'routed'} research guidance survives a fast AX read and a main-model retry`, async () => {
+      const intent = 'multi_source_parallel';
+      const f = fixture(Agent, { decide: () => ({
+        choice: 'act', source: 'decision_model', alongside: { research_intent: intent },
+      }) });
+      f.agent._jevSettings = async (_tab, _provider, feature) => feature === 'browser'
+        ? { decisionConfig: { enabled: true, features: { browser: true } } } : null;
+      const read = { id: 'main-read', type: 'function', function: { name: 'read_page', arguments: '{}' } };
+      const upstreamFailure = () => {
+        assert.deepEqual(f.executed, ['get_accessibility_tree']);
+        throw Object.assign(new Error('temporary upstream failure'), { httpStatus: 400, code: 'webbrain_cloud_upstream_error' });
+      };
+      const task = 'Compare https://a.example/x and https://b.example/y';
+      if (streamed) {
+        f.agent._activeProvider(f.tab).chatStream = async function* (messages) {
+          f.calls.push({ messages: structuredClone(messages) });
+          if (f.calls.length === 1) upstreamFailure();
+          if (f.calls.length === 2) {
+            yield { type: 'tool_call', content: [{ ...read, index: 0 }] };
+            yield { type: 'done', finishReason: 'tool_calls' };
+          } else {
+            f.agent.abort(f.tab);
+            yield { type: 'done', finishReason: 'stop' };
+          }
+        };
+        await f.agent.processMessageStream(f.tab, task, () => {}, 'act', { modeRoute: { researchIntent: intent } });
+      } else {
+        fixtureReplies(f, [upstreamFailure, { toolCalls: [read] }, stopAfterCall(f)]);
+        await f.run(task);
+      }
+      assert.deepEqual(f.executed, ['get_accessibility_tree', 'read_page']);
+      assert.equal(f.calls.length, 3);
+      const guidance = /Read the independent URLs in the user's request in parallel/g;
+      assert.deepEqual(f.calls.map(call => call.messages[0].content.match(guidance)?.length || 0), [1, 1, 0]);
+      assert.doesNotMatch(JSON.stringify(f.agent.conversations.get(f.tab)), guidance);
+    });
+
+    test(`${build}: steering after a fast AX read withdraws the ${streamed ? 'streamed' : 'routed'} research hint`, async () => {
+      const intent = 'multi_source_parallel';
+      const f = fixture(Agent, { decide: () => ({
+        choice: 'act', source: 'decision_model', alongside: { research_intent: intent },
+      }) });
+      f.agent._jevSettings = async (_tab, _provider, feature) => feature === 'browser'
+        ? { decisionConfig: { enabled: true, features: { browser: true } } } : null;
+      const requestId = `auto-${f.tab}`;
+      const execute = f.agent.executeTool.bind(f.agent);
+      f.agent.executeTool = async (tabId, name, ...args) => {
+        const result = await execute(tabId, name, ...args);
+        if (name === 'get_accessibility_tree') {
+          assert.equal(f.agent.steerMessage(tabId, 'Use the open page only.', { requestId, messageId: 'current-page' }).accepted, true);
+        }
+        return result;
+      };
+      const task = 'Compare https://a.example/x and https://b.example/y';
+      if (streamed) {
+        f.agent._activeProvider(f.tab).chatStream = async function* (messages) {
+          f.calls.push({ messages: structuredClone(messages) });
+          f.agent.abort(f.tab);
+          yield { type: 'done', finishReason: 'stop' };
+        };
+        await f.agent.processMessageStream(f.tab, task, () => {}, 'act', {
+          detachedRequestId: requestId, modeRoute: { researchIntent: intent },
+        });
+      } else {
+        fixtureReplies(f, [stopAfterCall(f)]);
+        await f.run(task);
+      }
+      assert.deepEqual(f.executed, ['get_accessibility_tree']);
+      assert.ok(f.calls.length);
+      assert.doesNotMatch(JSON.stringify(f.calls), /Read the independent URLs/);
+    });
+  }
+
   test(`${build}: a sure decision routes the turn into Act before the first model call`, async () => {
     let question = null;
     const f = fixture(Agent, {
