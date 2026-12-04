@@ -6,6 +6,13 @@ This changelog was generated from the repository Git history and release tags. V
 
 ## [Unreleased]
 
+## [50.1.1] - 2026-12-02
+
+### Fixed
+
+- In Chrome and Firefox, screenshot patches that change less than 3% of the image no longer trigger another fast vision decision. A focused, empty text field goes directly to the main model for writing, and a loading verdict hands control back without adding a wait.
+- On crowded screens, the vision router gives focused fields and uniquely labeled controls priority among its 24 numbered targets. It can accept a lower-confidence click decision when the model identifies the numbered target with high confidence.
+
 ## [50.1.0] - 2026-12-02
 
 ### Why 50.0.0's Initial Vision Routing Fell Short — and What Changed

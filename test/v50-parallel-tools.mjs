@@ -465,6 +465,43 @@ for (const build of ['chrome', 'firefox']) {
     assert.deepEqual(m2.filter(m => m.role === 'tool').map(m => m.tool_call_id), ['c1', 'c2']);
   });
 
+  test(`${build}: delivery exemptions preserve parallel reads and new collection evidence reopens the budget`, async () => {
+    const { Agent } = await import(`../src/${build}/src/agent/agent.js`);
+    const calls = [1, 2, 3].map(i => ({
+      id: String(i), function: { name: 'fetch_url', arguments: JSON.stringify({ url: `https://example.com/${i}` }) },
+    }));
+    for (const scenario of ['compass', 'cloud', 'no-done', 'collection-progress']) {
+      const provider = { model: 'test', config: { providerName: scenario === 'compass' ? 'webbrain-cloud' : 'local' } };
+      const agent = new Agent({ provider });
+      agent._currentUrl = async () => 'https://example.com';
+      agent._skipPermissionGate = true;
+      agent.deliveryObservationStreaks.set(310, 7);
+      agent._deliveryCheckpointCollectionReadProgress = (_tab, _tool, args) =>
+        scenario === 'collection-progress' && args.url === 'https://example.com/1';
+      const events = [];
+      agent.executeTool = async (_tab, _tool, args) => {
+        const id = args.url.slice(-1);
+        events.push('start ' + id);
+        await new Promise(resolve => setImmediate(resolve));
+        events.push('finish ' + id);
+        return { success: true, url: args.url, text: 'read' };
+      };
+      const allowed = new Set(scenario === 'no-done' ? ['fetch_url'] : ['fetch_url', 'done']);
+      const messages = [];
+      const result = await agent._executeToolBatch(310, calls, messages, () => {}, provider, '', allowed,
+        1, { cloudRun: scenario === 'cloud' });
+      assert.equal(result.action, 'continue', scenario);
+      assert.deepEqual(messages.filter(m => m.role === 'tool').map(m => m.tool_call_id), ['1', '2', '3']);
+      if (scenario === 'collection-progress') {
+        assert.deepEqual(events.slice(0, 4), ['start 1', 'finish 1', 'start 2', 'start 3']);
+        assert.equal(agent.deliveryObservationStreaks.get(310), 2);
+      } else {
+        assert.deepEqual(events.slice(0, 3), ['start 1', 'start 2', 'start 3'], scenario);
+        assert.equal(agent.deliveryObservationStreaks.get(310), 10);
+      }
+    }
+  });
+
   test(`${build}: _executeParallelSafeSpan rechecks steering before queued wave and enforces delivery observation streak`, async () => {
     const agentUrl = pathToFileURL(path.join(ROOT, `src/${build}/src/agent/agent.js`)).href;
     const { Agent } = await import(agentUrl);
@@ -496,15 +533,17 @@ for (const build of ['chrome', 'firefox']) {
     assert.equal(JSON.parse(toolMsgs1[6].content).skipped, true);
     assert.equal(JSON.parse(toolMsgs1[7].content).skipped, true);
 
-    // 2. 10 distinct fetch_url calls + 1 trailing non-parallel call:
-    // streak nudges after 4, triggers deliver at 8, preserves completed calls 9 & 10,
-    // and closes only the trailing undispatched call with synthetic skipped result.
+    // 2. The eighth observation forces delivery; later reads and the trailing action stay queued.
     const a2 = new Agent({ provider: { model: 'gpt-4o', chat: async () => ({ content: '' }) } });
     a2._currentUrl = async () => 'https://example.com';
     a2._skipPermissionGate = true;
     a2._refreshPageFeedbackForCall = async () => false;
     a2._hasPendingSteering = () => false;
-    a2.executeTool = async (_t, _n, args) => ({ success: true, url: args.url, text: `body ${args.url}` });
+    const sent = [];
+    a2.executeTool = async (_t, _n, args) => {
+      sent.push(args.url);
+      return { success: true, url: args.url, text: `body ${args.url}` };
+    };
     const calls10AndTrail = [
       ...Array.from({ length: 10 }, (_, i) => ({
         id: `d${i + 1}`,
@@ -520,18 +559,21 @@ for (const build of ['chrome', 'firefox']) {
     assert.deepEqual(toolMsgs2.map(m => m.tool_call_id), calls10AndTrail.map(c => c.id));
     assert.match(toolMsgs2[3].content, /DELIVERY CHECKPOINT/);
     assert.match(toolMsgs2[7].content, /DELIVERY REQUIRED/);
-    assert.match(toolMsgs2[8].content, /body https:\/\/obs\.example\/9/, 'completed parallel call 9 must be preserved');
-    assert.match(toolMsgs2[9].content, /body https:\/\/obs\.example\/10/, 'completed parallel call 10 must be preserved');
-    assert.equal(JSON.parse(toolMsgs2[10].content).skipped, true, 'undispatched post-span call must be closed synthetically');
+    assert.deepEqual(sent, calls10AndTrail.slice(0, 8).map(call => JSON.parse(call.function.arguments).url));
+    for (const message of toolMsgs2.slice(8)) assert.equal(JSON.parse(message.content).skipped, true);
 
-    // 3. Existing streak of 7 + 3 parallel fetches: all 3 complete and stay in messages.
+    // 3. When the streak starts at seven, only the first read can be dispatched.
     const a3 = new Agent({ provider: { model: 'gpt-4o', chat: async () => ({ content: '' }) } });
     a3._currentUrl = async () => 'https://example.com';
     a3._skipPermissionGate = true;
     a3._refreshPageFeedbackForCall = async () => false;
     a3._hasPendingSteering = () => false;
     a3.deliveryObservationStreaks.set(303, 7);
-    a3.executeTool = async (_t, _n, args) => ({ success: true, url: args.url, text: `src ${args.url}` });
+    const sentNearLimit = [];
+    a3.executeTool = async (_t, _n, args) => {
+      sentNearLimit.push(args.url);
+      return { success: true, url: args.url, text: `src ${args.url}` };
+    };
     const calls3 = [1, 2, 3].map(i => ({
       id: `s7_${i}`,
       function: { name: 'fetch_url', arguments: JSON.stringify({ url: `https://streak7.example/${i}` }) },
@@ -542,8 +584,8 @@ for (const build of ['chrome', 'firefox']) {
     const toolMsgs3 = m3.filter(m => m.role === 'tool');
     assert.deepEqual(toolMsgs3.map(m => m.tool_call_id), ['s7_1', 's7_2', 's7_3']);
     assert.match(toolMsgs3[0].content, /DELIVERY REQUIRED/);
-    assert.match(toolMsgs3[1].content, /src https:\/\/streak7\.example\/2/);
-    assert.match(toolMsgs3[2].content, /src https:\/\/streak7\.example\/3/);
+    assert.deepEqual(sentNearLimit, ['https://streak7.example/1']);
+    for (const message of toolMsgs3.slice(1)) assert.equal(JSON.parse(message.content).skipped, true);
 
     // 4. Parallel reads credit _planExecutionGuards so _executionEvidenceSatisfied is true.
     const a4 = new Agent({ provider: { model: 'gpt-4o', chat: async () => ({ content: '' }) } });
