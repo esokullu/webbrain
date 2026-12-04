@@ -314,6 +314,8 @@ for (const build of ['chrome', 'firefox']) {
     const tools = new Set(['fetch_url']);
     assert.match(agent._v50PrepareResearchPlan(task, route, tools), /read-only fetch_url calls/);
     assert.equal(agent._v50PrepareResearchPlan(task, route, new Set()), '');
+    assert.equal(agent._v50PrepareResearchPlan(task, route, tools, 'none'), '');
+    assert.equal(agent._v50PrepareResearchPlan(task, route, tools, { type: 'function', function: { name: 'done' } }), '');
     assert.equal(agent._v50PrepareResearchPlan(task, { researchIntent: 'single_source' }, tools), '');
     assert.equal(agent._v50PrepareResearchPlan('Check https://a.example/x only', route, tools), '');
     assert.equal(agent._v50PrepareResearchPlan('Read https://a.example and https://a.example/#anchor', route, tools), '');

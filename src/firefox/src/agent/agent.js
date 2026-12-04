@@ -10157,9 +10157,11 @@ export class Agent extends LoopDetector {
     return copy;
   }
 
-  _v50PrepareResearchPlan(task, modeRoute, allowedTools) {
+  _v50PrepareResearchPlan(task, modeRoute, allowedTools, toolChoice = null) {
     if (modeRoute?.researchIntent !== 'multi_source_parallel') return '';
-    const readTools = ['fetch_url', 'research_url'].filter(name => allowedTools.has(name));
+    if (toolChoice === 'none') return '';
+    const forced = toolChoice?.function?.name;
+    const readTools = ['fetch_url', 'research_url'].filter(name => allowedTools.has(name) && (!forced || name === forced));
     if (!readTools.length) return '';
     const rawMatches = String(task || '').match(/https?:\/\/[^\s"'<>)\]]+/gi) || [];
     const distinctUrls = new Set();
@@ -51356,6 +51358,7 @@ Rules: no prose intro, no conclusion, no "this screenshot shows...", no layout d
       if (!standaloneChatRun || !persistedUserMessage) return visible;
       return this._messagesForStandaloneChatRun(visible, persistedUserMessage, enriched, { keepTools: this._isStandaloneWebToolsRun(runOptions) });
     };
+    let pendingResearchRoute = runOptions.modeRoute;
     let researchHint = '';
     const modelMessagesForRun = () => {
       const rawMessages = rawModelMessagesForRun();
@@ -51782,6 +51785,7 @@ Rules: no prose intro, no conclusion, no "this screenshot shows...", no layout d
       } finally {
         this._disarmSteeringInterrupt(tabId, steeringInterrupt);
       }
+      if (researchHint) pendingResearchRoute = null;
       messageCompletion = aggregateMessageCompletion(
         messageCompletion,
         result,
@@ -51982,9 +51986,9 @@ Rules: no prose intro, no conclusion, no "this screenshot shows...", no layout d
       if (runId) trace.recordStepStart(runId, steps, {});
 
       await this._capturePageFeedbackModelState(tabId, messages);
-      researchHint = steps === 1 && !this._steeringRuns.get(tabId)?.acceptedIds.size
-        ? this._v50PrepareResearchPlan(userMessage, runOptions.modeRoute, allowedToolNames) : '';
       let result = await this._maybeJevFastTurn(tabId, userMessage, messages, mode, allowedToolNames, provider, costState, runOptions, completionRecoveryPolicy);
+      researchHint = !result && (provider.supportsTools || provider.requiresPromptedTools) && !this._steeringRuns.get(tabId)?.acceptedIds.size
+        ? this._v50PrepareResearchPlan(userMessage, pendingResearchRoute, allowedToolNames, completionToolChoice) : '';
       try {
         if (!result) {
         const useTools = provider.supportsTools && tools.length > 0;
@@ -53009,6 +53013,7 @@ Rules: no prose intro, no conclusion, no "this screenshot shows...", no layout d
       if (!standaloneChatRun || !persistedUserMessage) return visible;
       return this._messagesForStandaloneChatRun(visible, persistedUserMessage, enriched, { keepTools: this._isStandaloneWebToolsRun(runOptions) });
     };
+    let pendingResearchRoute = runOptions.modeRoute;
     let researchHint = '';
     const modelMessagesForRun = () => {
       const rawMessages = rawModelMessagesForRun();
@@ -53412,9 +53417,9 @@ Rules: no prose intro, no conclusion, no "this screenshot shows...", no layout d
         let rejectedToolResponse = null;
 
         await this._capturePageFeedbackModelState(tabId, pendingVisionFallbackMessages || messages);
-        researchHint = steps === 1 && !this._steeringRuns.get(tabId)?.acceptedIds.size
-          ? this._v50PrepareResearchPlan(userMessage, runOptions.modeRoute, allowedToolNames) : '';
         const fastResult = await this._maybeJevFastTurn(tabId, userMessage, messages, mode, allowedToolNames, provider, costState, runOptions, completionRecoveryPolicy);
+        researchHint = !fastResult && (provider.supportsTools || provider.requiresPromptedTools) && !this._steeringRuns.get(tabId)?.acceptedIds.size
+          ? this._v50PrepareResearchPlan(userMessage, pendingResearchRoute, allowedToolNames, completionToolChoice) : '';
         const streamOpts = this._cloudGenerationOptions(provider, {
           signal: this._runAbortSignal(tabId),
           tools: (provider.supportsTools || provider.requiresPromptedTools) && tools.length > 0 ? tools : undefined,
@@ -53553,6 +53558,7 @@ Rules: no prose intro, no conclusion, no "this screenshot shows...", no layout d
         // From here a correction is handled at the existing response boundary.
         inferenceOpen = false;
         releaseSteeringInterrupt();
+        if (researchHint) pendingResearchRoute = null;
         // The provider answered: a later refusal may trim once again, and an
         // accepted token-limit trial trims the history to match its request.
         tokenLimitTrimAttempted = false;
