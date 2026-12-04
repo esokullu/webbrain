@@ -1474,7 +1474,8 @@ export function installVisionRuntime(AgentClass, { trace = null } = {}) {
       session.observationFailed = true;
       return refuse(`WebBrain could not re-check the screen around ${which}`);
     }
-    if (session.captureGeneration !== captureGeneration || !session.keyframe || frame.probe.url !== session.keyframe.url) return refuse(`the page or viewport changed since you read ${which}`);
+    if (session.captureGeneration !== captureGeneration || !session.keyframe) return refuse(`the page or viewport changed since you read ${which}`);
+    if (frame.probe.url !== session.keyframe.url) return refuse(`the page navigated since you read ${which}`);
     if (frame.size.width !== session.keyframe.width || frame.size.height !== session.keyframe.height) return refuse(`the viewport changed since you read ${which}`);
     const d = diffFrames(session.seenPixels, frame.raster.pixels, frame.size.width, frame.size.height);
     // Patch rectangles can span unchanged gaps after merging, padding, or
