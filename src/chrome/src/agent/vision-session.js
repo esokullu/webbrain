@@ -71,6 +71,7 @@ export class VisionSession {
     this.patchChainLength = 0;
     this.seenPixels = null;
     this.forceKeyframe = false;
+    this.captureGeneration = {};
     // The last screen update (or a re-check capture) failed: what the model
     // last saw may no longer be the screen, until the next frame, patch or
     // "no visible change" (vision-runtime.js gates points and typing on it).
@@ -177,6 +178,7 @@ export class VisionSession {
    * tools are refused until the next keyframe.
    */
   retireKeyframe() {
+    this.captureGeneration = {};
     for (const [id, image] of this.images) this.retired.set(id, { epoch: image.epoch, replacedBy: null });
     this.images = new Map();
     this.keyframe = null;

@@ -152,6 +152,7 @@ function visionScreenUnverifiedResult(name, { noFrame = false } = {}) {
  */
 export function classifyVisionCaptureError(error) {
   if (!error || error.name === 'AbortError' || error.code === 'vision_capture_timeout') return '';
+  if (error.code === 'vision_capture_superseded') return 'transient';
   const message = errorText(error);
   if (/cannot access (?:a )?(?:chrome(?:-extension|-untrusted)?|devtools):\/\/ URL\b/i.test(message)) return 'restricted';
   if (/permission|denied|not allowed|not attached|disconnected|no tab|target closed|session closed|tab (?:was |is )?closed/i.test(message)) return '';
@@ -164,6 +165,15 @@ function captureFailureAdvice(error, retry = 'Call take_screenshot to look again
   return classifyVisionCaptureError(error) === 'restricted'
     ? 'This is a browser page that screenshots cannot capture: open a web page with navigate({url}), or ask the user.'
     : retry;
+}
+
+// A navigation or viewport change can arrive during the capture, redaction
+// or encoding awaits. Only publish pixels bound to the current screen.
+function assertCurrentCapture(agent, tabId, session, generation) {
+  if (agent._visionSessions?.get(tabId) === session && session.captureGeneration === generation) return;
+  const error = new Error('The page or viewport changed while the screenshot was being prepared.');
+  error.code = 'vision_capture_superseded';
+  throw error;
 }
 
 // The page an upload handoff belongs to: its address without the fragment.
@@ -469,8 +479,10 @@ export function installVisionRuntime(AgentClass, { trace = null } = {}) {
     if (!state.active) return null;
     this._visionSessions?.get(tabId)?.retireKeyframe?.();
     try {
-      const frame = await this._visionCaptureRetrying(tabId, () => this._visionCaptureSettled(tabId, state));
-      return await this._visionPushKeyframe(tabId, messages, onUpdate, { state, frame, reason: 'vision resumed' });
+      return await this._visionCaptureRetrying(tabId, async () => {
+        const frame = await this._visionCaptureSettled(tabId, state);
+        return this._visionPushKeyframe(tabId, messages, onUpdate, { state, frame, reason: 'vision resumed' });
+      });
     } catch (error) {
       if (isControlFlowError(error)) throw error;
       const message = `[SCREEN: the screen could not be captured on returning to screenshots (${errorText(error).slice(0, 160)}). Earlier screenshots show an older screen and cannot be used for coordinates. ${captureFailureAdvice(error, 'Call take_screenshot to try again.')}]`;
@@ -674,6 +686,7 @@ export function installVisionRuntime(AgentClass, { trace = null } = {}) {
    * after its last capture.
    */
   proto._visionCaptureFrame = async function _visionCaptureFrame(tabId, state, { redactionRetry = true, hold = null } = {}) {
+    const session = this._visionSessionFor(tabId, state), captureGeneration = session.captureGeneration;
     const probe = await this._visionBounded(tabId, 'viewport measurement', () => this._visionPlatformProbe(tabId));
     if (!probe || !(probe.cssWidth > 0) || !(probe.cssHeight > 0)) throw new Error('The page viewport could not be measured.');
     const profile = VISION_PROFILES[state.profileId] || VISION_PROFILES.default;
@@ -705,8 +718,9 @@ export function installVisionRuntime(AgentClass, { trace = null } = {}) {
       redaction = outcome.status || 'error';
     }
     const raster = await this._visionRasterize(dataUrl, size.width, size.height);
+    assertCurrentCapture(this, tabId, session, captureGeneration);
     if (probe.url) (this._lastTabUrls ??= new Map()).set(tabId, String(probe.url));
-    return { raster, probe, size, profile, redaction };
+    return { raster, probe, size, profile, redaction, captureGeneration };
   };
 
   // Indirections over vision-encoder.js so the Node suite can substitute
@@ -854,13 +868,15 @@ export function installVisionRuntime(AgentClass, { trace = null } = {}) {
     const state = this._visionRunState(tabId);
     const session = this._visionSessions?.get(tabId);
     if (!state.active || !session?.keyframe || !session.seenPixels || session.forceKeyframe || session.pendingZooms?.length) return false;
+    const captureGeneration = session.captureGeneration;
     let frame;
     try { frame = await this._visionCaptureFrame(tabId, state); }
     catch (error) {
       if (isControlFlowError(error)) throw error;
       return false;
     }
-    if (frame.size.width !== session.keyframe.width || frame.size.height !== session.keyframe.height
+    if (session.captureGeneration !== captureGeneration || !session.keyframe || session.forceKeyframe
+        || frame.size.width !== session.keyframe.width || frame.size.height !== session.keyframe.height
         || session.needsKeyframe({ cssWidth: frame.probe.cssWidth, cssHeight: frame.probe.cssHeight,
           devicePixelRatio: frame.probe.devicePixelRatio, url: frame.probe.url })) return false;
     return isMicroScreenChange(diffFrames(session.seenPixels, frame.raster.pixels, frame.size.width, frame.size.height));
@@ -910,9 +926,12 @@ export function installVisionRuntime(AgentClass, { trace = null } = {}) {
   /** Push a full frame (keyframe) for the current screen. */
   proto._visionPushKeyframe = async function _visionPushKeyframe(tabId, messages, onUpdate, { state, frame = null, reason = '', unchanged = false, lookedOnly = false } = {}) {
     const session = this._visionSessionFor(tabId, state);
+    const captureGeneration = frame?.captureGeneration ?? session.captureGeneration;
     const captured = frame || await this._visionCaptureFrame(tabId, state);
+    assertCurrentCapture(this, tabId, session, captureGeneration);
     const encoding = await this._visionEncoding(captured.profile);
     const encoded = await this._visionEncodeRegion(captured.raster.canvas, null, { mimeType: encoding.mimeType, quality: encoding.quality });
+    assertCurrentCapture(this, tabId, session, captureGeneration);
     const keyframe = session.registerKeyframe({
       imageWidth: captured.size.width,
       imageHeight: captured.size.height,
@@ -975,8 +994,7 @@ export function installVisionRuntime(AgentClass, { trace = null } = {}) {
     const state = this._visionRunState(tabId, mode);
     if (!state.active) return null;
     try {
-      const frame = await this._visionCaptureRetrying(tabId, () => this._visionCaptureFrame(tabId, state));
-      const keyframe = await this._visionPushKeyframe(tabId, messages, onUpdate, { state, frame, reason });
+      const keyframe = await this._visionCaptureRetrying(tabId, () => this._visionPushKeyframe(tabId, messages, onUpdate, { state, reason }));
       // The opening frame is the run's first look at the page, as a read is on
       // the tree path: a question answered from it has task evidence.
       try { this._markPlanExecutionToolCall?.(tabId, 'take_screenshot', { success: true, method: 'image_attach' }); } catch {}
@@ -1135,28 +1153,29 @@ export function installVisionRuntime(AgentClass, { trace = null } = {}) {
       catch (error) { if (isControlFlowError(error)) throw error; return null; }
     };
     await rerouteLateTab();
-    let frame;
-    try {
-      frame = await this._visionCaptureRetrying(tabId, () => this._visionCaptureSettled(tabId, state));
-      if ((await rerouteLateTab())?.redirected) frame = await this._visionCaptureRetrying(tabId, () => this._visionCaptureSettled(tabId, state));
-    } catch (error) {
-      if (isControlFlowError(error)) throw error;
-      return failed('observe', error);
-    }
     // A batch that did not act on the page (it looked, waited or read): what
     // changed meanwhile, the page changed on its own (VisionSession
     // clickScreenVersion).
     const lookedOnly = names.length > 0 && names.every(name => VISION_LOOK_ONLY_TOOLS.has(name) || VISION_NO_OBSERVE_TOOLS.has(name));
+    let stage = 'observe';
     try {
-      return await this._visionObserveFrame(tabId, messages, onUpdate, { state, session, frame, lookedOnly });
+      return await this._visionCaptureRetrying(tabId, async () => {
+        stage = 'observe';
+        let frame = await this._visionCaptureSettled(tabId, state);
+        if ((await rerouteLateTab())?.redirected) frame = await this._visionCaptureSettled(tabId, state);
+        stage = 'encode';
+        return this._visionObserveFrame(tabId, messages, onUpdate, { state, session, frame, lookedOnly });
+      });
     } catch (error) {
       if (isControlFlowError(error)) throw error;
-      return failed('encode', error);
+      return failed(stage, error);
     }
   };
 
   /** The part of _visionObserveAfterBatch after a settled capture. */
   proto._visionObserveFrame = async function _visionObserveFrame(tabId, messages, onUpdate, { state, session, frame, lookedOnly = false }) {
+    const captureGeneration = frame.captureGeneration ?? session.captureGeneration;
+    assertCurrentCapture(this, tabId, session, captureGeneration);
     const meta = {
       cssWidth: frame.probe.cssWidth, cssHeight: frame.probe.cssHeight,
       devicePixelRatio: frame.probe.devicePixelRatio, url: frame.probe.url,
@@ -1217,6 +1236,7 @@ export function installVisionRuntime(AgentClass, { trace = null } = {}) {
     const encodedPatches = [];
     for (const region of plan.regions) {
       const encoded = await this._visionEncodeRegion(frame.raster.canvas, region, { mimeType: encoding.mimeType, quality: encoding.quality });
+      assertCurrentCapture(this, tabId, session, captureGeneration);
       encodedPatches.push({ region, encoded });
     }
     const patches = session.registerPatches(plan.regions.map(regionLabel), frame.raster.pixels, { lookedOnly, changedRatio: d.changedRatio });
@@ -1437,6 +1457,7 @@ export function installVisionRuntime(AgentClass, { trace = null } = {}) {
     const state = this._visionRunState(tabId);
     const session = this._visionSessions?.get(tabId);
     if (!state.active || !session?.keyframe || !session.seenPixels) return null;
+    const captureGeneration = session.captureGeneration;
     const points = (Array.isArray(cssPoint) ? cssPoint : [cssPoint]).filter(Boolean);
     const which = points.length > 1 ? 'these points' : 'this point';
     const refuse = reason => ({
@@ -1453,6 +1474,7 @@ export function installVisionRuntime(AgentClass, { trace = null } = {}) {
       session.observationFailed = true;
       return refuse(`WebBrain could not re-check the screen around ${which}`);
     }
+    if (session.captureGeneration !== captureGeneration || !session.keyframe) return refuse(`the page or viewport changed since you read ${which}`);
     if (frame.probe.url !== session.keyframe.url) return refuse(`the page navigated since you read ${which}`);
     if (frame.size.width !== session.keyframe.width || frame.size.height !== session.keyframe.height) return refuse(`the viewport changed since you read ${which}`);
     const d = diffFrames(session.seenPixels, frame.raster.pixels, frame.size.width, frame.size.height);
@@ -1545,6 +1567,7 @@ export function installVisionRuntime(AgentClass, { trace = null } = {}) {
     }
     if (name === 'zoom') {
       if (!session.keyframe) return { success: false, noDispatch: true, error: 'Take a screenshot before zooming.' };
+      const captureGeneration = session.captureGeneration;
       const region = session.resolveRegion({ x: args.x, y: args.y, width: args.width, height: args.height, image: args.image });
       if (!region.ok) return { success: false, noDispatch: true, visionCoordinateError: region.code, error: region.error };
       // After an earlier action of the batch the zoom shows the screen that
@@ -1590,6 +1613,7 @@ export function installVisionRuntime(AgentClass, { trace = null } = {}) {
       const raster = await this._visionRasterize(dataUrl, plan.width, plan.height);
       const encoding = await this._visionEncoding(profile);
       const encoded = await this._visionEncodeRegion(raster.canvas, null, { mimeType: encoding.mimeType, quality: Math.min(0.9, encoding.quality + 0.05) });
+      assertCurrentCapture(this, tabId, session, captureGeneration);
       const zoom = session.registerZoom(region.keyframeRegion, plan.width, plan.height);
       session.latestDecisionFrame = {
         id: zoom.id,

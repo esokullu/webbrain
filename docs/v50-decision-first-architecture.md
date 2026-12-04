@@ -142,7 +142,7 @@ Stage 1 Vision requires an enabled browser decision feature and a provider confi
 
 The browser collects up to 24 visible DOM controls and draws their numbers on a current viewport image offscreen. Stage 1 receives the marked image, candidate descriptions, task and recent actions. It can select a candidate, scroll, press an allowed key, flag possible completion, or escalate. A click resolves against the same viewport geometry even when the main model has an active zoom. Confidence checks and the normal tool guards apply before dispatch.
 
-The active model handles zoom, visual targets without a matching DOM candidate, and steps that require composing text. A completion candidate goes through the usual completion checks.
+After an agent-initiated navigation, Jev can select from fresh candidates on the destination page. The active model handles zoom, visual targets without a matching DOM candidate, and steps that require composing text. A current browser observation can identify an already-focused writable editor so the model can type directly. A completion candidate goes through the usual completion checks.
 
 ### 4.2 AX-Tree Mode
 

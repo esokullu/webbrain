@@ -10114,6 +10114,7 @@ export class Agent extends LoopDetector {
     ], { temperature: 0, maxTokens: 768, signal: this._runAbortSignal(tabId) }, costState, { tabId, generationName: 'jev_form_values' });
     if (runId) trace.recordLLMResponse(runId, 0, { model: provider.model, usage: result.usage, latencyMs: Date.now() - started, content: '', toolCalls: null });
     if (result.costAllowanceMessage) throw this._costAllowanceError(result.costAllowanceMessage);
+    if (session.snapshot !== snapshot || session.disabled) return [];
     try {
       const parsed = JSON.parse(String(result.content || '').replace(/^```(?:json)?\s*|\s*```$/g, ''));
       session.values = Array.isArray(parsed.values) ? parsed.values.filter(v => typeof v?.purpose === 'string' && typeof v?.text === 'string' && v.text.length <= 3000).slice(0, 10) : [];
@@ -10124,7 +10125,7 @@ export class Agent extends LoopDetector {
   _jevResultForCall(tabId, session, call) {
     const id = `jev_${secureRandomBase36Token(12)}`;
     this._jevPendingCalls ??= new Map();
-    this._jevPendingCalls.set(id, { tabId, session, call });
+    this._jevPendingCalls.set(id, { tabId, session, call, documentRevision: session.documentRevision });
     return { content: '', toolCalls: [{ id, type: 'function', function: { name: call.name, arguments: JSON.stringify(call.args) } }], jev: true };
   }
 
@@ -10193,15 +10194,21 @@ export class Agent extends LoopDetector {
     };
   }
 
+  _jevBrowserTurnInterrupted(tabId) {
+    return this._steeringRuns.get(tabId)?.acceptedIds.size || this._pageFeedbackRuns?.get(tabId)?.jevInterrupted
+      || this._pageFeedbackSupersedesHandoff?.(tabId);
+  }
+
   async _maybeV50VisionDecisionTurn(tabId, task, messages, mode, allowed, provider, costState, runOptions = {}, recovery = null) {
-    if (this._steeringRuns.get(tabId)?.acceptedIds.size || this._pageFeedbackSupersedesHandoff?.(tabId)) return null;
+    if (this._jevBrowserTurnInterrupted(tabId)) return null;
     const context = this.systemOneContext(tabId);
     if (!['act', 'dev'].includes(mode) || this._checkAbort(tabId)) return null;
     let session;
     let settings = null;
     try {
       settings = await this._jevSettings(tabId, provider, 'browser');
-      if (!decisionFeatureEnabled(settings?.decisionConfig, 'browser') || !context.isCurrent()) return null;
+      if (!decisionFeatureEnabled(settings?.decisionConfig, 'browser') || !context.isCurrent()
+          || this._jevBrowserTurnInterrupted(tabId)) return null;
       const capabilities = settings.decisionConfig?.capabilities || null;
       if (capabilities?.images !== true && capabilities?.supportsVision !== true) {
         this.recordSystemOneVerdict(tabId, { phase: 'vision_fast_turn', decision: 'skip', reason: 'vision_unsupported' }, context);
@@ -10222,6 +10229,14 @@ export class Agent extends LoopDetector {
       session = this._jevSessions.get(tabId);
       if (!session) { session = new JevFastSession(); this._jevSessions.set(tabId, session); }
       const visionSession = this._visionSessions?.get(tabId);
+      if (visionSession?.forceKeyframe) return null;
+      const documentRevision = session.documentRevision;
+      const epoch = visionSession?.epoch, screenVersion = visionSession?.significantScreenVersion;
+      const current = () => context.isCurrent() && !this._checkAbort(tabId) && !session.disabled
+        && session.documentRevision === documentRevision && !visionSession?.forceKeyframe
+        && this._visionSessions?.get(tabId) === visionSession
+        && visionSession?.epoch === epoch && visionSession?.significantScreenVersion === screenVersion
+        && !this._jevBrowserTurnInterrupted(tabId);
       const screenKey = visionSession
         ? `vision:${visionSession.epoch}:${Number(visionSession.significantScreenVersion) || 0}`
         : null;
@@ -10266,11 +10281,13 @@ export class Agent extends LoopDetector {
       };
 
       const frame = await this._visionLatestDecisionFrame?.(tabId, capabilities, { viewportOnly: true });
+      if (!current()) return null;
       if (!frame) return fallback('no_decision_frame', STAGE2_ESCALATIONS.LLM_COORDINATE_TARGET);
 
       const targets = typeof this._visionLatestDecisionTargets === 'function'
         ? await this._visionLatestDecisionTargets(tabId)
         : { candidates: [], meta: null };
+      if (!current()) return null;
       const candidates = Array.isArray(targets?.candidates) ? targets.candidates : [];
       const candidatesMeta = targets?.meta || null;
       if (!candidates.length) {
@@ -10286,6 +10303,7 @@ export class Agent extends LoopDetector {
       const somFrame = typeof this._visionRenderSomDecisionFrame === 'function'
         ? await this._visionRenderSomDecisionFrame(tabId, frame, candidates, capabilities)
         : frame;
+      if (!current()) return null;
       if (!somFrame) {
         return fallback('som_render_failed', STAGE2_ESCALATIONS.LLM_COORDINATE_TARGET, { candidateCount: candidates.length, somUsed: false });
       }
@@ -10312,7 +10330,7 @@ export class Agent extends LoopDetector {
         questions: req.questions,
         signal: this._runAbortSignal(tabId),
       }, context);
-      if (this._checkAbort(tabId) || !context.isCurrent()) return null;
+      if (!current()) return null;
 
       const decision = decideV50VisionSomStep({
         answers: verdict?.answers,
@@ -10326,7 +10344,7 @@ export class Agent extends LoopDetector {
       if (decision.kind === 'verify') {
         if (screenKey) session.lastVisionFallbackScreenKey = screenKey;
         session.completionCandidate = true;
-        session.disabled = true;
+        session.documentDisabled = true;
         this.recordSystemOneVerdict(tabId, {
           phase: 'vision_fast_turn',
           decision: 'verify',
@@ -10392,14 +10410,15 @@ export class Agent extends LoopDetector {
     if (this._visionRunState(tabId, mode).active) {
       return await this._maybeV50VisionDecisionTurn(tabId, task, messages, mode, allowed, provider, costState, runOptions, recovery);
     }
-    if (this._steeringRuns.get(tabId)?.acceptedIds.size || this._pageFeedbackSupersedesHandoff?.(tabId)) return null;
+    if (this._jevBrowserTurnInterrupted(tabId)) return null;
     const context = this.systemOneContext(tabId);
     if (!['act', 'dev'].includes(mode) || this._checkAbort(tabId)) return null;
     let session;
     let settings = null;
     try {
       settings = await this._jevSettings(tabId, provider, 'browser');
-      if (!decisionFeatureEnabled(settings?.decisionConfig, 'browser') || !context.isCurrent()) return null;
+      if (!decisionFeatureEnabled(settings?.decisionConfig, 'browser') || !context.isCurrent()
+          || this._jevBrowserTurnInterrupted(tabId)) return null;
       let skipReason = '';
       if (recovery) skipReason = 'recovery_turn';
       else if (runOptions.cloudRun) skipReason = 'cloud_run';
@@ -10429,6 +10448,9 @@ export class Agent extends LoopDetector {
         return null;
       };
       if (session.snapshot.hasSensitiveControls === true) return fallback('sensitive_controls');
+      const snapshot = session.snapshot;
+      const current = () => context.isCurrent() && !this._checkAbort(tabId) && !session.disabled
+        && session.snapshot === snapshot && !this._jevBrowserTurnInterrupted(tabId);
       const taskText = String(task).slice(0, 4000);
       const cached = session.valueContext === this._jevValueContext(taskText, session.snapshot) ? session.values || [] : [];
       const capabilities = settings.decisionConfig?.capabilities || null;
@@ -10454,12 +10476,12 @@ export class Agent extends LoopDetector {
         });
         if (!request) return fallback('unsupported_state');
         let verdict = await judge(request);
-        if (this._checkAbort(tabId) || !context.isCurrent()) return null;
+        if (!current()) return null;
         const pickedAction = confidentChoice(verdict.answers?.action, V50_ACTION_THRESHOLD);
         if ((pickedAction === 'set_field' || pickedAction === 'browser_batch') && !request.values.length) {
           if (!allowed.has('set_field')) return fallback('invalid_fill_target');
           const values = await this._jevPrepareValues(tabId, taskText, session, provider, costState);
-          if (this._checkAbort(tabId) || !context.isCurrent()) return null;
+          if (!current()) return null;
           if (!values.length) return fallback('missing_field_values');
           request = buildV50AxDecisionRequest({
             task: taskText,
@@ -10471,7 +10493,7 @@ export class Agent extends LoopDetector {
           });
           if (!request) return fallback('unsupported_state');
           verdict = await judge(request);
-          if (this._checkAbort(tabId) || !context.isCurrent()) return null;
+          if (!current()) return null;
         }
         const decision = decideV50AxStep({
           request,
@@ -10484,7 +10506,7 @@ export class Agent extends LoopDetector {
         if (decision.kind === 'escalate') return fallback(decision.reason, decision.stage2);
         if (decision.kind === 'verify') {
           session.completionCandidate = true;
-          session.disabled = true;
+          session.documentDisabled = true;
           this.recordSystemOneVerdict(tabId, { decision: 'verify', reason: 'completion_candidate', model: verdict.model, protocol: 'v50_ax' }, context);
           return null;
         }
@@ -10498,25 +10520,25 @@ export class Agent extends LoopDetector {
       let request = buildJevBrowserRequest(taskText, session.snapshot, cached);
       if (!request) return fallback('unsupported_state');
       let verdict = await judge(request);
-      if (this._checkAbort(tabId) || !context.isCurrent()) return null;
+      if (!current()) return null;
       if (confidentChoice(verdict.answers.operation, JEV_BROWSER_THRESHOLD) === 'fill' && !request.values.length) {
         const first = confidentChoice(verdict.answers.fill_target, JEV_BROWSER_THRESHOLD);
         if (!allowed.has('set_field') || !request.controls.some(control => control.ref === first && !control.disabled && control.kinds.includes('fill'))) return fallback('invalid_fill_target');
         // Clicks, completion candidates and fallbacks never prepare text. The
         // first uncached fill needs a second Jev request to map prepared values.
         const values = await this._jevPrepareValues(tabId, taskText, session, provider, costState);
-        if (this._checkAbort(tabId) || !context.isCurrent()) return null;
+        if (!current()) return null;
         if (!values.length) return fallback('missing_field_values');
         request = buildJevBrowserRequest(taskText, session.snapshot, values);
         if (!request) return fallback('unsupported_state');
         verdict = await judge(request);
-        if (this._checkAbort(tabId) || !context.isCurrent()) return null;
+        if (!current()) return null;
       }
       const decision = decideJevBrowser(request, verdict.answers, session.snapshot);
       if (decision.kind === 'fallback') return fallback(decision.reason || 'uncertain_or_unsupported');
       if (decision.kind === 'verify') {
         session.completionCandidate = true;
-        session.disabled = true;
+        session.documentDisabled = true;
         this.recordSystemOneVerdict(tabId, { decision: 'verify', reason: 'completion_candidate', model: verdict.model }, context);
         return null;
       }
@@ -15172,6 +15194,7 @@ Rules: no prose intro, no conclusion, no "this screenshot shows...", no layout d
           this._jevPendingCalls.set(child.id, {
             tabId: parentPending.tabId,
             session: parentPending.session,
+            documentRevision: parentPending.documentRevision,
             call: {
               name: child.function?.name || '',
               args: parsedChildArgs.error ? {} : (parsedChildArgs.args || {}),
@@ -15339,7 +15362,13 @@ Rules: no prose intro, no conclusion, no "this screenshot shows...", no layout d
       }
       for (const call of toolCalls) {
         const pending = this._jevPendingCalls?.get(call.id);
-        if (pending) { pending.session.disabled = true; pending.session.queue = []; this._jevPendingCalls.delete(call.id); }
+        if (pending) {
+          if (pending.documentRevision === pending.session.documentRevision) {
+            pending.session.disabled = true;
+            pending.session.queue = [];
+          }
+          this._jevPendingCalls.delete(call.id);
+        }
       }
     }
   }
@@ -16159,6 +16188,13 @@ Rules: no prose intro, no conclusion, no "this screenshot shows...", no layout d
       }
 
       const jevPending = this._jevPendingCalls?.get(tc.id);
+      if (jevPending && jevPending.documentRevision !== jevPending.session.documentRevision) {
+        this._appendSyntheticToolResults(tabId, toolCalls, toolIndex, messages, onUpdate, step, () => ({
+          success: false, skipped: true, dispatched: false, noDispatch: true,
+          error: 'The browser replaced the document used for this decision. Observe the new page before acting.',
+        }));
+        return { action: 'continue' };
+      }
       const fnName = tc.function?.name || '';
       // A translated click_at runs as `click`, which vision runs do not
       // advertise: it may run only while click_at itself is offered (a
@@ -17742,8 +17778,8 @@ Rules: no prose intro, no conclusion, no "this screenshot shows...", no layout d
       toolResult = this._visionNoteUploadHandoff(tabId, fnName, toolResult, { vision: tc._vision, promptTier });
       if (jevPending) {
         this._jevPendingCalls.delete(tc.id);
-        if (fnName !== 'get_accessibility_tree') jevPending.session.dispatched(toolResult);
-        else if (!jevPending.session.snapshot) jevPending.session.disabled = true;
+        if (fnName !== 'get_accessibility_tree') jevPending.session.dispatched(toolResult, jevPending.documentRevision);
+        else if (jevPending.documentRevision === jevPending.session.documentRevision && !jevPending.session.snapshot) jevPending.session.disabled = true;
       }
       if (!jevPending) {
         let session = this._jevSessions?.get(tabId);
@@ -49880,6 +49916,8 @@ Rules: no prose intro, no conclusion, no "this screenshot shows...", no layout d
       return response;
     };
     const dispatchContentAction = () => runContentActionStage(sendContentAction);
+    const jevRead = name === 'get_accessibility_tree' ? this._jevSessions?.get(tabId) : null;
+    const jevDocumentRevision = jevRead?.documentRevision;
     const provenNoDispatchDeadline = response => {
       if (response?.deadlineExpired !== true || response?.dispatched === true) return null;
       contentPipelineDispatchState.started = false;
@@ -49936,7 +49974,9 @@ Rules: no prose intro, no conclusion, no "this screenshot shows...", no layout d
         }
       }
       if (response?._jevSnapshot) {
-        this._jevSessions?.get(tabId)?.observe(response._jevSnapshot);
+        if (jevRead && this._jevSessions.get(tabId) === jevRead && jevRead.documentRevision === jevDocumentRevision) {
+          jevRead.observe(response._jevSnapshot);
+        }
         delete response._jevSnapshot;
       }
       this._annotateCredentialField(name, response, tabId);
@@ -53397,7 +53437,7 @@ Rules: no prose intro, no conclusion, no "this screenshot shows...", no layout d
         // the provider just rejected. Swap its superseded browser observations
         // (the same kinds feedback compaction replaces) for the new text ones.
         pendingVisionFallbackMessages = [
-          ...pendingVisionFallbackMessages.filter(message => !['page_feedback', 'page_feedback_capture', 'page_action_observation']
+          ...pendingVisionFallbackMessages.filter(message => !['page_feedback', 'page_feedback_capture', 'page_action_observation', 'vision_focused_editor']
             .includes(message?.webbrainAppOwnedKind)),
           ...messages.filter(message => !messagesBeforeFeedback.has(message) && !this._messagesContainImageBlocks([message])),
         ];
