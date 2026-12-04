@@ -8,13 +8,6 @@ import { boundedSystemOneText, redactSystemOneText, systemOneStateBytes, wrapSys
 export const PARALLEL_SAFE_TOOLS = new Set([
   'fetch_url',
   'research_url',
-  'memory_search',
-  'memory_read',
-  'scratchpad_read',
-  'list_uploaded_files',
-  'read_uploaded_file',
-  'read_local_file',
-  'list_local_files',
 ]);
 
 export const PARALLEL_CONCURRENCY = Object.freeze({
@@ -59,7 +52,7 @@ export function isParallelSafeToolCall(toolCall, allowedToolNames) {
   const args = parseArgsObject(toolCall?.function?.arguments);
   if (!args) return false;
   if (fnName === 'fetch_url') {
-    if (args.replayRequestId) return false;
+    if (args.replayRequestId || args.apiReplayRequestId) return false;
     const method = args.method == null ? 'GET' : String(args.method).trim().toUpperCase();
     if (method && method !== 'GET' && method !== 'HEAD') return false;
   }
@@ -109,13 +102,10 @@ export async function runWithConcurrency(items, limit, worker, abortSignal) {
   const cap = Math.max(1, Math.min(Number(limit) || PARALLEL_CONCURRENCY.default, list.length));
   const results = new Array(list.length);
   let cursor = 0;
-  let abortedErr = null;
+  let failure = null;
 
   const nextIndex = () => {
-    if (abortSignal?.aborted) {
-      abortedErr ||= abortErrorFrom(abortSignal);
-      return -1;
-    }
+    if (failure || abortSignal?.aborted) return -1;
     if (cursor >= list.length) return -1;
     return cursor++;
   };
@@ -124,16 +114,19 @@ export async function runWithConcurrency(items, limit, worker, abortSignal) {
     for (;;) {
       const idx = nextIndex();
       if (idx < 0) return;
-      results[idx] = await worker(list[idx], idx);
-      if (abortSignal?.aborted) {
-        abortedErr ||= abortErrorFrom(abortSignal);
+      try {
+        results[idx] = await worker(list[idx], idx);
+      } catch (error) {
+        // Drain the active lanes so cancellation can retain every settled receipt.
+        failure ||= error;
         return;
       }
     }
   };
 
   await Promise.all(Array.from({ length: cap }, () => runLane()));
-  if (abortedErr) throw abortedErr;
+  if (abortSignal?.aborted) throw abortErrorFrom(abortSignal);
+  if (failure) throw failure;
   return results;
 }
 
@@ -155,7 +148,8 @@ export function buildResearchTriageRequest(task, results, capabilities) {
     tool: entry.toolName,
     url: boundedSystemOneText(redactSystemOneText(String(entry.url || '')), 200),
     title: boundedSystemOneText(redactSystemOneText(String(entry.res.title || '')), 160),
-    excerpt: boundedSystemOneText(redactSystemOneText(String(entry.res.text || entry.res.content || '')), perSourceChars),
+    excerpt: boundedSystemOneText(redactSystemOneText(entry.res.text || entry.res.content || entry.res.json
+      || (Array.isArray(entry.res.matches) ? entry.res.matches.map(match => match?.text || '').join('\n') : '')), perSourceChars),
   }));
 
   const questions = {};

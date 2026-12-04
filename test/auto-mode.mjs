@@ -328,6 +328,39 @@ const stopAfterCall = f => () => { f.agent.abort(f.tab); return { content: 'Stop
 for (const build of BUILDS) {
   const { Agent } = await import(`../src/${build}/src/agent/agent.js`);
 
+  for (const streamed of [false, true]) {
+    test(`${build}: the ${streamed ? 'streamed' : 'routed'} research turn gets parallel guidance only on its first request`, async () => {
+      const intent = 'multi_source_parallel';
+      const f = fixture(Agent, { decide: () => ({
+        choice: 'answer', source: 'decision_model', alongside: { research_intent: intent },
+      }) });
+      const read = { id: 'research-read', type: 'function', function: { name: 'read_page', arguments: '{}' } };
+      const task = 'Compare https://a.example/x and https://b.example/y';
+      if (streamed) {
+        f.agent._activeProvider(f.tab).chatStream = async function* (messages) {
+          f.calls.push({ messages: structuredClone(messages) });
+          if (f.calls.length === 1) {
+            yield { type: 'tool_call', content: [{ ...read, index: 0 }] };
+            yield { type: 'done', finishReason: 'tool_calls' };
+          } else {
+            f.agent.abort(f.tab);
+            yield { type: 'done', finishReason: 'stop' };
+          }
+        };
+        // The explicit streaming entry point accepts the caller's resolved route.
+        await f.agent.processMessageStream(f.tab, task, () => {}, 'ask', { modeRoute: { researchIntent: intent } });
+      } else {
+        fixtureReplies(f, [{ toolCalls: [read] }, stopAfterCall(f)]);
+        await f.run(task);
+      }
+      assert.equal(f.calls.length, 2);
+      const guidance = /Read the independent URLs in the user's request in parallel/g;
+      assert.equal(f.calls[0].messages[0].content.match(guidance)?.length, 1);
+      assert.doesNotMatch(JSON.stringify(f.calls[1].messages), guidance);
+      assert.doesNotMatch(JSON.stringify(f.agent.conversations.get(f.tab)), guidance);
+    });
+  }
+
   test(`${build}: a sure decision routes the turn into Act before the first model call`, async () => {
     let question = null;
     const f = fixture(Agent, {

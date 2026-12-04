@@ -41,6 +41,10 @@ for (const build of ['chrome', 'firefox']) {
     assert.equal(mod.isParallelSafeToolCall({ _browserBatch: { index: 0, total: 2 }, function: { name: 'memory_search', arguments: '{"query":"x"}' } }, allowed), false);
     assert.equal(mod.isParallelSafeToolCall({ function: { name: 'calculate', arguments: '{"expression":"1+1"}' } }, new Set(['calculate'])), false);
     assert.equal(mod.isParallelSafeToolCall({ function: { name: 'click_ax', arguments: '{"ref_id":"ref_1"}' } }, allowed), false);
+    // Custom skills may use these names for stateful jobs. Advertising one does not make it safe.
+    for (const name of ['memory_search', 'scratchpad_read', 'read_local_file']) {
+      assert.equal(mod.isParallelSafeToolCall({ function: { name, arguments: '{}' } }, new Set([name])), false);
+    }
     assert.equal(mod.isParallelSafeToolCall({ function: { name: 'research_url', arguments: '{"url":"https://b.com"}' } }, allowed), true);
   });
 
@@ -102,6 +106,12 @@ for (const build of ['chrome', 'firefox']) {
     assert.equal(req.state.sources.includes('[object Object]'), false);
     assert.match(req.state.sources, /Docs A/);
     assert.match(req.state.sources, /Paywall/);
+    const dataSources = mod.buildResearchTriageRequest('Find X', [
+      { toolName: 'fetch_url', result: { success: true, json: '{"liters":42}' } },
+      { toolName: 'fetch_url', result: { success: true, matches: [{ text: 'Found in the appendix' }] } },
+    ], {});
+    assert.match(dataSources.state.sources, /liters/);
+    assert.match(dataSources.state.sources, /Found in the appendix/);
     assert.equal(req.questions.source_0.type, 'choice');
     assert.deepEqual(Object.keys(req.questions.source_0.criteria), ['relevant', 'duplicate', 'irrelevant', 'blocked_or_paywall']);
 
@@ -205,6 +215,153 @@ for (const build of ['chrome', 'firefox']) {
     assert.deepEqual(toolMsgs.map(m => m.tool_call_id), ['c1', 'c2', 'c3'], 'tool results must stay in exact call order');
     assert.match(toolMsgs[0].content, /"verdict":"relevant"/);
     assert.match(toolMsgs[1].content, /"verdict":"duplicate"/);
+  });
+
+
+  test(`${build}: parallel cancellation retains completed, in-flight and queued calls separately`, async () => {
+    const { Agent } = await import(`../src/${build}/src/agent/agent.js`);
+    const provider = { model: 'test', supportsVision: false };
+    const agent = new Agent({ provider });
+    const abort = new AbortController();
+    agent._runAbortSignal = () => abort.signal;
+    agent._currentUrl = async () => 'https://example.com';
+    agent._skipPermissionGate = true;
+    const calls = Array.from({ length: 8 }, (_, i) => ({
+      id: String(i), function: { name: 'fetch_url', arguments: JSON.stringify({ url: 'https://example.com/' + i }) },
+    }));
+    // One read returns before Stop, while five other requests wait on their responses.
+    // A sixth active lane can take #6 after #0 finishes. #7 must still be queued.
+    agent.executeTool = async (_tab, _name, args) => {
+      if (args.url.endsWith('/0')) return { success: true, text: 'receipt from source 0' };
+      if (args.url.endsWith('/6')) queueMicrotask(() => abort.abort());
+      await new Promise(resolve => abort.signal.addEventListener('abort', resolve, { once: true }));
+      throw abort.signal.reason;
+    };
+    const messages = [], updates = [];
+    await assert.rejects(agent._executeToolBatch(401, calls, messages, (type, data) => updates.push({ type, data }),
+      provider, '', new Set(['fetch_url']), 1), { name: 'AbortError' });
+    assert.deepEqual(messages.map(m => m.tool_call_id), calls.map(call => call.id));
+    const results = updates.filter(u => u.type === 'tool_result').map(u => u.data);
+    assert.deepEqual(results.map(u => u.callId), calls.map(call => call.id));
+    assert.deepEqual(results[0].result, { success: true, text: 'receipt from source 0' });
+    for (const { result } of results.slice(1, 7)) {
+      assert.equal(result.outcomeUnknown, true);
+      assert.notEqual(result.noDispatch, true);
+    }
+    assert.equal(results[7].result.noDispatch, true);
+    assert.ok(messages.every(m => m.content.startsWith('<untrusted_page_content')));
+  });
+
+  test(`${build}: a durable interactive checkpoint covers all concurrent reads`, async () => {
+    const { Agent } = await import(`../src/${build}/src/agent/agent.js`);
+    const { RunUiJournal } = await import(`../src/${build}/src/run-ui-journal.js`);
+    const provider = { model: 'test', supportsVision: false };
+    const calls = ['fetch_url', 'research_url'].map((name, i) => ({
+      id: String(i), function: { name, arguments: JSON.stringify({ url: 'https://example.com/' + i }) },
+    }));
+    for (const durable of [false, true]) {
+      const journal = new RunUiJournal();
+      const tab = 402, requestId = 'parallel-test';
+      journal.begin(tab, requestId);
+      const agent = new Agent({ provider });
+      agent._skipPermissionGate = true;
+      agent._currentUrl = async () => 'https://example.com';
+      agent._actionGuardsEnabled = () => true;
+      agent._persistNow = async () => ({ ok: true });
+      const features = [];
+      let classifications = 0;
+      agent._jevSettings = async (_tab, _provider, feature) => {
+        features.push(feature);
+        return feature === 'classifications' ? null : { decisionConfig: { enabled: true } };
+      };
+      agent.evaluateSystemOne = async () => { classifications++; return {}; };
+      let dispatched = 0, active = 0, peak = 0, checkpoints = 0, settled = 0;
+      agent.executeTool = async () => {
+        assert.equal(journal.get(tab).pendingToolCall?.name, 'fetch_url');
+        dispatched++;
+        peak = Math.max(peak, ++active);
+        await new Promise(resolve => setTimeout(resolve, 5));
+        active--;
+        return { success: true, text: 'read' };
+      };
+      const messages = [];
+      const outcome = await agent._executeToolBatch(tab, calls, messages,
+        (type, data) => journal.record(tab, requestId, type, data), provider, '', new Set(['fetch_url', 'research_url']), 1, {
+          parallelReadCheckpoints: true,
+          beforeConsequentialTool: async ({ name }) => {
+            assert.equal(journal.get(tab).pendingToolCall?.name, name);
+            checkpoints++;
+            return durable;
+          },
+          afterConsequentialTool: async ({ name }) => {
+            assert.equal(messages.filter(m => m.role === 'tool').length, 2);
+            journal.settleToolCall(tab, requestId, name);
+            settled++;
+          },
+        });
+      assert.equal(checkpoints, 1);
+      assert.equal(dispatched, durable ? 2 : 0);
+      assert.equal(settled, durable ? 1 : 0);
+      if (durable) {
+        assert.equal(peak, 2);
+        assert.deepEqual(features, ['classifications']);
+        assert.equal(classifications, 0);
+        assert.equal(journal.get(tab).pendingToolCall, null);
+        assert.deepEqual(journal.get(tab).events.filter(event => event.type === 'tool_result').map(event => event.data.callId), ['0', '1']);
+      } else {
+        assert.equal(outcome.status, 'persistence_degraded');
+        assert.ok(messages.every(m => JSON.parse(m.content).noDispatch === true));
+      }
+    }
+  });
+
+  test(`${build}: single-operation checkpoints serialize scheduled network reads`, async () => {
+    const { Agent } = await import(`../src/${build}/src/agent/agent.js`);
+    const provider = { model: 'test', supportsVision: false };
+    const agent = new Agent({ provider });
+    agent._currentUrl = async () => 'https://example.com';
+    agent._skipPermissionGate = true;
+    agent._ensureGateSetting = async () => true;
+    agent._persistNow = async () => ({ ok: true });
+    agent._actionGuardsEnabled = () => true;
+    const calls = ['fetch_url', 'research_url'].map((name, i) => ({
+      id: String(i), function: { name, arguments: JSON.stringify({ url: 'https://example.com/' + i }) },
+    }));
+    const events = [];
+    agent.executeTool = async (_tab, name) => { events.push('sent ' + name); return { success: true, text: 'read' }; };
+    const messages = [];
+    const outcome = await agent._executeToolBatch(404, calls, messages, () => {}, provider, '', new Set(['fetch_url', 'research_url']), 1, {
+      scheduledRun: true,
+      beforeConsequentialTool: async ({ name }) => { events.push('save ' + name); return name === 'fetch_url'; },
+      afterConsequentialTool: async ({ name }) => { events.push('settled ' + name); },
+    });
+    assert.equal(outcome.status, 'persistence_degraded');
+    assert.deepEqual(events, ['save fetch_url', 'sent fetch_url', 'settled fetch_url', 'save research_url']);
+    assert.equal(JSON.parse(messages.find(m => m.tool_call_id === '1').content).noDispatch, true);
+  });
+
+  test(`${build}: repeated network reads after a timed-out clarification return to the user`, async () => {
+    const { Agent } = await import(`../src/${build}/src/agent/agent.js`);
+    const provider = { model: 'test', supportsVision: false };
+    const agent = new Agent({ provider });
+    agent._skipPermissionGate = true;
+    agent._currentUrl = async () => 'https://example.com';
+    agent._persist = () => {};
+    agent._persistNow = async () => ({ ok: true });
+    agent.executeTool = () => assert.fail('blocked operation was dispatched');
+    const tab = 403;
+    await agent._recordClarificationAuthorization(tab, 'timeout');
+    for (const attempt of [1, 2]) {
+      const calls = [0, 1].map(i => ({
+        id: attempt + '-' + i, function: { name: 'fetch_url', arguments: JSON.stringify({ url: 'https://example.com/' + i }) },
+      }));
+      const messages = [];
+      const outcome = await agent._executeToolBatch(tab, calls, messages, () => {}, provider, '', new Set(['fetch_url']), attempt);
+      assert.equal(outcome.action, attempt === 1 ? 'continue' : 'return');
+      if (attempt === 2) assert.equal(outcome.status, 'clarification_required');
+      assert.equal(JSON.parse(messages[0].content).clarificationAuthorizationRequired, true);
+      assert.equal(JSON.parse(messages[1].content).skipped, true);
+    }
   });
 
   test(`${build}: researchUrl enforces MAX_CONCURRENT_RESEARCH_TABS = 4 semaphore`, async () => {

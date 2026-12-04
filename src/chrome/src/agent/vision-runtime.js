@@ -1687,11 +1687,13 @@ export function installVisionRuntime(AgentClass, { trace = null } = {}) {
   };
 
   /** Returns the active epoch's latest live frame adapted for Stage-1 vision decisions (PNG/JPEG re-encode if needed). */
-  proto._visionLatestDecisionFrame = async function _visionLatestDecisionFrame(tabId, capabilities = null) {
+  proto._visionLatestDecisionFrame = async function _visionLatestDecisionFrame(tabId, capabilities = null, { viewportOnly = false } = {}) {
     const session = this._visionSessions?.get(tabId);
     if (!session || session.observationFailed === true) return null;
     const hasLiveKeyframe = !!session.keyframe && !!session.images?.has?.(session.keyframe.id);
     const isLiveFrame = candidate => !!candidate
+      // Set-of-Mark candidates use top-level viewport CSS coordinates, even after the main model zoomed.
+      && (!viewportOnly || candidate.kind !== 'zoom')
       && candidate.epoch === session.epoch
       && (candidate.id ? !!session.images?.has?.(candidate.id) : hasLiveKeyframe);
     const frame = isLiveFrame(session.latestDecisionFrame)
@@ -1743,7 +1745,9 @@ export function installVisionRuntime(AgentClass, { trace = null } = {}) {
   /** Collect visible, interactive DOM candidates in viewport CSS coords for Set-of-Mark routing. */
   proto._visionLatestDecisionTargets = async function _visionLatestDecisionTargets(tabId) {
     try {
-      const probe = await this._visionDomProbe?.(tabId, { listCandidates: true });
+      // Hit-test the same UI the screenshot showed, including page controls underneath WebBrain's Stop button.
+      const probe = await this._withIndicatorsHidden(tabId, () => this._visionBounded(tabId, 'decision target probe',
+        () => this._visionDomProbe(tabId, { listCandidates: true })));
       return {
         candidates: Array.isArray(probe?.candidates) ? probe.candidates : [],
         meta: probe?.candidatesMeta || null,

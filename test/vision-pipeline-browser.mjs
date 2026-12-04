@@ -502,6 +502,41 @@ test('content-script vision input (Firefox path) marks the element at the point 
   }
 });
 
+for (const [build, browserType] of [['chrome', chromium], ['firefox', firefox]]) {
+  test(`${build}: Set-of-Mark candidates include the page control under the active Stop button`, async () => {
+    const browser = await browserType.launch();
+    const apiName = build === 'chrome' ? 'chrome' : 'browser';
+    const previousApi = globalThis[apiName];
+    try {
+      const page = await browser.newPage({ viewport: { width: 1000, height: 700 } });
+      await page.setContent('<button style="position:fixed;left:50%;bottom:20px;transform:translateX(-50%);width:120px;height:40px">Continue</button>');
+      await page.evaluate(name => {
+        const api = window[name] ||= {};
+        api.runtime = { onMessage: { addListener(listener) {
+          window.sendIndicatorMessage = message => new Promise(resolve => listener(message, {}, resolve));
+        } } };
+      }, apiName);
+      await page.addScriptTag({ path: path.join(ROOT, 'src', build, 'src/content/agent-visual-indicator.js') });
+      const sendMessage = (_tab, message) => page.evaluate(msg => window.sendIndicatorMessage(msg), message);
+      await sendMessage(1, { type: 'WB_SHOW_AGENT_INDICATORS' });
+      const stopCoversPage = () => !!document.elementFromPoint(500, 660)?.closest('#webbrain-agent-stop-button');
+      await page.waitForFunction(stopCoversPage);
+      const { Agent } = await import(`../src/${build}/src/agent/agent.js`);
+      const { visionDomProbeExpression } = await import(`../src/${build}/src/agent/vision-dom-probe.js`);
+      globalThis[apiName] = { tabs: { sendMessage } };
+      const agent = new Agent({});
+      agent._visionPlatformDomProbe = (_tab, request) => page.evaluate(visionDomProbeExpression(request));
+      const result = await agent._visionLatestDecisionTargets(1);
+      assert.deepEqual(result.candidates.map(c => c.label), ['Continue']);
+      assert.deepEqual([result.candidates[0].cx, result.candidates[0].cy], [500, 660]);
+      await page.waitForFunction(stopCoversPage);
+    } finally {
+      globalThis[apiName] = previousApi;
+      await browser.close();
+    }
+  });
+}
+
 // WebBrain's own Stop button sits at the bottom centre while a run is active
 // and is hidden in every screenshot, so the model aims at the page under it.
 // Firefox's vision input (synthetic, or marked for trusted input) must reach
