@@ -53437,7 +53437,7 @@ Rules: no prose intro, no conclusion, no "this screenshot shows...", no layout d
         // the provider just rejected. Swap its superseded browser observations
         // (the same kinds feedback compaction replaces) for the new text ones.
         pendingVisionFallbackMessages = [
-          ...pendingVisionFallbackMessages.filter(message => !['page_feedback', 'page_feedback_capture', 'page_action_observation']
+          ...pendingVisionFallbackMessages.filter(message => !['page_feedback', 'page_feedback_capture', 'page_action_observation', 'vision_focused_editor']
             .includes(message?.webbrainAppOwnedKind)),
           ...messages.filter(message => !messagesBeforeFeedback.has(message) && !this._messagesContainImageBlocks([message])),
         ];

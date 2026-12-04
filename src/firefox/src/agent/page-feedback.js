@@ -22,7 +22,7 @@ const AGENT_NAVIGATION_COMMIT_WAIT_MS = 300;
 // How long a same-document Back/Forward update waits for its frame monitor's
 // page-initiated reading before the user attribution simply stands.
 const PAGE_TRAVERSAL_ATTRIBUTION_MS = 500;
-const FEEDBACK_MESSAGE_KINDS = new Set(['page_feedback', 'page_feedback_capture', 'page_action_observation', 'page_feedback_recovery']);
+const FEEDBACK_MESSAGE_KINDS = new Set(['page_feedback', 'page_feedback_capture', 'page_action_observation', 'vision_focused_editor', 'page_feedback_recovery']);
 const TERMINAL_TOOLS = new Set(['done', 'done_json']);
 const dispatchOwners = new Map();
 const clean = (value, limit = 240) => String(value ?? '').replace(/[\u0000-\u001f]/g, ' ').slice(0, limit);
@@ -53,13 +53,6 @@ const askRelevantFeedback = events => events.filter(event => !['scroll', 'select
 const visionScreenFeedback = events => !!events?.length && events.every(event => isAutomaticPageFeedbackEvent(event)
   || (event?.kind === 'resize' && ['page', 'unknown'].includes(event.source)));
 
-function invalidateVisionDecisionFrame(agent, tabId) {
-  const vision = agent._visionSessions?.get(tabId);
-  if (!vision) return;
-  vision.latestDecisionFrame = null;
-  vision.latestViewportDecisionFrame = null;
-  vision.forceKeyframe = true;
-}
 // A scroll is fenced on the top document the model saw. Vision mode's wheel
 // (scroll_at) goes through CDP rather than the page monitor, so it needs that
 // document only when the monitor reported one (the URL check still applies).
@@ -689,7 +682,7 @@ export const pageFeedbackMethods = {
     if (feedback.source === 'agent') {
       if (feedback.kind === 'resize') {
         const session = this._jevSessions?.get(tabId);
-        if (frameId === 0) invalidateVisionDecisionFrame(this, tabId);
+        if (frameId === 0) this._visionSessions?.get(tabId)?.retireKeyframe();
         if (session) {
           if (this._visionRunState?.(tabId)?.active !== true) session.disabled = true;
           session.queue = []; session.snapshot = null;
@@ -773,7 +766,7 @@ export const pageFeedbackMethods = {
         parentFrameId: Number.isSafeInteger(details.parentFrameId) ? details.parentFrameId : undefined });
       if (frameId === 0) {
         this._jevSessions?.get(details.tabId)?.resetDocument?.();
-        invalidateVisionDecisionFrame(this, details.tabId);
+        this._visionSessions?.get(details.tabId)?.retireKeyframe();
         run.frames.clear(); clearGestureLeases(run); run.documents.clear();
         run.documents.set(0, { id: details.documentId || '', url: details.url || '', parentFrameId: -1 });
       }
@@ -1052,7 +1045,7 @@ export const pageFeedbackMethods = {
     const session = this._jevSessions?.get(tabId);
     const visionResize = stored.kind === 'resize' && stored.frameId === 0
       && ['page', 'unknown'].includes(stored.source) && this._visionRunState?.(tabId)?.active === true;
-    if (visionResize) invalidateVisionDecisionFrame(this, tabId);
+    if (visionResize) this._visionSessions?.get(tabId)?.retireKeyframe();
     if (!isAutomaticPageFeedbackEvent(stored) && !visionResize && !(sameArrival && stored.source === 'unknown')) {
       run.jevInterrupted = true;
       if (session) session.disabled = true;
@@ -1407,13 +1400,15 @@ export const pageFeedbackMethods = {
     // a new recipient to a model decision that still saw the previous one.
     const actionCaptureStarted = Date.now();
     const visionActive = Array.isArray(messages) && this._visionRunState?.(tabId)?.active === true;
-    const clearActionObservation = () => {
+    const clearActionObservation = (clearTree = true) => {
       for (let index = messages.length - 1; index >= 0; index--) {
-        if (messages[index]?.webbrainAppOwnedKind === 'page_action_observation') messages.splice(index, 1);
+        const kind = messages[index]?.webbrainAppOwnedKind;
+        if (kind === 'vision_focused_editor' || (clearTree && kind === 'page_action_observation')) messages.splice(index, 1);
       }
     };
-    // A focus cue expires even if this capture fails or has no registered frame.
-    if (visionActive) clearActionObservation();
+    // A focus cue is valid for one decision, including when the next one uses
+    // the AX tools and its capture fails. AX keeps its last tree until a new one succeeds.
+    if (Array.isArray(messages)) clearActionObservation(visionActive);
     let actionCaptureStatus = 'unavailable', actionTargetCount = 0, actionMonitoringRelaxed = false;
     // Adapter proof is private and app-owned; unsupported pages return no
     // preparation. Keep its owner bound across the same capture await.
@@ -1481,7 +1476,7 @@ export const pageFeedbackMethods = {
               const cue = '[BROWSER STATE: A text editor is already focused. '
                 + `Its center is ${xPercent}% from the left and ${yPercent}% from the top of the full viewport. `
                 + 'If that is the intended field, call type_text directly.]';
-              messages.push(this._ownedFeedbackMessage(run, cue, 'page_action_observation'));
+              messages.push(this._ownedFeedbackMessage(run, cue, 'vision_focused_editor'));
             }
           } else {
             clearActionObservation();
@@ -1740,7 +1735,7 @@ export const pageFeedbackMethods = {
 
   _compactPageFeedbackMessages(messages) {
     for (let index = messages.length - 1; index >= 0; index--) {
-      if (['page_feedback', 'page_feedback_capture', 'page_action_observation'].includes(messages[index]?.webbrainAppOwnedKind)) messages.splice(index, 1);
+      if (['page_feedback', 'page_feedback_capture', 'page_action_observation', 'vision_focused_editor'].includes(messages[index]?.webbrainAppOwnedKind)) messages.splice(index, 1);
     }
   },
 

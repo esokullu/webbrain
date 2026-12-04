@@ -2447,10 +2447,12 @@
       return { ready: false, runToken, documentToken, reason: 'context_changed' };
     }
     const focusTarget = deepActiveElement();
-    const focusedTargetAvailable = targets.has(focusTarget);
+    const focusedBinding = targets.get(focusTarget);
+    const focusedTargetAvailable = !!focusedBinding;
     let focusedEditor;
     if (params.includeFocusedEditor === true && focusedTargetAvailable && textEntryField(focusTarget)
-        && focusTarget.contains(targets.get(focusTarget).hit)) {
+        && (focusTarget.matches('input,textarea') || !focusTarget.parentElement?.isContentEditable)
+        && focusTarget.contains(focusedBinding.hit)) {
       // Only describe an editor the screenshot can show. A keyboard-only
       // certificate may still type safely beneath an overlay, but supplies no visual cue.
       const rect = focusTarget.getBoundingClientRect();

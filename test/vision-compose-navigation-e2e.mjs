@@ -182,11 +182,15 @@ async function firefoxDriver(t) {
     { stdio: ['ignore', 'pipe', 'pipe'], windowsHide: true },
   );
   const session = new BidiSession();
-  const closed = new Promise((r) => child.once('exit', r));
+  const closed = new Promise((resolve) => child.once('close', resolve));
+  let startupError;
+  child.once('error', (error) => {
+    startupError = error;
+  });
   t.after(async () => {
     await session.send('browser.close', {}).catch(() => {});
     await session.close().catch(() => {});
-    if (child.exitCode === null && child.signalCode === null) {
+    if (child.pid && child.exitCode === null && child.signalCode === null) {
       await Promise.race([closed, delay(2000)]);
       if (child.exitCode === null && child.signalCode === null) child.kill();
     }
@@ -199,10 +203,13 @@ async function firefoxDriver(t) {
   let output = '';
   child.stdout.on('data', (d) => (output += d));
   child.stderr.on('data', (d) => (output += d));
-  const port = await until(
-    () => /WebDriver BiDi listening on ws:\/\/127\.0\.0\.1:(\d+)/.exec(output)?.[1],
-    'Firefox BiDi',
-  );
+  const port = await until(() => {
+    if (startupError) throw startupError;
+    if (child.exitCode !== null || child.signalCode !== null) {
+      throw new Error(`Firefox exited before starting BiDi (${child.signalCode || child.exitCode})`);
+    }
+    return /WebDriver BiDi listening on ws:\/\/127\.0\.0\.1:(\d+)/.exec(output)?.[1];
+  }, 'Firefox BiDi');
   await session.connect(Number(port));
   await session.send('webExtension.install', { extensionData: { type: 'path', path: resolve('src/firefox') } });
   const contexts = async () => (await session.send('browsingContext.getTree', {})).contexts;

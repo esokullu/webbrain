@@ -89,6 +89,15 @@ for (const build of ['chrome', 'firefox']) {
       assert.equal(buttonFocus.focusedTargetAvailable, true);
       assert.equal(buttonFocus.focusedEditor, undefined);
 
+      await page.locator('#editor').evaluate(editor => {
+        const button = document.createElement('button');
+        button.textContent = 'Formatting';
+        editor.append(button);
+        button.focus();
+      });
+      assert.equal(await page.evaluate(() => document.activeElement.isContentEditable), true);
+      assert.equal((await observe()).focusedEditor, undefined, 'A button inside the editing host inherits contenteditable');
+      await page.locator('#editor button').evaluate(button => button.remove());
       await page.locator('#editor').focus();
       const snapshot = await observe();
       const rect = await page.locator('#editor').boundingBox();
@@ -609,7 +618,8 @@ for (const [build, launcher] of [['chrome', chromium], ['firefox', firefox]]) {
           }
           background.append(region);
         }
-        document.body.append(background);
+        document.body.prepend(background);
+        document.getElementById('editor').focus();
       });
       const measurement = await page.evaluate(async () => {
         const generate = window.__generateAccessibilityTree;
@@ -620,13 +630,14 @@ for (const [build, launcher] of [['chrome', chromium], ['firefox', firefox]]) {
           finally { treeMs += performance.now() - start; }
         };
         const start = performance.now();
-        const snapshot = await deliver('page_monitor_capture_model', { includeTree: true });
+        const snapshot = await deliver('page_monitor_capture_model', { includeTree: true, includeFocusedEditor: true });
         return { snapshot, elapsed: performance.now() - start, treeMs,
           editorRef: __wb_ax_ref(document.getElementById('editor')),
           backgroundRef: __wb_ax_ref(document.getElementById('background-0-0')) };
       });
       console.log(JSON.stringify({ build, captureMs: Math.round(measurement.elapsed), treeMs: Math.round(measurement.treeMs), backgroundControls: 2000 }));
       assert.equal(measurement.snapshot.ready, true);
+      assert.ok(measurement.snapshot.focusedEditor, 'The visible editor remains identifiable after 2,000 earlier controls');
       assert.ok(measurement.elapsed < 3000, `One model observation must remain responsive: ${measurement.elapsed}ms`);
       const validateTarget = ref_id => page.evaluate(({ snapshotToken, ref_id }) => deliver('page_monitor_validate_model', {
         snapshotToken, tool: 'click_ax', ref_id,

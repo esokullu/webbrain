@@ -185,6 +185,62 @@ for (const build of (process.env.VISION_BUILDS || 'chrome,firefox').split(',')) 
   const imageCount = message => (Array.isArray(message.content) ? message.content.filter(block => block.type === 'image_url').length : 0);
   const textOf = message => (Array.isArray(message.content) ? message.content.filter(block => block.type === 'text').map(block => block.text).join('\n') : String(message.content || ''));
 
+  for (const kind of ['keyframe', 'patch', 'zoom']) {
+    test(`${build}: a ${kind} still encoding when the screen is retired cannot publish old pixels`, async () => {
+      const { agent, scene } = runAgent(() => assert.fail('No model request is needed'));
+      const tab = nextTab++, messages = [];
+      await agent._claimRunEntry(tab, 'interactive');
+      try {
+        agent._runModeOverrides.set(tab, 'act');
+        await agent._visionEnsureKeyframe(tab, messages, () => {});
+        const session = agent._visionSessions.get(tab), oldId = session.keyframe.id;
+        const encoding = Promise.withResolvers(), release = Promise.withResolvers();
+        const encode = agent._visionEncodeRegion;
+        const staleImage = 'data:image/png;base64,c3RhbGU=';
+        let attempts = 0;
+        agent._visionEncodeRegion = async (...args) => {
+          const encoded = await encode(...args);
+          if (++attempts === 1) {
+            encoding.resolve(args[1]);
+            await release.promise;
+            return { ...encoded, dataUrl: staleImage };
+          }
+          return encoded;
+        };
+        messages.length = 0;
+        scene.rects.push({ x: 600, y: 500, w: 56, h: 56, color: [32, 32, 32] });
+        if (kind === 'keyframe') session.forceKeyframe = true;
+        const publishing = kind === 'zoom'
+          ? agent._executeVisionTool(tab, 'zoom', { x: 80, y: 80, width: 160, height: 160 })
+          : agent._visionObserveAfterBatch(tab, messages, () => {}, { force: true });
+        const region = await Promise.race([encoding.promise, publishing.then(() => assert.fail('No encode started'))]);
+        assert.equal(!!region, kind === 'patch', 'Exercise the actual encoding branch');
+        if (kind === 'patch') {
+          agent._queuePageFeedback(tab, { source: 'unknown', kind: 'resize', frameId: 0 });
+        } else {
+          agent.observePageNavigation({ tabId: tab, frameId: 0, documentId: 'replacement', url: scene.url }, 'committed');
+        }
+        assert.equal(session.keyframe, null);
+        assert.equal(session.images.has(oldId), false);
+        release.resolve();
+        const result = await publishing;
+        assert.ok(!JSON.stringify(messages).includes(staleImage));
+        assert.ok(!JSON.stringify(session.latestDecisionFrame).includes(staleImage));
+        assert.equal(session.pendingZooms.length, 0);
+        if (kind === 'zoom') {
+          assert.equal(result.noDispatch, true);
+          assert.equal(session.latestViewportDecisionFrame, null);
+        } else {
+          assert.equal(attempts, 2);
+          assert.equal(result.kind, 'keyframe');
+          assert.equal(session.latestViewportDecisionFrame.id, session.keyframe.id);
+          assert.notEqual(session.keyframe.id, oldId);
+          assert.equal(imageCount(messages.at(-1)), 1, 'Only the fresh retry is published');
+        }
+      } finally { agent._releaseRunEntry(tab); }
+    });
+  }
+
   for (const streaming of [false, true]) {
     const label = `${build}${streaming ? ' (streaming)' : ''}`;
 
@@ -194,6 +250,7 @@ for (const build of (process.env.VISION_BUILDS || 'chrome,firefox').split(',')) 
       const ctx = runAgent((step, messages) => {
         cues.push(messages.map(textOf).filter(text => text.includes('A text editor is already focused')));
         if (step < 3) return { toolCalls: [call('take_screenshot', {})] };
+        if (step === 3) return { toolCalls: [call('click_at', { x: 300, y: 200 })] };
         return { content: 'Finished.' };
       });
       ctx.agent._enrichUserMessageWithCurrentPage = async (_tab, _messages, content) => {
@@ -204,21 +261,21 @@ for (const build of (process.env.VISION_BUILDS || 'chrome,firefox').split(',')) 
       const original = api.tabs.sendMessage;
       t.mock.method(api.tabs, 'sendMessage', async (id, message, options) => {
         if (message.action !== 'page_monitor_capture_model') return original.call(api.tabs, id, message, options);
-        assert.equal(message.params.includeFocusedEditor, true);
         captures++;
-        if (captures === 2) return { ready: false };
+        if (captures === 2 || !message.params.includeFocusedEditor) return { ready: false };
         return {
           ready: true, runToken: message.params.runToken, documentToken: 'content-1', snapshotToken: 'snapshot-' + captures,
           targetCount: 1, focusedTargetAvailable: true,
-          focusedEditor: captures === 1 ? { xPercent: 32, yPercent: 40, label: 'PRIVATE EDITOR' } : undefined,
+          focusedEditor: { xPercent: 32, yPercent: 40, label: 'PRIVATE EDITOR' },
           page: { success: true, url: PAGE, pageContent: 'PRIVATE EDITOR' },
         };
       });
-      await runLoop(ctx.agent, tab, streaming);
-      assert.ok(cues.length >= 3);
-      assert.equal(cues[0].length, 1);
+      const restore = blockChooser(ctx);
+      try { await runLoop(ctx.agent, tab, streaming); } finally { restore(); }
+      assert.deepEqual(cues.slice(0, 4).map(matches => matches.length), [1, 0, 1, 0]);
       assert.match(cues[0][0], /32% from the left and 40% from the top.*call type_text directly/);
-      assert.ok(cues.slice(1).every(matches => matches.length === 0), 'Expired cues must be removed even when the new capture fails');
+      assert.ok(ctx.requests[3].tools.includes('upload_file') && !ctx.requests[3].tools.includes('click_at'),
+        'The first AX handoff must drop the previous Vision cue even when it cannot capture a replacement tree');
       assert.ok(ctx.requests.every(request => !request.messages.some(message => textOf(message).includes('PRIVATE EDITOR'))));
     });
 
