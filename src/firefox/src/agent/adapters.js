@@ -17659,6 +17659,8 @@ const ADAPTERS = [
 - @mentions trigger an autocomplete dropdown — type @ + a few letters, pick from the list. Pinging the wrong person is a real social cost; verify the suggestion before submit.
 - Slash commands (/, then command name); per-server bots add their own. The command list popup appears as you type /.
 - Message input is a contenteditable div (rich text). Use set_field or click + type_text. Enter sends by default; Shift+Enter inserts a newline.
+- Forum channels (e.g. showcase/help channels showing a "New Post" button and post cards) open a split-pane post composer with a separate "Post Title" textarea, message body editor, tags, and "Post" button — \`chat_observe\` returns \`chat_root_unverified\` on forum views, so click and type into the title/body fields directly instead of calling \`chat_observe\`.
+- When composing a post or message that references external URLs, read those URLs with \`fetch_url\` or \`research_url\` rather than \`navigate\` on the Discord tab, which discards unsaved drafts.
 - Threads (replies branching from a message) live inside channels; opening one reveals a side pane.
 - Reactions appear on hover for each message; the smiley + button on hover opens the emoji picker. Reveal-on-hover affordances — use \`hover\` if the model can't see the buttons.
 - 2FA, security tokens, payment / Nitro flows should be surfaced to the user — high-stakes.`,

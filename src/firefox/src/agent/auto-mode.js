@@ -34,6 +34,7 @@ import { GENERATIVE_MEDIA_SETUP_NOTE, GENERATIVE_MEDIA_TIER_NOTE, imageGenAvaila
 export const AUTO_MODE = 'auto';
 export const RUN_MODES = Object.freeze(['ask', 'act', 'dev']);
 export const AUTO_MODE_ROUTE_GRACE_MS = 250;
+export const AUTO_MODE_REMOTE_ROUTE_GRACE_MS = 1200;
 export const REQUEST_ACTION_MODE_TOOL_NAME = 'request_action_mode';
 
 export const isRunMode = mode => RUN_MODES.includes(mode);

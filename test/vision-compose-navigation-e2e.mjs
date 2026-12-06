@@ -428,6 +428,7 @@ for (const [name, driver] of [
         askBeforeConsequentialActions: false,
         leanMode: 'on',
         decisionMode: 'auto',
+        v50DecisionBackbone: true,
       });
       assert.equal(
         (

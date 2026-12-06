@@ -2170,6 +2170,9 @@
       ? window.__wb_native_chat_read_target?.(params.nativeChatOwner) : null;
     const priorityTarget = readonlyPreparation?.target || nativeReadTarget?.target || (params.actionTarget && typeof params.actionTarget === 'object'
       ? modelTarget(params.actionTarget) : null);
+    const activeFocusCandidate = deepActiveElement();
+    const activeEditor = activeFocusCandidate instanceof Element && !ignored(activeFocusCandidate) && textEntryField(activeFocusCandidate)
+      ? activeFocusCandidate : null;
     const uploadTargets = new Map();
     for (const selector of Array.isArray(params.uploadTargets) ? params.uploadTargets.slice(0, 8) : []) {
       if (typeof selector !== 'string' || !selector || selector.length > 4096) continue;
@@ -2235,6 +2238,33 @@
             if (!targetTree?.error && typeof targetTree?.pageContent === 'string') {
               const targetPrefix = '\n[CURRENT EXACT ACTION TARGET]\n';
               page.pageContent += targetPrefix + boundedTreeText(targetTree, 1000, page.pageContent.length + targetPrefix.length);
+            }
+          }
+        }
+        // Deep split-pane SPAs (e.g. Discord forum drawers) can exhaust the 6k
+        // prefix on navigation rails before reaching the active text editor.
+        // Observe the focused editor's semantic owner scope so selectorless
+        // type_text/press_keys remain bound and certified across passive churn.
+        const focusInsideActiveDialog = !dialogRoots.length || dialogRoots.some(dialog => dialog.contains(activeEditor));
+        if (activeEditor && activeEditor !== priorityTarget && focusInsideActiveDialog) {
+          const editorRef = window.__wb_ax_ref?.(activeEditor);
+          const editorFootprint = actionFootprint(activeEditor, null) || actionFootprint(activeEditor, null, { keyboard: true });
+          const scope = editorFootprint?.scope || activeEditor.closest(entityOwnerSelector) || activeEditor;
+          const scopeRef = window.__wb_ax_ref?.(scope);
+          const isObserved = ref => !!ref && observedRefs.some(record => record.ref === ref && record.end <= page.pageContent.length);
+          if (editorRef && (!isObserved(editorRef) || (scopeRef && !isObserved(scopeRef)))) {
+            const scopedLimit = scope === activeEditor ? 2000 : 2500;
+            const scoped = scopeRef ? window.__generateAccessibilityTree('visible', 15, scopedLimit, scopeRef) : null;
+            if (scoped && !scoped.error && typeof scoped.pageContent === 'string') {
+              const prefix = '\n\n[CURRENT FOCUSED ACTION CONTEXT]\n';
+              page.pageContent += prefix + boundedTreeText(scoped, scopedLimit, page.pageContent.length + prefix.length);
+              if (scope !== activeEditor && !isObserved(editorRef)) {
+                const targetTree = window.__generateAccessibilityTree('visible', 15, 1000, editorRef);
+                if (!targetTree?.error && typeof targetTree?.pageContent === 'string') {
+                  const targetPrefix = '\n[CURRENT FOCUSED ACTION TARGET]\n';
+                  page.pageContent += targetPrefix + boundedTreeText(targetTree, 1000, page.pageContent.length + targetPrefix.length);
+                }
+              }
             }
           }
         }
@@ -2420,6 +2450,7 @@
     // and seeds its original identity before a large page consumes the budget.
     // The rejected previous model call never receives this fresh certificate.
     if (priorityTarget) captureTarget(priorityTarget);
+    if (activeEditor && activeEditor !== priorityTarget) captureTarget(activeEditor);
     // A successful file inventory belongs to a later decision. Re-resolve its
     // bounded exact selectors in this same current observation, before a deep
     // document can exhaust the general scan; discovery never dispatches files.
