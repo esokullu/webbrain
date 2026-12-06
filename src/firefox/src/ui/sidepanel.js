@@ -2443,6 +2443,64 @@ composerModePickerReady = true;
 renderPermissionGateControl();
 renderComposerModePicker();
 
+// --- Decision-model backbone switch (the lightning bolt left of the "!") ---
+// V50 makes the decision model the backbone for each browser step, but it is
+// optional: when this is off the agent keeps the older, stable method even with
+// Compass. It is always off by default and can only be turned on while a managed
+// WebBrain / WebBrain Compass provider is selected. The choice is stored under
+// V50_DECISION_BACKBONE_KEY; background.js reads it into runOptions.v50AxRouter
+// for every chat, so an off switch forces the standard path.
+const V50_DECISION_BACKBONE_KEY = 'v50DecisionBackbone';
+const V50_DECISION_BACKBONE_PROVIDERS = ['webbrain_cloud', 'webbrain_cloud_max'];
+const decisionBackboneBtn = document.getElementById('btn-decision-backbone');
+let decisionBackboneActive = false;
+
+function decisionBackboneAvailable() {
+  return V50_DECISION_BACKBONE_PROVIDERS.includes(selectedProviderId);
+}
+
+function renderDecisionBackboneControl() {
+  if (!decisionBackboneBtn) return;
+  const available = decisionBackboneAvailable();
+  // Leaving a managed provider drops the backbone back to the stable method.
+  if (!available && decisionBackboneActive) {
+    decisionBackboneActive = false;
+    void browser.storage.local.set({ [V50_DECISION_BACKBONE_KEY]: false }).catch(() => {});
+  }
+  decisionBackboneBtn.classList.toggle('is-active', decisionBackboneActive);
+  decisionBackboneBtn.setAttribute('aria-pressed', String(decisionBackboneActive));
+  decisionBackboneBtn.disabled = !available;
+  const key = decisionBackboneActive ? 'sp.decision_backbone.button_on' : 'sp.decision_backbone.button';
+  const base = t(key);
+  const label = available ? base : `${base} — ${t('sp.decision_backbone.unavailable')}`;
+  decisionBackboneBtn.title = label;
+  decisionBackboneBtn.setAttribute('aria-label', label);
+}
+
+decisionBackboneBtn?.addEventListener('click', async () => {
+  if (!decisionBackboneAvailable()) return;
+  decisionBackboneActive = !decisionBackboneActive;
+  try {
+    await browser.storage.local.set({ [V50_DECISION_BACKBONE_KEY]: decisionBackboneActive });
+  } catch {
+    decisionBackboneActive = !decisionBackboneActive;
+  }
+  renderDecisionBackboneControl();
+});
+
+browser.storage.local.get(V50_DECISION_BACKBONE_KEY).then((stored) => {
+  decisionBackboneActive = stored?.[V50_DECISION_BACKBONE_KEY] === true;
+  renderDecisionBackboneControl();
+});
+
+browser.storage.onChanged.addListener((changes, area) => {
+  if (area !== 'local' || !(V50_DECISION_BACKBONE_KEY in changes)) return;
+  decisionBackboneActive = changes[V50_DECISION_BACKBONE_KEY].newValue === true;
+  renderDecisionBackboneControl();
+});
+
+renderDecisionBackboneControl();
+
 // An automatically routed run that is acting in the visible tab.
 // The mode of the run on screen, while it is going. It can differ from the
 // mode the next message uses (Auto, or the one kept in the "!" menu): an
@@ -8481,6 +8539,7 @@ function syncProviderPickerButton() {
       btn.setAttribute('aria-selected', btn.dataset.value === id ? 'true' : 'false');
     });
   }
+  renderDecisionBackboneControl();
 }
 
 function appendProviderPickerGroup(label) {

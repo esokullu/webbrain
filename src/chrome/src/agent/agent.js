@@ -10607,6 +10607,10 @@ export class Agent extends LoopDetector {
   }
 
   async _maybeV50VisionDecisionTurn(tabId, task, messages, mode, allowed, provider, costState, runOptions = {}, recovery = null) {
+    // The decision model is the backbone only while the composer's lightning
+    // switch is on (runOptions.v50AxRouter true). Off forces the standard path,
+    // matching the Ax router's gate; an unset flag keeps the provider default.
+    if (runOptions.v50AxRouter === false) return null;
     if (this._jevBrowserTurnInterrupted(tabId)) return null;
     const context = this.systemOneContext(tabId);
     if (!['act', 'dev'].includes(mode) || this._checkAbort(tabId)) return null;
@@ -10814,6 +10818,11 @@ export class Agent extends LoopDetector {
   }
 
   async _maybeJevFastTurn(tabId, task, messages, mode, allowed, provider, costState, runOptions = {}, recovery = null) {
+    // The decision model is the backbone only while the composer's lightning
+    // switch is on. Off (the default) skips the whole fast decision turn, so the
+    // main model drives each step — the older, stable method, even with Compass.
+    // An unset flag (workflows, cloud, scheduled runs) keeps the provider default.
+    if (runOptions.v50AxRouter === false) return null;
     if (this._visionRunState(tabId, mode).active) {
       return await this._maybeV50VisionDecisionTurn(tabId, task, messages, mode, allowed, provider, costState, runOptions, recovery);
     }

@@ -391,6 +391,58 @@ for (const build of ['chrome', 'firefox']) {
     assert.equal(turnFill.toolCalls[0].function.name, 'browser_batch');
   });
 
+  test(`${build}: the lightning switch gates the decision-model backbone (runOptions.v50AxRouter)`, async () => {
+    const buildAgent = () => {
+      const agent = new Agent({ provider: { model: 'gpt-4o', chat: async () => ({ content: '' }) } });
+      const tabId = 71;
+      agent.currentRunId.set(tabId, 'run-backbone');
+      agent.systemOneContext = () => ({ runId: 'run-backbone', costState: null, isCurrent: () => true });
+      agent._jevSettings = async () => ({
+        typesafeApiKey: 'test-key',
+        decisionConfig: cfgMod.resolveDecisionConfig({
+          systemOneEnabled: true,
+          decisionProvider: 'typesafe',
+          decisionModel: 'jev-1.14.0',
+          typesafeApiKey: 'test-key',
+          systemOneFastBrowser: true,
+        }),
+      });
+      const verdicts = [];
+      agent.recordSystemOneVerdict = (_tabId, meta) => verdicts.push(meta);
+      agent._jevSessions = new Map();
+      const session = new fast.JevFastSession();
+      session.observe(makeSnapshot(4));
+      agent._jevSessions.set(tabId, session);
+      let judgeCalls = 0;
+      agent.evaluateSystemOne = async () => {
+        judgeCalls += 1;
+        return { model: 'jev-1.14.0', answers: { action: sure('click_ax'), target: sure('ref_3') } };
+      };
+      return { agent, tabId, verdicts, judgeCalls: () => judgeCalls };
+    };
+    const allowed = new Set(['get_accessibility_tree', 'click_ax', 'set_field', 'browser_batch']);
+
+    // Switch off: the whole fast decision turn is skipped, so the main model
+    // keeps driving each step — the older, stable method, even with a decision
+    // model on hand.
+    const off = buildAgent();
+    const offTurn = await off.agent._maybeJevFastTurn(off.tabId, 'Click Action 3', [], 'act', allowed, {}, null, { v50AxRouter: false });
+    assert.equal(offTurn, null, 'an off switch skips the decision-model backbone');
+    assert.equal(off.judgeCalls(), 0, 'no decision model is asked when the backbone is off');
+    assert.deepEqual(off.verdicts, [], 'no verdicts are recorded when the backbone is off');
+
+    // Switch on: the decision model answers the step through the V50 router.
+    const on = buildAgent();
+    const onTurn = await on.agent._maybeJevFastTurn(on.tabId, 'Click Action 3', [], 'act', allowed, {}, null, { v50AxRouter: true });
+    assert.equal(onTurn.toolCalls[0].function.name, 'click_ax', 'an on switch runs the decision-model backbone');
+    assert.equal(on.verdicts.at(-1).protocol, 'v50_ax');
+
+    // Unset (workflows, cloud, scheduled): the provider default still applies.
+    const dflt = buildAgent();
+    const dfltTurn = await dflt.agent._maybeJevFastTurn(dflt.tabId, 'Click Action 3', [], 'act', allowed, {}, null);
+    assert.equal(dfltTurn.toolCalls[0].function.name, 'click_ax', 'an unset flag keeps the Compass/long-context default');
+  });
+
   test(`${build}: decideV50AxStep bounds browser_batch by prompt tier and _executeToolBatch propagates child Jev bindings`, async () => {
     const controls = Array.from({ length: 7 }, (_, i) => ({
       ref: `ref_${i + 1}`,
