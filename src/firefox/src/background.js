@@ -3572,7 +3572,12 @@ async function handleMessage(msg, sender) {
         }
 
         const askStreamingSettings = await browser.storage.local.get('openaiAskStreamingEnabled').catch(() => ({}));
+        // The lightning switch in the composer decides whether the V50 decision
+        // model is the backbone for this run. Off (the default) forces the older,
+        // stable path even with Compass; on runs the decision model first.
+        const backboneSettings = await browser.storage.local.get('v50DecisionBackbone').catch(() => ({}));
         const runOptions = {
+          v50AxRouter: backboneSettings.v50DecisionBackbone === true,
           ...(isWorkflowRun ? { independentRun: true } : {}),
           ...(msg.recommendedAction ? { recommendedAction: msg.recommendedAction } : {}),
           ...(msg.foreground ? { foreground: true } : {}),
@@ -3729,7 +3734,9 @@ async function handleMessage(msg, sender) {
       try {
         if (msg.foreground) await activateForegroundCompatibilityTab(tabId);
 
+        const backboneSettings = await browser.storage.local.get('v50DecisionBackbone').catch(() => ({}));
         const runOptions = {
+          v50AxRouter: backboneSettings.v50DecisionBackbone === true,
           ...(msg.recommendedAction ? { recommendedAction: msg.recommendedAction } : {}),
           ...(msg.foreground ? { foreground: true } : {}),
           ...(msg.standaloneChat === true ? { standaloneChat: true } : {}),
@@ -3803,7 +3810,9 @@ async function handleMessage(msg, sender) {
           updates.push({ type, data });
           sendAgentUpdate(tabId, runUi.requestId, type, data);
         };
+        const backboneSettings = await browser.storage.local.get('v50DecisionBackbone').catch(() => ({}));
         const runOptions = {
+          v50AxRouter: backboneSettings.v50DecisionBackbone === true,
           ...(msg.foreground ? { foreground: true } : {}),
           // Continue keeps the standalone boundary (and the new tab full-page chat's web tools);
           // without these a continued standalone run would become a page-aware side panel run.
