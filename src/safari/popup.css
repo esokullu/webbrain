@@ -1,0 +1,14 @@
+:root { color-scheme: light dark; font: 14px system-ui, sans-serif; }
+body { margin: 0; }
+main { box-sizing: border-box; width: 370px; max-width: 100vw; padding: 16px; }
+header, .check, .actions { display: flex; align-items: center; gap: 8px; }
+header img { width: 28px; height: 28px; }
+h1 { font-size: 19px; margin: 0; }
+small, .hint { font-size: 12px; }
+p { margin: 8px 0 12px; }
+label:not(.check) { display: block; font-weight: 600; margin: 9px 0 3px; }
+input:not([type=checkbox]), textarea, select { width: 100%; box-sizing: border-box; font: inherit; }
+textarea { resize: vertical; }
+.check { margin: 8px 0; }
+button { padding: 5px 14px; font: inherit; }
+#result { white-space: pre-wrap; overflow-wrap: anywhere; max-height: 200px; overflow-y: auto; border-top: 1px solid GrayText; padding-top: 8px; }

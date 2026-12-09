@@ -1,0 +1,20 @@
+{
+  "manifest_version": 3,
+  "name": "WebBrain for Safari",
+  "version": "49.4.0",
+  "description": "Ask a local or hosted model about the current page. Read-only Safari preview.",
+  "permissions": ["activeTab", "scripting", "storage"],
+  "optional_host_permissions": [
+    "https://openrouter.ai/*",
+    "http://127.0.0.1/*"
+  ],
+  "action": {
+    "default_title": "WebBrain",
+    "default_popup": "popup.html",
+    "default_icon": {"16": "icons/icon16.png", "48": "icons/icon48.png", "128": "icons/icon128.png"}
+  },
+  "icons": {"16": "icons/icon16.png", "48": "icons/icon48.png", "128": "icons/icon128.png"},
+  "content_security_policy": {
+    "extension_pages": "script-src 'self'; object-src 'none'; connect-src https://openrouter.ai http://127.0.0.1:11434 http://127.0.0.1:1234;"
+  }
+}
