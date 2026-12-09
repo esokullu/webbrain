@@ -30,11 +30,11 @@ From the repository root:
 npm run test:safari
 npm run build:safari
 xcrun safari-web-extension-packager "$PWD/build/safari" \
-  --macos-only --no-open --app-name WebBrain --bundle-identifier one.webbrain.safari \
+  --macos-only --no-open --app-name WebBrain --bundle-identifier one.webbrain.WebBrain \
   --project-location "$PWD/build/safari-xcode"
 ```
 
-On older Xcode versions the tool is named `safari-web-extension-converter`.
+On Xcode 26.0.1, match the identifier’s final component to the app name;\notherwise the generated extension identifier may not match the app’s prefix.\nThe generated project on that version targets macOS 26.0.\n\nOn older Xcode versions the tool is named `safari-web-extension-converter`.
 Open the generated Xcode project, select the WebBrain macOS app and run it with
 your own development signing configuration. Enable the extension in **Safari
 → Settings → Extensions**. This is a development build, not a store release.
