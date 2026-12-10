@@ -18,7 +18,7 @@ import {
   V50_ACTION_THRESHOLD,
   STAGE2_ESCALATIONS,
   buildV50AxDecisionRequest,
-  matchApprovedFormValues,
+  approvedExplicitForm,
   classifyStage2Escalation,
   decideV50AxStep,
 } from './decision-router.js';
@@ -11107,7 +11107,6 @@ export class Agent extends LoopDetector {
 
       if (useV50AxRouter) {
         const authoredTask = messages.findLast(m => m.role === 'user' && typeof m.webbrainUserAuthoredText === 'string')?.webbrainUserAuthoredText;
-        let approvedFormRefs = null;
         let request = buildV50AxDecisionRequest({
           task: taskText,
           page: { url: session.snapshot.pageUrl, title: session.snapshot.pageTitle },
@@ -11121,12 +11120,12 @@ export class Agent extends LoopDetector {
         let verdict = await judge(request);
         if (!current()) return null;
         const pickedAction = confidentChoice(verdict.answers?.action, V50_ACTION_THRESHOLD);
-        if ((pickedAction === 'set_field' || pickedAction === 'browser_batch') && !request.values.length) {
+        const needsValues = !request.values.length || (request.wholeFormRefs.length && !approvedExplicitForm(request, verdict.answers));
+        if ((pickedAction === 'set_field' || pickedAction === 'browser_batch') && needsValues) {
           if (!allowed.has('set_field')) return fallback('invalid_fill_target');
           const values = await this._jevPrepareValues(tabId, taskText, session, provider, costState);
           if (!current()) return null;
           if (!values.length) return fallback('missing_field_values');
-          const firstRequest = request;
           request = buildV50AxDecisionRequest({
             task: taskText,
             page: { url: session.snapshot.pageUrl, title: session.snapshot.pageTitle },
@@ -11136,8 +11135,7 @@ export class Agent extends LoopDetector {
             literalValues: values,
           });
           if (!request) return fallback('unsupported_state');
-          approvedFormRefs = matchApprovedFormValues(firstRequest, verdict.answers, request, authoredTask);
-          if (!approvedFormRefs) verdict = await judge(request);
+          verdict = await judge(request);
           if (!current()) return null;
         }
         const decision = decideV50AxStep({
@@ -11146,7 +11144,6 @@ export class Agent extends LoopDetector {
           snapshot: session.snapshot,
           allowedTools: allowed,
           literalValues: request.values,
-          approvedFormRefs,
           promptTier: this._resolvePromptTier(provider),
         });
         if (decision.kind === 'escalate') return fallback(decision.reason, decision.stage2);

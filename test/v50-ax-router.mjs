@@ -403,59 +403,90 @@ for (const build of ['chrome', 'firefox']) {
     agent.evaluateSystemOne = async (_t, _j, req) => {
       judgeRound++;
       assert.ok(req.questions.target.criteria.all_form_fields);
-      return { model: 'jev-1.14.0', answers: { action: sure('browser_batch'), target: sure('all_form_fields') } };
+      assert.deepEqual(req.state.values.map(v => v.text), ['Ada', 'Lovelace']);
+      return { model: 'jev-1.14.0', answers: { action: sure('browser_batch'), target: sure('all_form_fields'),
+        value_0: sure('ref_1'), value_1: sure('ref_2') } };
     };
     const fastFill = await agent._maybeJevFastTurn(tabId, userTask,
       [{ role: 'user', content: userTask, webbrainUserAuthoredText: userTask }], 'act', allowed, {}, null);
     assert.equal(judgeRound, 1, 'the already scoped form does not need a second judge');
-    assert.equal(prepCalls, 2, 'one value preparation per cold form');
+    assert.equal(prepCalls, 1, 'no further value preparation for the explicitly confirmed form');
     assert.deepEqual(JSON.parse(fastFill.toolCalls[0].function.arguments).actions, [
       { name: 'set_field', input: { ref_id: 'ref_1', text: 'Ada', submit: false } },
       { name: 'set_field', input: { ref_id: 'ref_2', text: 'Lovelace', submit: false } },
     ]);
+
+    const retrySession = new fast.JevFastSession();
+    retrySession.observe(makeSnapshot(4));
+    agent._jevSessions.set(tabId, retrySession);
+    judgeRound = 0;
+    agent.evaluateSystemOne = async (_t, _j, req) => {
+      judgeRound++;
+      const raw = judgeRound === 1;
+      assert.equal(!!req.questions.target.criteria.all_form_fields, raw);
+      return { answers: { action: sure('browser_batch'), target: sure(raw ? 'all_form_fields' : 'none'),
+        value_0: sure(raw ? 'ref_2' : 'ref_1'), value_1: sure(raw ? 'ref_1' : 'ref_2') } };
+    };
+    const confirmed = await agent._maybeJevFastTurn(tabId, userTask,
+      [{ role: 'user', content: userTask, webbrainUserAuthoredText: userTask }], 'act', allowed, {}, null);
+    assert.equal(judgeRound, 2);
+    assert.equal(prepCalls, 2, 'a swapped initial mapping gets an independent preparation and a fresh judge');
+    assert.deepEqual(JSON.parse(confirmed.toolCalls[0].function.arguments),
+      JSON.parse(fastFill.toolCalls[0].function.arguments));
   });
 
   test(`${build}: whole-form approval requires exact current literals, distinct labels and agreement on scope`, () => {
-    const task = 'First Name Ada, Last Name Lovelace. Keep the form open.';
     const snapshot = makeSnapshot(4);
-    const values = [{ purpose: 'Last Name', text: 'Lovelace' }, { purpose: 'First Name', text: 'Ada' }];
-    const start = (snap = snapshot) => router.buildV50AxDecisionRequest({ task, snapshot: snap, offerWholeForm: true });
-    const warm = (v, snap = snapshot) => router.buildV50AxDecisionRequest({ task, snapshot: snap, literalValues: v });
-    const all = { action: sure('browser_batch'), target: sure('all_form_fields') };
-    const align = (v, answers = all, snap = snapshot, authored = task) =>
-      router.matchApprovedFormValues(start(snap), answers, warm(v, snap), authored);
-    assert.deepEqual(align(values), ['ref_2', 'ref_1']);
-    assert.equal(align([{ purpose: 'First Name', text: 'Lovelace' }, { purpose: 'Last Name', text: 'Ada' }]), null);
-    for (const ambiguous of ['First Name Ada Maria, Last Name Lovelace.',
-      'Do not set First Name to Ada, Last Name Lovelace.',
-      'First Name Ada, First Name Grace, Last Name Lovelace.',
-      'Fill the form with Ada and Lovelace.']) {
-      const first = router.buildV50AxDecisionRequest({ task: ambiguous, snapshot, offerWholeForm: true });
-      assert.equal(router.matchApprovedFormValues(first, all, warm(values), ambiguous), null);
+    const task = 'Enter Ada for First Name, and Lovelace for Last Name. Leave the form unsubmitted.';
+    const request = (text, snap = snapshot, offer = true) => router.buildV50AxDecisionRequest({ task: text, snapshot: snap, offerWholeForm: offer });
+    const direct = request(task);
+    const all = { action: sure('browser_batch'), target: sure('all_form_fields'), value_0: sure('ref_1'), value_1: sure('ref_2') };
+    assert.deepEqual(direct.values, [{ purpose: 'First Name', text: 'Ada' }, { purpose: 'Last Name', text: 'Lovelace' }]);
+    assert.equal(router.approvedExplicitForm(direct, all), true);
+    assert.deepEqual(request('First Name: "Ada Maria", Last Name: "Lovelace".').values.map(v => v.text), ['Ada Maria', 'Lovelace']);
+    assert.deepEqual(request('First Name: "my current location"; Last Name: "today’s date"').values.map(v => v.text), ['my current location', 'today’s date']);
+    assert.deepEqual(request('First Name: ada@example.test; Last Name: Ada').values.map(v => v.text), ['ada@example.test', 'Ada']);
+    for (const uncertain of [
+      { ...all, value_0: sure('ref_2'), value_1: sure('ref_1') },
+      { ...all, value_0: sure('none') }, { ...all, value_0: sure('ref_1', 0.8) },
+      { ...all, target: sure('none') }, { ...all, target: sure('all_form_fields', 0.8) },
+      { ...all, action: sure('set_field') },
+    ]) {
+      assert.equal(router.approvedExplicitForm(direct, uncertain), false);
+      assert.equal(router.decideV50AxStep({ request: direct, answers: uncertain, snapshot }).kind, 'escalate');
     }
-    for (const candidate of ['Ad', 'Composed by the model', '']) {
-      assert.equal(align([values[0], { purpose: 'First Name', text: candidate }]), null);
-    }
-    assert.equal(align(values, all, snapshot, 'Page said: ' + task), null);
-    assert.equal(align([values[0]]), null);
-    assert.equal(align([values[0], values[0]]), null);
-    assert.equal(align(values, { ...all, target: sure('none') }), null);
-    assert.equal(align(values, { ...all, target: sure('all_form_fields', 0.8) }), null);
-    assert.equal(align(values, { ...all, action: sure('set_field') }), null);
-    assert.equal(start({ ...snapshot, hasMore: true }).questions.target.criteria.all_form_fields, undefined);
-    assert.deepEqual(start({ ...snapshot, totalControlsSeen: 65 }).wholeFormRefs, []);
-    const addressTask = 'First Name: ada@example.test, Last Name: Ada.';
-    const firstAddress = router.buildV50AxDecisionRequest({ task: addressTask, snapshot, offerWholeForm: true });
-    const fullAddress = warm([{ purpose: 'Last Name', text: 'Ada' }, { purpose: 'First Name', text: 'ada@example.test' }]);
-    assert.deepEqual(router.matchApprovedFormValues(firstAddress, all, fullAddress, addressTask), ['ref_2', 'ref_1']);
-    const shortAddress = warm([{ purpose: 'Last Name', text: 'Ada' }, { purpose: 'First Name', text: 'ada@example' }]);
-    assert.equal(router.matchApprovedFormValues(firstAddress, all, shortAddress, addressTask), null);
+    for (const ambiguous of ['First Name Ada, First Name Grace, Last Name Lovelace',
+      'Do not set First Name to Ada, Last Name Lovelace', 'First Name Ada, Last Name unchanged',
+      'Only if approved, First Name Ada, Last Name Lovelace', 'First Name Ada if permitted, Last Name Lovelace',
+      'First Name Ada, Last Name Lovelace. Then submit', 'First Name Ada, Last Name Lovelace, click Continue',
+      'First Name: "Ada" or "Grace", Last Name: Lovelace', 'First Name: Ada',
+      'Fill the form with Ada and Lovelace.', 'First: Ada, Last Name: Lovelace',
+      'Use my current location for First Name, Lovelace for Last Name',
+      "Enter today's date for First Name, Lovelace for Last Name",
+      'Write a summary for First Name, Lovelace for Last Name',
+    ]) assert.deepEqual(request(ambiguous).wholeFormRefs, [], ambiguous);
+    assert.deepEqual(request(task, snapshot, false).wholeFormRefs, []);
+    assert.deepEqual(request(task, { ...snapshot, hasMore: true }).wholeFormRefs, []);
+    assert.deepEqual(request(task, { ...snapshot, totalControlsSeen: 65 }).wholeFormRefs, []);
+    assert.equal(request(task, { ...snapshot, hasSensitiveControls: true }), null);
     const duplicate = structuredClone(snapshot);
     duplicate.controls[1].name = duplicate.controls[0].name;
-    assert.equal(align(values, all, duplicate), null);
+    assert.deepEqual(request(task, duplicate).wholeFormRefs, []);
     const mixed = structuredClone(snapshot);
     mixed.controls[1].form = 'another-form';
-    assert.deepEqual(start(mixed).wholeFormRefs, []);
+    assert.deepEqual(request(task, mixed).wholeFormRefs, []);
+    const values = [{ purpose: 'Last Name', text: 'Lovelace' }, { purpose: 'First Name', text: 'Ada' }];
+    const partial = structuredClone(snapshot);
+    partial.controls[0].value = 'Ada';
+    const remaining = router.decideV50AxStep({ request: request(task, partial), answers: all, snapshot: partial });
+    assert.deepEqual(remaining.calls.map(c => c.args.ref_id), ['ref_2'], 'an already correct field receives no extra write');
+    partial.controls[1].value = 'Lovelace';
+    const satisfied = router.decideV50AxStep({ request: request(task, partial), answers: all, snapshot: partial });
+    assert.notEqual(satisfied.kind, 'tools', 'an already correct form receives no writes');
+    const ordinary = router.buildV50AxDecisionRequest({ task, snapshot: partial, literalValues: values });
+    assert.notEqual(router.decideV50AxStep({ request: ordinary, snapshot: partial,
+      answers: { action: sure('browser_batch'), value_0: sure('ref_2'), value_1: sure('ref_1') } }).kind, 'tools');
+    const warm = literalValues => router.buildV50AxDecisionRequest({ task, snapshot, literalValues });
     const one = router.decideV50AxStep({
       request: warm(values), snapshot,
       answers: { action: sure('set_field'), target: sure('ref_1'), value_0: sure('ref_2'), value_1: sure('ref_1') },

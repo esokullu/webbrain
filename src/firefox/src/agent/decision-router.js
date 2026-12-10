@@ -57,6 +57,46 @@ function normalizePurpose(value) {
   return String(value || '').normalize('NFKC').trim().toLocaleLowerCase().replace(/\s+/g, ' ');
 }
 
+// These candidates let the judge inspect exact user literals on its first
+// request. Every clause must account for one field on the complete form.
+// Additional instructions, ambiguous prose or overlapping labels go to the
+// normal value preparer. An explicit no-submit suffix never adds an action.
+function explicitFormValues(task, fields) {
+  if (task !== boundedSystemOneText(redactSystemOneText(task), 4000)) return [];
+  const body = task.trim().replace(/(?:[.;,\n]|\s+and\s+)\s*(?:leave (?:this |the )?form unsubmitted|(?:do not|don't) submit(?: (?:this |the )?form)?|keep (?:this |the )?form open|formu gönderme)[.!]?$/iu, '');
+  const clauses = body.split(/[,;\n]\s*(?:(?:and|ve)\s+)?|\s+(?:and|ve)\s+/iu).map(c => c.trim());
+  if (clauses.length !== fields.length || clauses.some(c => !c)) return [];
+  const used = new Set();
+  const values = [];
+  for (const field of fields) {
+    const label = field.name.trim().replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    const target = `(?:(?:the|my)\\s+)?${label}(?:\\s+field)?`;
+    const verb = '(?:(?:please\\s+)?(?:put|enter|set|use|type|write|fill(?:\\s+in)?)\\s+)?';
+    const after = new RegExp(`^${verb}${target}(?:\\s*[:=]\\s*|\\s+(?:(?:with|to|is|as)\\s+)?)(.+)$`, 'iu');
+    const before = new RegExp(`^${verb}(.+)\\s+(?:in|into|for|as)\\s+${target}\\.?$`, 'iu');
+    const matches = clauses.map((c, index) => ({ index, raw: (after.exec(c) || before.exec(c))?.[1] }))
+      .filter(m => m.raw != null);
+    if (matches.length !== 1 || used.has(matches[0].index)) return [];
+    const { index, raw } = matches[0];
+    used.add(index);
+    const quoted = /^(?:"([^"\\]+)"|'([^'\\]+)')\.?$/u.exec(raw);
+    const text = quoted ? (quoted[1] ?? quoted[2]) : raw;
+    if (!text.trim() || text.length > 3000) return [];
+    if (!quoted && !isPlainFormLiteral(text)) return [];
+    values.push({ purpose: field.name, text });
+  }
+  return values;
+}
+
+function isPlainFormLiteral(text) {
+  if (!/^[\p{L}\p{N}][\p{L}\p{M}\p{N}._@+'’-]*(?: [\p{L}\p{N}][\p{L}\p{M}\p{N}._@+'’-]*){0,5}$/u.test(text)
+      || /\.(?:\s|$)/u.test(text)) return false;
+  const reference = /^(?:a|an|the|this|that|bir|bu|şu)\s/iu.test(text)
+    || /(?:^|\s)(?:my|your|our|their|today(?:['’]s)?|yesterday(?:['’]s)?|tomorrow(?:['’]s)?|now|current|existing|previous|prior|same|above|below|default|copy|generate|compose|summari[sz]e|write|benim|bugün|bugünkü|mevcut|önceki|aynı|oluştur|özetle)(?:\s|$)/iu.test(text);
+  const instruction = /(?:^|\s)(?:if|unless|when|only|otherwise|until|after|before|except|instead|provided|assuming|then|but|also|without|or|not|never|no|skip|leave|blank|empty|unchanged|don['’]t|do|should|would|must|maybe|submit|send|click|eğer|şayet|ancak|sadece|ise|olursa|sonra|ama|hariç|veya|boş|değil)(?:\s|$)/iu.test(text);
+  return !reference && !instruction;
+}
+
 // AX links can be relative, protocol-relative or query-only.
 function decisionLink(href, baseUrl) {
   if (!href) return '';
@@ -90,6 +130,12 @@ export function buildV50AxDecisionRequest({
   const memoryLimit = legacyBudget ? 400 : 1500;
 
   const pageUrl = page.url || snapshot.pageUrl;
+  const fillFields = snapshot.controls.filter(c => !c.disabled && c.kinds?.includes('fill'));
+  const completeForm = offerWholeForm && !literalValues?.length && !snapshot.hasMore
+    && snapshot.controls.length === snapshot.totalControlsSeen && fillFields.length >= 2 && fillFields.length <= 10
+    && fillFields[0].form && fillFields.every(c => c.form === fillFields[0].form && c.name && !c.sensitive
+      && snapshot.controls.filter(other => normalizePurpose(other.name) === normalizePurpose(c.name)).length === 1);
+  const explicitValues = completeForm ? explicitFormValues(task, fillFields) : [];
   // The AX reader escapes quotes and may cut the excerpt inside a link.
   const excerpt = String(snapshot.textExcerpt || '').replace(
     /\bhref="((?:\\.|[^"\\\n])*)"?/g,
@@ -111,8 +157,9 @@ export function buildV50AxDecisionRequest({
       }
     }
 
+    const values = explicitValues.length && controls.length === snapshot.controls.length ? explicitValues : literalValues;
     boundedLiterals = controls.some(c => !c.disabled && c.kinds?.includes('fill'))
-      ? (Array.isArray(literalValues) ? literalValues : []).slice(0, 10).filter(v => typeof v?.text === 'string' && v.text.length <= 3000 && typeof v?.purpose === 'string')
+      ? (Array.isArray(values) ? values : []).slice(0, 10).filter(v => typeof v?.text === 'string' && v.text.length <= 3000 && typeof v?.purpose === 'string')
       : [];
 
     state = {
@@ -157,13 +204,9 @@ export function buildV50AxDecisionRequest({
   const fillTargets = targetsByKind('fill');
   const checkTargets = targetsByKind('check');
   const allTargets = { ...clickTargets, ...fillTargets, ...checkTargets };
-  // The same target question can authorize the complete observed form before
-  // its values are prepared. Partial forms use the per-value mapping round.
-  const fields = controls.filter(c => Object.hasOwn(fillTargets, c.ref));
-  const wholeForm = offerWholeForm && !boundedLiterals.length && !snapshot.hasMore
-    && controls.length === snapshot.controls.length && controls.length === snapshot.totalControlsSeen
-    && fields.length >= 2 && fields.length <= 10
-    && fields[0].form && fields.every(c => c.form === fields[0].form && c.name && !c.sensitive);
+  // The same target question confirms the complete form independently of
+  // the judge's per-value mappings.
+  const wholeForm = explicitValues.length > 0 && controls.length === snapshot.controls.length;
 
   const actionCriteria = {
     ...(Object.keys(clickTargets).length ? { click_ax: 'Click a visible link, button, tab, or submit control.' } : {}),
@@ -211,7 +254,8 @@ export function buildV50AxDecisionRequest({
 
   boundedLiterals.forEach((_v, i) => {
     questions[`value_${i}`] = choiceQ(
-      `Map state.values[${i}] to its requested independent fill control. Choose none for an uncertain, excluded, dependent or already correct field.`,
+      `Map state.values[${i}] to its requested independent fill control. Choose none for an uncertain, excluded, dependent or already correct field.`
+        + (wholeForm ? ' Confirm only an exact user-supplied literal. Choose none for a reference or a request to compose, look up or calculate a value.' : ''),
       { ...NONE, ...fillTargets },
     );
   });
@@ -222,41 +266,17 @@ export function buildV50AxDecisionRequest({
     controls,
     options,
     values: boundedLiterals,
-    wholeFormRefs: wholeForm ? fields.map(c => c.ref) : [],
+    wholeFormRefs: wholeForm ? fillFields.map(c => c.ref) : [],
     maxBytes,
   };
 }
 
-// The initial judge already chose every field on this form. Reuse its scope
-// only when the independent preparer supplied one literal per exact label.
-// Generated prose and partial requests need the ordinary confirmation round.
-export function matchApprovedFormValues(first, answers, prepared, userTask) {
-  const refs = first?.wholeFormRefs || [];
-  if (refs.length < 2 || refs.length !== prepared?.values?.length || userTask !== first.state.task
-      || confidentChoice(answers?.action, V50_ACTION_THRESHOLD) !== 'browser_batch'
-      || confidentChoice(answers?.target, V50_ACTION_THRESHOLD) !== 'all_form_fields') return null;
-  const mapped = [];
-  const clauses = userTask.split(/[,;\n]|[.!?](?=\s|$)|\s+(?:and|ve)\s+/iu).map(s => s.trim()).filter(Boolean);
-  const escape = s => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-  for (const { purpose, text } of prepared.values) {
-    if (!text.trim()) return null;
-    const matches = prepared.controls.filter(c => normalizePurpose(c.name) === normalizePurpose(purpose));
-    if (matches.length !== 1 || !refs.includes(matches[0].ref) || mapped.includes(matches[0].ref)) return null;
-    // Presence alone would accept swapped names or a shortened multiword
-    // value. Require a complete, positive label/value clause in either order.
-    const label = escape(purpose.trim());
-    const labelWord = new RegExp(`(?<![\\p{L}\\p{N}_])${label}(?![\\p{L}\\p{N}_])`, 'iu');
-    const named = clauses.filter(clause => labelWord.test(clause));
-    if (named.length !== 1) return null;
-    const verb = '(?:(?:please\\s+)?(?:put|enter|set|use|type|write|fill(?:\\s+in)?)\\s+)?';
-    const field = `(?:(?:the|my)\\s+)?${label}(?:\\s+field)?`;
-    const after = new RegExp(`^${verb}${field}(?:\\s*[:=]\\s*|\\s+(?:(?:with|to|is|as)\\s+)?)(.+)$`, 'iu');
-    const before = new RegExp(`^${verb}(.+)\\s+(?:in|into|for|as)\\s+${field}$`, 'iu');
-    const literal = (after.exec(named[0]) || before.exec(named[0]))?.[1];
-    if (literal !== text && literal !== `"${text}"` && literal !== `'${text}'`) return null;
-    mapped.push(matches[0].ref);
-  }
-  return mapped;
+export function approvedExplicitForm(request, answers) {
+  return !!request.wholeFormRefs.length
+    && confidentChoice(answers?.action, V50_ACTION_THRESHOLD) === 'browser_batch'
+    && confidentChoice(answers?.target, V50_ACTION_THRESHOLD) === 'all_form_fields'
+    && request.wholeFormRefs.every((ref, i) =>
+      confidentChoice(answers?.[`value_${i}`], V50_ACTION_THRESHOLD) === ref);
 }
 
 function pickEscalation(answers, fallbackReason) {
@@ -273,7 +293,6 @@ export function decideV50AxStep({
   literalValues = [],
   promptTier = 'full',
   maxBatchActions = null,
-  approvedFormRefs = null,
 } = {}) {
   if (!snapshot || snapshot.hasSensitiveControls === true) {
     return { kind: 'escalate', stage2: STAGE2_ESCALATIONS.LLM_CLARIFY_OR_GUARD, reason: 'sensitive_controls' };
@@ -364,6 +383,9 @@ export function decideV50AxStep({
   }
 
   if (pickAction === 'set_field' || pickAction === 'browser_batch') {
+    if (request?.wholeFormRefs?.length && !approvedExplicitForm(request, answers)) {
+      return escalate(STAGE2_ESCALATIONS.LLM_COMPOSE_VALUES, 'explicit_field_mapping_unconfirmed');
+    }
     const values = Array.isArray(request?.values) && request.values.length ? request.values : (Array.isArray(literalValues) ? literalValues : []);
     if (!values.length) {
       return escalate(STAGE2_ESCALATIONS.LLM_COMPOSE_VALUES, 'compose_field_value');
@@ -372,7 +394,7 @@ export function decideV50AxStep({
     const controls = request?.controls || snapshot.controls || [];
     const mapped = new Map();
     for (let i = 0; i < values.length; i++) {
-      const ref = approvedFormRefs?.[i] ?? confidentChoice(answers?.[`value_${i}`], V50_ACTION_THRESHOLD);
+      const ref = confidentChoice(answers?.[`value_${i}`], V50_ACTION_THRESHOLD);
       if (!ref || ref === 'none') continue;
       if (mapped.has(ref)) return escalate(STAGE2_ESCALATIONS.LLM_COMPOSE_VALUES, 'ambiguous_field_mapping');
       const control = controls.find(c => c.ref === ref && c.kinds?.includes('fill') && c.sensitive !== true && !c.disabled);
@@ -408,7 +430,7 @@ export function decideV50AxStep({
       return { kind: 'tools', calls: list };
     }
     if (list.length < 2) {
-      if (approvedFormRefs && list.length === 1) return { kind: 'tools', calls: list };
+      if (request?.wholeFormRefs?.length && list.length === 1) return { kind: 'tools', calls: list };
       return escalate(STAGE2_ESCALATIONS.LLM_COMPOSE_VALUES, 'insufficient_batch_fields');
     }
     const batchCalls = [];
