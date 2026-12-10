@@ -34,6 +34,8 @@ The model requested 16 network reads, each in its own response. In a local six-s
 
 On installed Firefox 161 a seven-source run also reached six simultaneous reads and closed all its research tabs. For vision decisions on Chrome 158, preparing a 1440 × 900 frame with 12 numbered targets took a median of 21.90 ms, down from 45.25 ms over 20 alternating samples per implementation. The marked image bytes were identical.
 
+A live managed Compass run on Chrome 158 compared three MDN HTTP status references. The decision model selected multi-source research, and the chat model requested the three GETs in its first turn. Chrome recorded their starts within 0.55 ms of one another. All three returned HTTP 200 within 431 ms of the first start. The run completed in 9.57 s, including one-time host approval, and correctly distinguished HTTP 201, 204 and 304.
+
 In a three-field draft on installed Chrome 158 with the live managed provider, both review runs filled the expected values with one AX mapping decision and zero submits. They finished in 11.13 s and 12.35 s. The same task on the base build took 12.58 s and 13.04 s. The small sample verifies the removed preparation call. Longer series are needed to estimate end-to-end latency across sites.
 
 ## 2. System Architecture Diagrams
