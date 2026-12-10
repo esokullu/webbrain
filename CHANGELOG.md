@@ -7,7 +7,23 @@ This changelog was generated from the repository Git history and release tags. V
 ## [Unreleased]
 
 ### Added
+- Generative media can run on a server of your own. The **Fal** provider in Settings → Models → Generative now has an **API base URL**, prefilled with `https://queue.fal.run` and editable to any fal-style queue — an [openfal](https://openfal.org/) server on this machine, for example at `http://127.0.0.1:8008/queue`, where the API key is optional unless the server was started with one, and each model is yours to name because such a server has no default model. A server's own OpenAPI document supplies the clip lengths and resolution spellings checked before a video request. fal.ai is unchanged: its queue host remains the default, its key is still required there, and its catalog and public schema remain the sources of model constraints. Chrome and Firefox.
 - WebBrain Compass 402 recovery for moved or reinstalled browsers: the quota card now offers **Attach this browser** (the account page scoped to the current device id) beside Subscribe, and Settings > Providers shows this browser's full Compass ID with a copy button. A subscription attached to another browser profile no longer reads as a spent free allowance with no way out. Chrome and Firefox.
+- New provider card in Settings → Models → LLM: **Impact Relay** (`https://api.impact-relay.com/v1`), a prepaid OpenAI-compatible gateway for Claude, GPT, Gemini, Grok and open-weight models. It defaults to `qwen3.8-27b-free` with 131,072 tokens of context, a 16,384 output cap and vision on. Five slugs that `GET /v1/models` lists as text-only (`glm-5.4-uncensored`, `abliterated-model-large-v2`, `kimi-k3.1-pro-abliterated`, `deepseek-v4-pro-uncensored`, `beam-1-free`) skip images even when the card is saved with vision on. Settings → Models → LLM now lists 155 built-in providers on Chromium and 154 on Firefox. Chrome and Firefox.
+- New provider card in Settings → Models → LLM: **Straitly** (`https://api.straitly.ai/v1`), an OpenAI-compatible gateway for Claude, GPT, Gemini, Grok, DeepSeek, Qwen, GLM and Kimi. It defaults to `deepseek/deepseek-v4-1-flash-1017` with 1,048,576 tokens of context, vision on and the default model's token rates for cost tracking. Settings → Models → LLM now lists 156 built-in providers on Chromium and 155 on Firefox. Chrome and Firefox.
+
+### Changed
+- The **Nodecode** card in Settings → Models → LLM now also appears under **Private** (memory-only zero data retention), enables vision, requests streaming usage for cost tracking and seeds Cyber v1's list rates ($0.33 input, $0.009 cached input, $1.32 output per 1M tokens) with a 131,072-token output cap. Chrome and Firefox.
+
+## [49.4.2] - 2026-12-09
+
+### Changed
+- The Safari Web Extension manifest now ships the name **"WebBrain – AI Browser Agent"** to match the App Store Connect product name; Chrome and Firefox keep plain "WebBrain", and the Safari toolbar item tooltip is unchanged. Safari.
+
+## [49.4.1] - 2026-12-09
+
+### Added
+- **WebBrain for Safari.** The Firefox MV2 extension now builds to a Safari Web Extension (`npm run build:safari`, `npm run build:safari:zip` produces the App Store Connect upload). Ask and Act are ported whole: the side panel becomes a toolbar popover, and every AI network call — chat, streaming, decision, generative media, OAuth token refresh, and provider model discovery — is gated at the transport boundary behind a per-origin consent the user grants in a dialog before a run or later in Settings → Advanced → AI data access. Safari lacks `tabs.captureTab`, so screenshots fall back to `captureVisibleTab` with a before/after viewport check that discards pixels when the tab, its document, or pinch-zoom changes mid-capture, plus zoom-aware CSS-region cropping. Missing Safari APIs degrade cleanly: the downloads API is replaced by a native anchor download for the screenshot Save button and by explicit tool errors elsewhere, `sidebarAction`/badges/notifications/`openOptionsPage`/`webRequest` header access and tab detach/attach are guarded, and the research-retention opt-in moves to extension-local storage that synced or imported provider settings cannot turn on by itself. Manifest keys Safari rejects (`match_about_blank`, `match_origin_as_fallback`, `world`, `open_in_tab`) are stripped at build time.
 
 ## [50.1.1] - 2026-12-02
 

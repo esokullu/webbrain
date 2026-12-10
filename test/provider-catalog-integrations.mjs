@@ -77,6 +77,44 @@ for (const browser of ['chrome', 'firefox']) {
   );
   assert.ok(providerIconUrl('worldrouter').endsWith('/worldrouter.svg'));
 
+  const impactRelay = ADDITIONAL_PROVIDER_DEFAULTS['impact-relay'];
+  assert.equal(impactRelay.type, 'openai', `${browser}: Impact Relay must use the OpenAI-compatible adapter`);
+  assert.equal(impactRelay.baseUrl, 'https://api.impact-relay.com/v1', `${browser}: Impact Relay endpoint changed`);
+  assert.equal(impactRelay.model, 'qwen3.8-27b-free');
+  assert.equal(impactRelay.contextWindow, 131072);
+  assert.equal(impactRelay.maxOutputTokens, 16384);
+  assert.equal(impactRelay.enabled, false);
+  assert.equal(impactRelay.apiKey, '');
+  assert.equal(impactRelay.supportsVision, true);
+  assert.equal(impactRelay.supportsTools, true);
+  assert.equal(impactRelay.supportsAskStreaming, true);
+  assert.equal(impactRelay.apiKeyUrl, 'https://impact-relay.com/api-keys');
+  assert.deepEqual(
+    ADDITIONAL_PROVIDER_UI['impact-relay'].suggestions,
+    ['qwen3.8-27b-free', 'gemma-4-26b-free', 'claude-sonnet-5-5', 'gpt-6.2-sol', 'gemini-3.8-flash'],
+  );
+  assert.ok(providerIconUrl('impact-relay').endsWith('/impact-relay.svg'));
+
+  const straitly = ADDITIONAL_PROVIDER_DEFAULTS.straitly;
+  assert.equal(straitly.type, 'openai', `${browser}: Straitly must use the OpenAI-compatible adapter`);
+  assert.equal(straitly.baseUrl, 'https://api.straitly.ai/v1', `${browser}: Straitly endpoint changed`);
+  assert.equal(straitly.model, 'deepseek/deepseek-v4-1-flash-1017');
+  assert.equal(straitly.contextWindow, 1048576);
+  assert.equal(straitly.enabled, false);
+  assert.equal(straitly.apiKey, '');
+  assert.equal(straitly.supportsVision, true);
+  assert.equal(straitly.supportsTools, true);
+  assert.equal(straitly.supportsAskStreaming, true);
+  assert.equal(straitly.apiKeyUrl, 'https://straitly.ai/app/keys');
+  assert.equal(straitly.inputCostPerMillionUsd, 0.09);
+  assert.equal(straitly.cacheReadCostPerMillionUsd, 0.0018);
+  assert.equal(straitly.outputCostPerMillionUsd, 0.36);
+  assert.deepEqual(
+    ADDITIONAL_PROVIDER_UI.straitly.suggestions,
+    ['deepseek/deepseek-v4-1-flash-1017', 'claude-sonnet-5-5', 'claude-fable-5.2', 'gpt-6.1-sol', 'gemini-4-argon', 'qwen/qwen3.8-max'],
+  );
+  assert.ok(providerIconUrl('straitly').endsWith('/straitly.svg'));
+
   const llmtr = ADDITIONAL_PROVIDER_DEFAULTS.llmtr;
   assert.equal(llmtr.type, 'openai', `${browser}: LLMTR must use the OpenAI-compatible adapter`);
   assert.equal(llmtr.baseUrl, 'https://llmtr.com/v1', `${browser}: LLMTR endpoint changed`);
@@ -177,7 +215,7 @@ for (const browser of ['chrome', 'firefox']) {
     ['lyber', 'https://api.lyber.ai/v1', 'deepseek-v4.1-flash-1017-abliterated', ['router', 'private', 'uncensored']],
     ['martllm', 'https://api.martllm.com/v1', 'deepseek/deepseek-v4-1-flash-1017-uncensored', ['router', 'uncensored']],
     ['morse', 'https://inference.trymorse.ai/v1', 'deepseek-ai/deepseek-v4.1-flash-uncensored', ['router', 'private', 'uncensored']],
-    ['nodecode', 'https://api.nodecode.ai/v1', 'nodecode-cyber-v1', ['cloud', 'uncensored']],
+    ['nodecode', 'https://api.nodecode.ai/v1', 'nodecode-cyber-v1', ['cloud', 'private', 'uncensored']],
     ['openuncensored', 'https://api.openuncensored.com/v1', 'deepseek-v4.1-flash-1017-uncensored', ['router', 'uncensored']],
     ['phala', 'https://inference.phala.com/v1', 'phala/deepseek-v4.1-flash-1017-uncensored', ['cloud', 'private', 'uncensored']],
     ['redpill', 'https://api.redpill.ai/v1', 'phala/deepseek-v4.1-flash-1017-uncensored', ['router', 'private', 'uncensored']],
@@ -209,6 +247,13 @@ for (const browser of ['chrome', 'firefox']) {
   assert.equal(ADDITIONAL_PROVIDER_DEFAULTS.lyber.supportsVision, false, `${browser}: Lyber vision is unverified`);
   assert.equal(ADDITIONAL_PROVIDER_DEFAULTS.lyber.maxOutputTokens, 126976, `${browser}: Lyber maxOutputTokens mismatch`);
   assert.ok(ADDITIONAL_PROVIDER_UI.lyber.suggestions.includes('kimi-k31-pro-abliterated'), `${browser}: Lyber Kimi slug mismatch`);
+  assert.equal(ADDITIONAL_PROVIDER_DEFAULTS.nodecode.supportsVision, true, `${browser}: Nodecode Cyber v1 supports vision`);
+  assert.equal(ADDITIONAL_PROVIDER_DEFAULTS.nodecode.supportsStreamUsageOptions, true, `${browser}: Nodecode supports streaming usage`);
+  assert.equal(ADDITIONAL_PROVIDER_DEFAULTS.nodecode.maxOutputTokens, 131072, `${browser}: Nodecode maxOutputTokens mismatch`);
+  assert.equal(ADDITIONAL_PROVIDER_DEFAULTS.nodecode.inputCostPerMillionUsd, 0.33, `${browser}: Nodecode input pricing mismatch`);
+  assert.equal(ADDITIONAL_PROVIDER_DEFAULTS.nodecode.cacheReadCostPerMillionUsd, 0.009, `${browser}: Nodecode cache-read pricing mismatch`);
+  assert.equal(ADDITIONAL_PROVIDER_DEFAULTS.nodecode.outputCostPerMillionUsd, 1.32, `${browser}: Nodecode output pricing mismatch`);
+  assert.equal(ADDITIONAL_PROVIDER_UI.nodecode.apiKeyPlaceholder, 'sk-nc-...', `${browser}: Nodecode key placeholder mismatch`);
 
   const manager = fs.readFileSync(path.join(prefix, 'providers', 'manager.js'), 'utf8');
   assert.match(manager, /LOCAL_MODEL_LIST_PROVIDER_IDS = \[[^\]]*'freebuff2api'/, `${browser}: Freebuff2API model discovery is not enabled`);
@@ -260,6 +305,21 @@ for (const browser of ['chrome', 'firefox']) {
         `${browser}: resolve WorldRouter vision for ${model}`);
     }
     await providers.updateProvider('worldrouter', { model: worldrouterCard.model });
+    const impactRelayTextOnly = new Set([
+      'glm-5.4-uncensored',
+      'abliterated-model-large-v2',
+      'kimi-k3.1-pro-abliterated',
+      'deepseek-v4-pro-uncensored',
+      'beam-1-free',
+    ]);
+    const impactRelayCard = providers.providers.get('impact-relay');
+    assert.equal(impactRelayCard.supportsVision, true, `${browser}: Impact Relay's default supports images`);
+    for (const model of [impactRelayCard.model, 'nemotron-3.5-super-vl-free', ...impactRelayTextOnly]) {
+      await providers.updateProvider('impact-relay', { apiKey: 'synthetic-impact-relay-key', model });
+      assert.equal(providers.providers.get('impact-relay').supportsVision, !impactRelayTextOnly.has(model),
+        `${browser}: resolve Impact Relay vision for ${model}`);
+    }
+    await providers.updateProvider('impact-relay', { model: impactRelayCard.model });
     const morseProvider = providers.providers.get('morse');
     const morseTool = {
       type: 'function',
@@ -323,6 +383,46 @@ for (const browser of ['chrome', 'firefox']) {
     assert.equal(llmtrRequests.at(-1).tool_choice, 'auto');
     assert.deepEqual(llmtrRequests.at(-1).tools, [morseTool]);
     assert.deepEqual(llmtrResult.toolCalls, [morseToolCall]);
+
+    await providers.updateProvider('impact-relay', { apiKey: 'synthetic-impact-relay-key' });
+    const impactRelayProvider = providers.providers.get('impact-relay');
+    const impactRelayRequests = [];
+    globalThis.fetch = async (url, options) => {
+      assert.equal(String(url), 'https://api.impact-relay.com/v1/chat/completions');
+      assert.equal(options.headers.Authorization, 'Bearer synthetic-impact-relay-key');
+      const body = JSON.parse(options.body);
+      impactRelayRequests.push(body);
+      const message = body.tools ? { content: null, tool_calls: [morseToolCall] } : { content: 'Hi' };
+      return Response.json({ choices: [{ message, finish_reason: body.tools ? 'tool_calls' : 'stop' }] });
+    };
+    const impactRelayProbe = await providers.testProvider('impact-relay');
+    assert.equal(impactRelayProbe.ok, true, `${browser}: Impact Relay connection probe must succeed`);
+    assert.equal(impactRelayRequests.at(-1).model, 'qwen3.8-27b-free');
+    assert.equal(impactRelayRequests.at(-1).max_tokens, 48);
+    const impactRelayResult = await impactRelayProvider.chat(morseMessages, { tools: [morseTool], toolChoice: 'auto' });
+    assert.equal(impactRelayRequests.at(-1).tool_choice, 'auto');
+    assert.deepEqual(impactRelayRequests.at(-1).tools, [morseTool]);
+    assert.deepEqual(impactRelayResult.toolCalls, [morseToolCall]);
+
+    await providers.updateProvider('straitly', { apiKey: 'synthetic-straitly-key' });
+    const straitlyProvider = providers.providers.get('straitly');
+    const straitlyRequests = [];
+    globalThis.fetch = async (url, options) => {
+      assert.equal(String(url), 'https://api.straitly.ai/v1/chat/completions');
+      assert.equal(options.headers.Authorization, 'Bearer synthetic-straitly-key');
+      const body = JSON.parse(options.body);
+      straitlyRequests.push(body);
+      const message = body.tools ? { content: null, tool_calls: [morseToolCall] } : { content: 'Hi' };
+      return Response.json({ choices: [{ message, finish_reason: body.tools ? 'tool_calls' : 'stop' }] });
+    };
+    const straitlyProbe = await providers.testProvider('straitly');
+    assert.equal(straitlyProbe.ok, true, `${browser}: Straitly connection probe must succeed`);
+    assert.equal(straitlyRequests.at(-1).model, 'deepseek/deepseek-v4-1-flash-1017');
+    assert.equal(straitlyRequests.at(-1).max_tokens, 48);
+    const straitlyResult = await straitlyProvider.chat(morseMessages, { tools: [morseTool], toolChoice: 'auto' });
+    assert.equal(straitlyRequests.at(-1).tool_choice, 'auto');
+    assert.deepEqual(straitlyRequests.at(-1).tools, [morseTool]);
+    assert.deepEqual(straitlyResult.toolCalls, [morseToolCall]);
 
     const { maple, strata } = allProviders;
     for (const [id, config] of Object.entries({ maple, strata })) {

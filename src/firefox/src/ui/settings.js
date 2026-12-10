@@ -16,7 +16,7 @@ import { initD1Settings } from './d1-settings.js';
 
 import { getLocale, t, translationsForKey } from './i18n.js';
 import { escapeHtml } from './utils.js';
-import { MEDIA_PROVIDERS, mediaProvider, validateMediaConfig, falVideoResolution } from '../agent/media-config.js';
+import { MEDIA_PROVIDERS, FAL_SELF_HOST_EXAMPLE, mediaProvider, validateMediaConfig, falVideoResolution } from '../agent/media-config.js';
 import { RESEARCH_DATA_COLLECTION } from '../trace/research-consent.js';
 import { THEME_MODES, applyMode, loadMode, watch } from './theme.js';
 import { renderSkillMarkdown } from './skill-markdown.js';
@@ -81,6 +81,8 @@ import {
   selectPreferredCompanionModel,
 } from '../providers/companion-config.js';
 import { AUTO_GROUP_TABS_KEY } from '../tab-group-preference.js';
+import { isSafariWebExtension, safariResearchEnabled } from '../safari-ai-consent.js';
+import { configureSafariResearchCopy, installSafariConsentSettings } from './safari-ai-consent.js';
 
 const VISION_UI_PROVIDER_IDS = new Set(['ollama', ...AUTO_VISION_PROVIDER_IDS]);
 const EASY_CLI_PROXY_GUIDE_URL = 'https://webbrain.one/docs/easy-cli-proxy/';
@@ -643,7 +645,8 @@ async function init() {
   }
   if (selectionShortcutToggle) selectionShortcutToggle.checked = stored.selectionShortcutEnabled !== false;
   if (autoGroupTabsToggle) autoGroupTabsToggle.checked = stored[AUTO_GROUP_TABS_KEY] !== false;
-  if (helpImproveToggle) helpImproveToggle.checked = stored.helpImproveWebBrain !== false; // on by default
+  // Safari's research retention is an explicit opt-in, off by default.
+  if (helpImproveToggle) helpImproveToggle.checked = isSafariWebExtension() ? safariResearchEnabled() : stored.helpImproveWebBrain !== false; // on by default
   if (maxStepsRange && stepsValueLabel) {
     if (isUnlimitedMaxAgentSteps(stored.maxAgentSteps)) {
       maxStepsRange.value = MAX_AGENT_STEPS_UNLIMITED_SENTINEL;
@@ -1438,6 +1441,16 @@ autoGroupTabsToggle?.addEventListener('change', async () => {
 });
 
 helpImproveToggle?.addEventListener('change', async () => {
+  // Safari: the background owns the localStorage opt-in and reloads Compass
+  // config in one place; revert the toggle if that round trip fails.
+  if (isSafariWebExtension()) {
+    try {
+      await sendToBackground('set_help_improve_preference', { enabled: helpImproveToggle.checked });
+    } catch {
+      helpImproveToggle.checked = safariResearchEnabled();
+    }
+    return;
+  }
   await browser.storage.local.set({ helpImproveWebBrain: helpImproveToggle.checked }).catch(() => {});
 });
 
@@ -2009,7 +2022,12 @@ function readImageGenForm() {
     model: imageGenModelInput.value.trim(),
     videoModel: imageGenVideoModelInput?.value.trim() || '',
   };
-  if (provider === 'fal') config.videoResolution = falVideoResolution({ videoResolution: imageGenVideoResolutionInput?.value });
+  if (provider === 'fal') {
+    // fal.ai's queue host is prefilled; the field can name your own
+    // fal-style server (an openfal server at http://127.0.0.1:8008/queue).
+    config.baseUrl = imageGenBaseUrlInput.value.trim() || MEDIA_PROVIDERS.fal.baseUrl;
+    config.videoResolution = falVideoResolution({ videoResolution: imageGenVideoResolutionInput?.value });
+  }
   if (provider === 'comfyrouter') {
     config.parameters = imageGenParametersInput.value.trim() || '{}';
     config.videoParameters = imageGenVideoParametersInput?.value.trim() || '{}';
@@ -2021,20 +2039,26 @@ function updateImageGenProvider() {
   const provider = imageGenProviderInput?.value || 'fal';
   const meta = MEDIA_PROVIDERS[provider] || MEDIA_PROVIDERS.fal;
   const local = provider === 'comfyui';
+  // The Fal provider's queue host is editable: fal.ai's by default, your own
+  // fal-style server (an openfal server) when the field names one.
+  const selfHostedFal = provider === 'fal'
+    && imageGenBaseUrlInput?.value.trim() && imageGenBaseUrlInput.value.trim() !== MEDIA_PROVIDERS.fal.baseUrl;
+  const examples = selfHostedFal ? FAL_SELF_HOST_EXAMPLE : meta;
   for (const [id, hidden] of [
     ['image-gen-key-field', local], ['image-gen-model-field', local], ['image-gen-video-model-field', local],
-    ['image-gen-url-field', !local], ['image-gen-workflow-field', !local], ['image-gen-video-workflow-field', !local],
+    ['image-gen-url-field', !(local || provider === 'fal')], ['image-gen-workflow-field', !local], ['image-gen-video-workflow-field', !local],
     ['image-gen-video-resolution-field', provider !== 'fal'],
     ['image-gen-parameters-field', provider !== 'comfyrouter'], ['image-gen-video-parameters-field', provider !== 'comfyrouter'],
   ]) {
     const field = document.getElementById(id); if (field) field.hidden = hidden;
   }
-  if (imageGenApiKeyInput) imageGenApiKeyInput.placeholder = meta.keyPlaceholder || '';
-  if (imageGenModelInput) imageGenModelInput.placeholder = meta.model || '';
-  if (imageGenVideoModelInput) imageGenVideoModelInput.placeholder = meta.videoModel || '';
+  if (imageGenApiKeyInput) imageGenApiKeyInput.placeholder = selfHostedFal ? '' : meta.keyPlaceholder || '';
+  if (imageGenBaseUrlInput) imageGenBaseUrlInput.placeholder = provider === 'fal' ? (selfHostedFal ? FAL_SELF_HOST_EXAMPLE.baseUrl : MEDIA_PROVIDERS.fal.baseUrl) : MEDIA_PROVIDERS.comfyui.baseUrl;
+  if (imageGenModelInput) imageGenModelInput.placeholder = examples.model || '';
+  if (imageGenVideoModelInput) imageGenVideoModelInput.placeholder = examples.videoModel || '';
   const hint = document.getElementById('image-gen-provider-hint');
   if (hint) hint.textContent = t(`st.imagegen.hint.${provider}`) + ' ';
-  const docs = document.getElementById('image-gen-docs'); if (docs) docs.href = meta.docs;
+  const docs = document.getElementById('image-gen-docs'); if (docs) docs.href = selfHostedFal ? 'https://openfal.org/' : meta.docs;
 }
 
 function renderImageGenConfig(config) {
@@ -2045,7 +2069,7 @@ function renderImageGenConfig(config) {
   if (imageGenModelInput) imageGenModelInput.value = config.model || '';
   if (imageGenVideoModelInput) imageGenVideoModelInput.value = config.videoModel || '';
   if (imageGenVideoResolutionInput) imageGenVideoResolutionInput.value = falVideoResolution(config);
-  if (imageGenBaseUrlInput) imageGenBaseUrlInput.value = config.baseUrl || MEDIA_PROVIDERS.comfyui.baseUrl;
+  if (imageGenBaseUrlInput) imageGenBaseUrlInput.value = config.baseUrl || MEDIA_PROVIDERS[provider]?.baseUrl || MEDIA_PROVIDERS.comfyui.baseUrl;
   const jsonText = value => (typeof value === 'object' && value ? JSON.stringify(value, null, 2) : value || '');
   if (imageGenWorkflowInput) imageGenWorkflowInput.value = jsonText(config.workflow);
   if (imageGenVideoWorkflowInput) imageGenVideoWorkflowInput.value = jsonText(config.videoWorkflow);
@@ -2063,6 +2087,8 @@ imageGenProviderInput?.addEventListener('change', () => {
   if (imageGenTestResult) imageGenTestResult.classList.remove('show');
 });
 document.addEventListener('wb-locale-changed', updateImageGenProvider);
+// The model placeholders and the setup guide follow the server the field names.
+imageGenBaseUrlInput?.addEventListener('input', updateImageGenProvider);
 
 async function saveImageGenForm() {
   const config = readImageGenForm();
@@ -4654,6 +4680,17 @@ async function sendToBackground(action, data = {}) {
 init();
 
 // Firefox-only companion controls; kept off by default for extension-only users.
+if (isSafariWebExtension()) {
+  document.getElementById('firefox-bidi-card')?.remove();
+  const consentContainer = document.getElementById('safari-ai-consent-settings');
+  if (consentContainer) {
+    installSafariConsentSettings(consentContainer, async () => {
+      const res = await sendToBackground('safari_active_recipient', {});
+      return res?.ok ? res.recipient : null;
+    });
+  }
+  configureSafariResearchCopy(document);
+}
 const bidiEnabled = document.getElementById('firefox-bidi-enabled');
 const bidiPort = document.getElementById('firefox-bidi-port');
 const bidiStatus = document.getElementById('firefox-bidi-status');

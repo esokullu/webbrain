@@ -2874,6 +2874,101 @@ test('Firefox done verifies inactive scheduled tabs before accepting completion'
   }
 });
 
+test('Safari screenshot capture discards pixels when the run tab or its document changes', async () => {
+  const { captureTabImage } = await import('../src/firefox/src/agent/tab-screenshot.js');
+  const view = { url: 'https://example.test', documentTime: 1, x: 0, y: 0, width: 800, height: 600, zoom: 1 };
+  for (const change of ['none', 'inactive', 'denied', 'switch-back', 'navigate', 'resize', 'other-window']) {
+    let listener;
+    let captures = 0;
+    const tab = { id: 11, active: change !== 'inactive', windowId: 7 };
+    const tabs = {
+      get: async () => ({ ...tab }),
+      onActivated: {
+        addListener(fn) { listener = fn; },
+        removeListener(fn) { assert.equal(listener, fn); listener = null; },
+      },
+      executeScript: async () => {
+        if (change === 'denied') throw new Error('Site access denied');
+        return [{ ...view, ...(captures && change === 'navigate' ? { documentTime: 2 } : {}),
+          ...(captures && change === 'resize' ? { width: 810 } : {}) }];
+      },
+      captureVisibleTab: async (windowId, options) => {
+        captures++;
+        assert.equal(windowId, 7);
+        assert.deepEqual(options, { format: 'png' });
+        if (change === 'switch-back' || change === 'other-window') {
+          listener({ tabId: 12, windowId: change === 'switch-back' ? 7 : 8 });
+          listener({ tabId: 11, windowId: 7 });
+        }
+        return 'data:image/png;base64,cGl4ZWxz';
+      },
+    };
+    const capture = captureTabImage(tabs, 11, { format: 'png' });
+    if (change === 'none' || change === 'other-window') {
+      assert.equal(await capture, 'data:image/png;base64,cGl4ZWxz');
+    } else {
+      await assert.rejects(capture, /selected|changed|denied/i);
+    }
+    assert.equal(captures, ['inactive', 'denied'].includes(change) ? 0 : 1);
+    assert.equal(listener, null);
+  }
+});
+
+test('Safari screenshot zoom maps scrolled Retina pixels to the requested CSS region', async () => {
+  const { captureTabImage } = await import('../src/firefox/src/agent/tab-screenshot.js');
+  const oldDocument = globalThis.document, oldDecode = globalThis.createImageBitmap;
+  let draw, closed = false;
+  const image = { width: 1600, height: 1200, close() { closed = true; } };
+  const canvas = { getContext: () => ({ drawImage: (...args) => { draw = args; } }),
+    toDataURL: mime => 'data:' + mime + ';base64,Y3JvcA==' };
+  const tabs = {
+    get: async () => ({ id: 11, active: true, windowId: 7 }),
+    onActivated: { addListener() {}, removeListener() {} },
+    executeScript: async () => [{ url: 'https://example.test', documentTime: 1,
+      width: 800, height: 600, x: 0, y: 300, zoom: 1 }],
+    captureVisibleTab: async () => 'data:image/png;base64,cGl4ZWxz',
+  };
+  try {
+    globalThis.createImageBitmap = async () => image;
+    globalThis.document = { createElement: name => { assert.equal(name, 'canvas'); return canvas; } };
+    assert.equal(await captureTabImage(tabs, 11, { format: 'jpeg', quality: 90, scale: 1.5,
+      rect: { x: 200, y: 400, width: 150, height: 100 } }), 'data:image/jpeg;base64,Y3JvcA==');
+    assert.deepEqual(draw, [image, 400, 200, 300, 200, 0, 0, 225, 150]);
+    assert.equal(closed, true);
+  } finally {
+    if (oldDocument === undefined) delete globalThis.document; else globalThis.document = oldDocument;
+    if (oldDecode === undefined) delete globalThis.createImageBitmap; else globalThis.createImageBitmap = oldDecode;
+  }
+});
+
+test('Safari consent UI is wired into the panel, background and settings', () => {
+  const panel = fs.readFileSync(path.join(ROOT, 'src/firefox/src/ui/sidepanel.js'), 'utf8');
+  const background = fs.readFileSync(path.join(ROOT, 'src/firefox/src/background.js'), 'utf8');
+  const settings = fs.readFileSync(path.join(ROOT, 'src/firefox/src/ui/settings.js'), 'utf8');
+  const settingsHtml = fs.readFileSync(path.join(ROOT, 'src/firefox/src/ui/settings.html'), 'utf8');
+  const manager = fs.readFileSync(path.join(ROOT, 'src/firefox/src/providers/manager.js'), 'utf8');
+
+  // Ask and Act runs both pre-flight the active provider's destination.
+  assert.match(panel, /async function ensureSafariRunConsent\(\)/, 'panel must define the Safari consent pre-flight');
+  assert.match(panel, /if \(!\(await ensureSafariRunConsent\(\)\)\) return false;\s*const tabId = currentTabId;/, 'continueAgent must gate on Safari consent');
+  assert.match(panel, /if \(!isProcessing && !\(await ensureSafariRunConsent\(\)\)\)/, 'sendMessage must gate on Safari consent outside steering');
+
+  // The background answers with the active provider's recipient and honors the
+  // Safari-only research opt-in without touching synced storage settings.
+  assert.match(background, /case 'safari_active_recipient':/, 'background must expose the active Safari recipient');
+  assert.match(background, /activeSafariRecipient\(providerManager\.getActive\(\)\)/, 'background must derive the recipient from the active provider');
+  assert.match(background, /if \(isSafariWebExtension\(\)\) \{\s*setSafariResearchEnabled\(msg\.enabled\);/, 'Safari research opt-in must persist through the background');
+
+  // Settings carries the review/revoke list and the Safari research copy.
+  assert.match(settingsHtml, /id="safari-ai-consent-settings"/, 'settings needs the AI data access container');
+  assert.match(settings, /installSafariConsentSettings\(/, 'settings must install the Safari consent section');
+  assert.match(settings, /configureSafariResearchCopy\(document\)/, 'settings must localize the Safari research copy');
+  assert.match(settings, /helpImproveToggle\.checked = isSafariWebExtension\(\) \? safariResearchEnabled\(\)/, 'Safari research opt-in starts off');
+
+  // Compass retention follows the Safari opt-in, never imported provider config.
+  assert.match(manager, /configs\[id\]\.helpImproveWebBrain = isSafariWebExtension\(\)\s*\?\s*safariResearchEnabled\(\)/, 'manager must gate Compass retention on Safari consent');
+});
+
 test('firefox auto and media screenshot helpers redact model-facing data URLs', () => {
   const source = fs.readFileSync(path.join(ROOT, 'src/firefox/src/agent/agent.js'), 'utf8');
   // Signature may include optional opts for Chrome call-site parity.
@@ -22444,7 +22539,7 @@ test('local screenshot implementations do not foreground ordinary run tabs', () 
     firefoxAgent.indexOf('async _redactScreenshotDataUrl(', firefoxAgent.indexOf('async _captureAutoScreenshot(')),
   );
   assert.doesNotMatch(firefoxAutoCapture, /captureVisibleTab/);
-  assert.match(firefoxAutoCapture, /browser\.tabs\.captureTab\(tabId,/);
+  assert.match(firefoxAutoCapture, /captureTabImage\(browser\.tabs, tabId,/);
   assert.doesNotMatch(firefoxScheduler, /active:\s*job\.source !== 'watch'/);
   assert.match(firefoxScheduler, /tabs\.create\(\{ url: job\.target\.url, active: false \}\)/);
 });
@@ -45635,8 +45730,9 @@ test('web landing builder preserves template markers and HTML entity escaping', 
 });
 
 test('generated landing pages stay in sync with the web build template', () => {
-  // The homepage and the websites page are build artifacts of
-  // web/build/template.html and web/build/websites-template.html. Hand-editing one silently loses the edit
+  // The homepage, the websites page, and the search-intent landing pages are
+  // build artifacts of web/build/template.html, websites-template.html, and
+  // landing-template.html. Hand-editing one silently loses the edit
   // on the next `npm run build:web`, so every literal chunk of a template (the
   // text between {{...}} placeholders) must still appear, in order, in each page.
   const locales = fs
@@ -45644,10 +45740,13 @@ test('generated landing pages stay in sync with the web build template', () => {
     .filter((name) => name.endsWith('.json'))
     .map((name) => name.replace(/\.json$/, ''));
   const localized = (suffix) => locales.map((code) => (code === 'en' ? `web/${suffix}` : `web/${code}/${suffix}`));
+  const landingPages = JSON.parse(fs.readFileSync(path.join(ROOT, 'web/build/landing.json'), 'utf8'))
+    .pages.map((page) => `web/${page.slug}/index.html`);
 
   for (const [templateRel, pages, minimumChunks] of [
     ['web/build/template.html', localized('index.html'), 50],
     ['web/build/websites-template.html', ['web/websites/index.html'], 10],
+    ['web/build/landing-template.html', landingPages, 10],
   ]) {
     // Keep the side of each <!-- if websites --> block the build keeps
     // (WEBSITES_LAUNCHED in web/build/site-footer.mjs).
@@ -45927,13 +46026,22 @@ test('new website routes are rewritten on Vercel and listed in the sitemap', () 
   }
   const catchAll = sources.indexOf('/(.*)');
   assert.ok(sources.indexOf('/websites/') < catchAll, 'vercel: new routes precede the catch-all');
+  // Search-intent landing pages: rewritten before the catch-all and in the sitemap.
+  const landingData = JSON.parse(fs.readFileSync(path.join(ROOT, 'web/build/landing.json'), 'utf8'));
+  for (const { slug } of landingData.pages) {
+    for (const source of [`/${slug}`, `/${slug}/`]) {
+      assert.ok(sources.includes(source), `vercel: ${source} rewrite missing`);
+      assert.ok(sources.indexOf(`/${slug}/`) < catchAll, `vercel: /${slug}/ precedes the catch-all`);
+    }
+    assert.ok(sitemap.includes(`<loc>https://webbrain.one/${slug}/</loc>`), `sitemap: landing page /${slug}/ missing`);
+  }
   // The browser extension page folded back into the homepage.
   const redirects = Object.fromEntries(vercel.redirects.map((rule) => [rule.source, rule.destination]));
   assert.equal(redirects['/browser'], '/');
   assert.equal(redirects['/browser/'], '/');
   const localized = vercel.redirects.find((rule) => /^\/:locale\(.*\btr\b.*\)\/browser\/$/.test(rule.source));
   assert.ok(localized && localized.destination === '/:locale/', 'vercel: localized browser pages redirect to their homepage');
-  assert.ok(!sources.some((source) => source.includes('/browser')), 'vercel: no rewrites to the retired browser page');
+  assert.ok(!sources.some((source) => /^\/browser\/?$/.test(source)), 'vercel: no rewrites to the retired browser page');
   // The page is always served, but is listed only while launched.
   assert.equal(sitemap.includes('<loc>https://webbrain.one/websites/</loc>'), WEBSITES_LAUNCHED, 'sitemap: websites page listed exactly while launched');
   assert.ok(!sitemap.includes('/browser/'), 'sitemap: the retired browser page is not listed');
@@ -45995,11 +46103,14 @@ test('every webbrain.one page shares one footer', () => {
   assert.ok(blogPosts.length > 10 && docsPages.length > 5, 'blog posts and docs pages should be found');
 
   const reference = footerOf('web/index.html');
+  const landingPages = JSON.parse(fs.readFileSync(path.join(ROOT, 'web/build/landing.json'), 'utf8'))
+    .pages.map((page) => `web/${page.slug}/index.html`);
   for (const rel of [
     'web/websites/index.html',
     'web/docs/faq/index.html',
     'web/privacy.html',
     'web/blog/index.html',
+    ...landingPages,
     ...blogPosts,
     ...docsPages,
   ]) {
@@ -46009,10 +46120,10 @@ test('every webbrain.one page shares one footer', () => {
     assert.equal(footerOf(rel), expectedFooter, `${rel}: footer differs from its homepage footer`);
   }
   assert.match(footerOf('web/tr/index.html'), /<a href="\/tr\/">/, 'localized footers link to their own homepage for the extension');
-  assert.match(reference, /<a href="\/companion\/">Desktop Companion<\/a>/, 'the footer links the desktop Companion');
+  assert.match(reference, /<a href="\/desktop\/">Desktop<\/a>/, 'the footer links the Desktop chooser');
   assert.equal(/href="\/websites\/"/.test(reference), WEBSITES_LAUNCHED, 'the footer links For websites exactly while launched');
-  assert.match(footerOf('web/tr/index.html'), /<a href="\/companion\/tr\/">Masaüstü Companion<\/a>/, 'localized footers link the Companion page in their language');
-  assert.match(footerOf('web/docs/zh/index.html'), /<a href="\/companion\/zh\/">/, 'Chinese docs link the Chinese Companion page');
+  assert.match(footerOf('web/tr/index.html'), /<a href="\/desktop\/tr\/">Masaüstü<\/a>/, 'localized footers link the Desktop page in their language');
+  assert.match(footerOf('web/docs/zh/index.html'), /<a href="\/desktop\/zh\/">/, 'Chinese docs link the Chinese Desktop page');
   assert.match(footerOf('web/docs/zh/index.html'), /href="\/docs\/zh\/faq\/"/, 'Chinese docs link to the Chinese FAQ');
   assert.match(
     fs.readFileSync(path.join(ROOT, 'web/index.html'), 'utf8'),
@@ -46222,7 +46333,7 @@ test('sidepanel onboarding makes Cloud improvement use an explicit persisted cho
 
     assert.match(html, /id="ob-help-improve"[\s\S]*?id="ob-help-improve-checkbox" aria-describedby="ob-help-improve-description" checked[\s\S]*?data-i18n="st\.display\.help_improve\.label"[\s\S]*?id="ob-help-improve-description"[\s\S]*?data-i18n-html="st\.display\.help_improve\.desc_html"/, `${label}: final onboarding step should expose the canonical Help Improve checkbox and disclosure`);
     assert.match(panel, /storage\.local\.get\(\['onboardingComplete', 'helpImproveWebBrain'\]\)/, `${label}: onboarding should hydrate completion and privacy state together`);
-    assert.match(panel, /persistedHelpImprove = stored\.helpImproveWebBrain !== false/, `${label}: onboarding should preserve the existing default-on preference`);
+    assert.match(panel, /persistedHelpImprove = (?:isSafariWebExtension\(\) \? safariResearchEnabled\(\) : )?stored\.helpImproveWebBrain !== false/, `${label}: onboarding should preserve the existing default-on preference`);
     assert.match(panel, /await sendToBackground\('set_help_improve_preference', \{ enabled: requestedValue \}\);\s*persistedHelpImprove = requestedValue;\s*if \(cloudReady && !dismissed\) showCloudReady\(\);/, `${label}: a successful privacy retry should restore the current Cloud status without reviving a dismissed wizard`);
     assert.match(background, new RegExp(`case 'set_help_improve_preference':[\\s\\S]*?typeof msg\\.enabled !== 'boolean'[\\s\\S]*?await ${runtime}\\.storage\\.local\\.get\\('helpImproveWebBrain'\\)[\\s\\S]*?await ${runtime}\\.storage\\.local\\.set\\(\\{ helpImproveWebBrain: msg\\.enabled \\}\\);[\\s\\S]*?await providerManager\\.load\\(\\);[\\s\\S]*?await ${runtime}\\.storage\\.local\\.set\\(\\{ helpImproveWebBrain: previousEnabled \\}\\)\\.catch\\(\\(\\) => \\{\\}\\)[\\s\\S]*?return \\{ ok: true, enabled: msg\\.enabled \\};`), `${label}: a failed provider reload should roll back the stored privacy preference before the write is treated as failed`);
     assert.match(panel, /catch \(error\) \{[\s\S]*?helpImproveCheckbox\.checked = persistedHelpImprove[\s\S]*?return false;/, `${label}: failed privacy persistence should restore the last saved choice`);
@@ -50080,7 +50191,7 @@ test('Help Improve WebBrain is default-on in Advanced, persisted, and reloads Co
 
     assert.match(html, /id="toggle-help-improve" checked/, `${label}: Help Improve should be on by default`);
     assert.ok(settingsPanelHtml(html, 'advanced').includes('id="toggle-help-improve"'), `${label}: Help Improve should live in Settings > Advanced`);
-    assert.match(settings, /helpImproveToggle\.checked = stored\.helpImproveWebBrain !== false/, `${label}: missing default-on storage hydration`);
+    assert.match(settings, /helpImproveToggle\.checked = (?:isSafariWebExtension\(\) \? safariResearchEnabled\(\) : )?stored\.helpImproveWebBrain !== false/, `${label}: missing default-on storage hydration`);
     assert.match(settings, new RegExp(`${runtime}\\.storage\\.local\\.set\\(\\{ helpImproveWebBrain: helpImproveToggle\\.checked \\}\\)`), `${label}: setting should persist`);
     assert.match(locale, /'st\.display\.help_improve\.label': 'Help Improve WebBrain'/, `${label}: setting label missing`);
     assert.match(locale, /On by default[^']*<u>Local-model and bring-your-own API requests are only collected by WebBrain from providers where you turn on “Share queries for research”\.<\/u>/, `${label}: setting disclosure should explain and emphasize its default and scope`);
@@ -50107,7 +50218,7 @@ test('Help Improve WebBrain is default-on in Advanced, persisted, and reloads Co
       }
     }
     assert.match(manager, /const HELP_IMPROVE_WEBBRAIN_KEY = 'helpImproveWebBrain';/, `${label}: provider manager setting key missing`);
-    assert.match(manager, /helpImproveWebBrain = data\[HELP_IMPROVE_WEBBRAIN_KEY\] !== false/, `${label}: Compass provider config should default improvement use on`);
+    assert.match(manager, /helpImproveWebBrain = (?:isSafariWebExtension\(\)\s*\?\s*safariResearchEnabled\(\)\s*:\s*)?data\[HELP_IMPROVE_WEBBRAIN_KEY\] !== false/, `${label}: Compass provider config should default improvement use on`);
     assert.match(background, /changes\.providers \|\| changes\.activeProvider \|\| changes\.helpImproveWebBrain/, `${label}: Compass provider config should reload after opt-out changes`);
   }
 });
@@ -67872,7 +67983,7 @@ test('user viewport screenshots retain a capture-bound redacted model copy', asy
       globalThis[apiName] = {
         tabs: {
           get: async () => ({ id: 42, active: true, windowId: 7 }),
-          captureVisibleTab: async () => {
+          [label === 'firefox' ? 'captureTab' : 'captureVisibleTab']: async () => {
             events.push('capture');
             return 'data:image/png;base64,RAW_VIEWPORT';
           },
@@ -77725,19 +77836,19 @@ test('extended provider catalog is complete, mirrored, safe, and excluded-provid
     cloudgpu
     cloudferro-sherlock cohere cortecs dagon deepinfra digitalocean dinference drun
     evroc experientiallabs fastrouter freebuff2api friendli google-vertex google-vertex-anthropic heabsy helicone
-    iflowcn inception inference io-net jiekou kilo kimi-for-coding
+    iflowcn impact-relay inception inference io-net jiekou kilo kimi-for-coding
     kuae-cloud-coding-plan lebrel llama llmtr lucidquery lutheos lyber maple martllm meganova minimax-cn-coding-plan
     minimax-coding-plan moark modelscope morph morse nano-gpt nearai nebius nodecode nova novita-ai
     ollama-cloud onomeo opencode opencode-go openllm openuncensored opper orcarouter ovhcloud perplexity
     perplexity-agent phala poe pollinations privatemode-ai qihang-ai qiniu-ai redpill refuseless requesty routerhub runcrate scaleway silkcompute siliconflow
-    siliconflow-cn stackit standardcompute stepfun strata submodel synthetic teamorouter tencent-coding-plan
+    siliconflow-cn stackit standardcompute stepfun straitly strata submodel synthetic teamorouter tencent-coding-plan
     uncensoredai uncensoredlabs uncensoredllm unlid unquant unrestrictable unrestricted-sh
     upstage v0 venice vercel vivgrid vultr wandb worldrouter xiaomi zai-coding-plan zenmux
     zhipuai zhipuai-coding-plan
   `.trim().split(/\s+/);
   const excluded = ['github-models', 'github-copilot', 'gitlab', 'sap-ai-core'];
 
-  assert.equal(expectedIds.length, 119);
+  assert.equal(expectedIds.length, 121);
   assert.deepEqual(ProviderCatalogCh.ADDITIONAL_PROVIDER_IDS, expectedIds);
   assert.deepEqual(ProviderCatalogFx.ADDITIONAL_PROVIDER_IDS, expectedIds);
   assert.deepEqual(
@@ -77752,8 +77863,8 @@ test('extended provider catalog is complete, mirrored, safe, and excluded-provid
   ]) {
     const defaults = new PM()._defaultConfigs();
     // Includes the sidepanel-only WebBrain Compass XL runtime profile, which is
-    // deliberately omitted from the 154/153 Settings provider cards.
-    const expectedDefaultCount = label === 'chrome' ? 155 : 154;
+    // deliberately omitted from the 156/155 Settings provider cards.
+    const expectedDefaultCount = label === 'chrome' ? 157 : 156;
     assert.equal(
       Object.keys(defaults).length,
       expectedDefaultCount,
@@ -79924,6 +80035,28 @@ test('_defaultConfigs: migrates untouched shipped provider defaults without pinn
     }).vercel;
     assert.equal(vercel.model, defaults.vercel.model);
     assert.equal(vercel.supportsVision, true);
+
+    const nodecode = mgr._migrateStoredProviderConfigs({
+      nodecode: {
+        model: 'nodecode-cyber-v1',
+        supportsVision: false,
+        configured: false,
+        apiKey: '',
+      },
+    }).nodecode;
+    assert.equal(nodecode.model, defaults.nodecode.model);
+    assert.equal(nodecode.supportsVision, true);
+
+    const nodecodeCustom = {
+      model: 'custom/model',
+      supportsVision: false,
+      configured: false,
+      apiKey: '',
+    };
+    assert.deepEqual(
+      mgr._migrateStoredProviderConfigs({ nodecode: nodecodeCustom }).nodecode,
+      nodecodeCustom,
+    );
 
     const heliconeVision = mgr._migrateStoredProviderConfigs({
       helicone: {

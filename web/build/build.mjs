@@ -4,13 +4,19 @@
  *
  * Reads web/build/template.html (the homepage), web/build/websites-template.html,
  * web/build/desktop-template.html, web/build/faq-template.html,
+ * web/build/landing-template.html + landing.json + landing.css,
+ * web/build/ambassadors-template.html,
  * and web/build/locales/*.json and writes:
  *   web/index.html                       the homepage: the browser extension
  *   web/{es,fr,tr,zh,...}/index.html     first, then WebBrain for websites
  *   web/websites/index.html              WebBrain for websites (English)
+ *   web/{ai-browser-agent,automate-chrome-with-ai,local-ai-browser,
+ *        ollama-browser-agent,ai-web-research,web-data-extraction,
+ *        ai-page-summarizer}/index.html   search-intent landing pages (English)
  *   web/desktop/{,es/,fr/,tr/,...}index.html   desktop product chooser
  *   web/docs/faq/index.html
  *   web/docs/{es,fr,tr,zh,...}/faq/index.html
+ *   web/ambassadors/index.html            ambassador program (English)
  *   web/privacy.html                     (footer only; the page is hand-written)
  *   web/sitemap.xml
  *   web/robots.txt
@@ -63,6 +69,7 @@ import {
   withSiteFooter,
 } from './site-footer.mjs';
 import { renderResearchPages, researchPathFor } from './research.mjs';
+import { renderLandingPages, landingPathFor } from './landing.mjs';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.resolve(__dirname, '..');           // web/
@@ -77,6 +84,14 @@ const FAQ_TEMPLATE_PATH = path.join(BUILD_DIR, 'faq-template.html');
 const RESEARCH_TEMPLATE_PATH = path.join(BUILD_DIR, 'research-template.html');
 const RESEARCH_DATA_PATH = path.join(BUILD_DIR, 'research.json');
 const RESEARCH_STYLES_PATH = path.join(BUILD_DIR, 'research.css');
+// Search-intent landing pages: web/build/landing.json rendered into
+// landing-template.html with landing.css.
+const LANDING_TEMPLATE_PATH = path.join(BUILD_DIR, 'landing-template.html');
+const LANDING_DATA_PATH = path.join(BUILD_DIR, 'landing.json');
+const LANDING_STYLES_PATH = path.join(BUILD_DIR, 'landing.css');
+// The ambassador program page is English-only; unlike the landing pages it
+// carries its own copy and markup, and just reuses the shared chrome.
+const AMBASSADORS_TEMPLATE_PATH = path.join(BUILD_DIR, 'ambassadors-template.html');
 const RESEARCH_INDEX_STYLES_PATH = path.join(ROOT, 'assets', 'research', 'mosaic.css');
 const SITE_ORIGIN = 'https://webbrain.one';
 const SOCIAL_IMAGE_URL = `${SITE_ORIGIN}/og-image.png`;
@@ -323,6 +338,7 @@ function browserPathFor(locale) {
 
 function pageUrlFor(page, locale) {
   if (page === 'websites') return `${SITE_ORIGIN}${WEBSITES_PATH}`;
+  if (page === 'ambassadors') return `${SITE_ORIGIN}/ambassadors/`;
   if (page === 'desktop') return desktopUrlFor(locale);
   return homeUrlFor(locale);
 }
@@ -388,7 +404,8 @@ function siteFooterFor(dict, locale, page) {
     browserPath: browserPathFor(locale),
     websitesPath: WEBSITES_LAUNCHED ? WEBSITES_PATH : null,
     companionPath: companionPathFor(locale),
-    desktopPath: languagePathFor ? desktopPathFor(locale) : null,
+    // Every page's footer points at the Desktop chooser, in the page's language.
+    desktopPath: desktopPathFor(locale),
     docsPath: docsPathFor(locale),
     faqPath: faqPathFor(locale),
     languages,
@@ -421,8 +438,9 @@ function homeTitleSize(dict) {
 }
 
 function hreflangBlockFor(page) {
-  // The websites page is English-only, so it has no alternates to announce.
-  if (page === 'websites' || page === 'research') return '';
+  // The websites, research, landing, and ambassador pages are English-only,
+  // so they have no alternates to announce.
+  if (page === 'websites' || page === 'research' || page === 'landing' || page === 'ambassadors') return '';
   if (page === 'desktop') return buildHreflangBlock(desktopUrlFor);
   return buildHreflangBlock(homeUrlFor);
 }
@@ -775,6 +793,13 @@ async function main() {
     styles: researchStyles,
     indexStyles: researchIndexStyles,
   });
+  const landingTemplate = await readFile(LANDING_TEMPLATE_PATH, 'utf8');
+  const landingData = JSON.parse(await readFile(LANDING_DATA_PATH, 'utf8'));
+  const landingStyles = await readFile(LANDING_STYLES_PATH, 'utf8');
+  const landingPages = renderLandingPages(landingTemplate, landingData, landingStyles, {
+    origin: SITE_ORIGIN,
+  });
+  const ambassadorsTemplate = await readFile(AMBASSADORS_TEMPLATE_PATH, 'utf8');
   validateFaqRegistry();
   validateFooterLanguageOrder();
   await syncLanguageFlagAssets();
@@ -832,6 +857,14 @@ async function main() {
     // WebBrain for websites launches in English only.
     if (locale.isDefault) {
       pages.push({ page: 'websites', source: websitesTemplate, outPath: path.join(ROOT, 'websites', 'index.html') });
+      // Search-intent landing pages are English-only too.
+      for (const landing of landingPages) {
+        pages.push({
+          page: 'landing',
+          source: landing.html,
+          outPath: path.join(ROOT, landing.path.replace(/^\//, ''), 'index.html'),
+        });
+      }
       // Research is English-only too.
       for (const research of researchPages) {
         pages.push({
@@ -840,6 +873,12 @@ async function main() {
           outPath: path.join(ROOT, researchPathFor(research.slug).replace(/^\//, ''), 'index.html'),
         });
       }
+      // The ambassador program page is English-only.
+      pages.push({
+        page: 'ambassadors',
+        source: ambassadorsTemplate,
+        outPath: path.join(ROOT, 'ambassadors', 'index.html'),
+      });
     }
     for (const { page, source, outPath } of pages) {
       const { html, missing } = applyTemplate(source, dict, locale, page);
@@ -867,7 +906,7 @@ async function main() {
   // other page's.
   const privacyPath = path.join(ROOT, 'privacy.html');
   const privacy = await readFile(privacyPath, 'utf8');
-  const privacyWithFooter = withSiteFooter(privacy, en);
+  const privacyWithFooter = withSiteFooter(privacy, en, { desktopPath: DESKTOP_PATH });
   if (privacyWithFooter !== privacy) {
     await writeFile(privacyPath, privacyWithFooter, 'utf8');
     console.log('✓ updated privacy.html footer');
@@ -879,11 +918,13 @@ async function main() {
     ...LOCALES.map((l) => ({ loc: homeUrlFor(l), alternates: 'home' })),
     ...LOCALES.map((l) => ({ loc: desktopUrlFor(l), alternates: 'desktop' })),
     ...(WEBSITES_LAUNCHED ? [{ loc: `${SITE_ORIGIN}${WEBSITES_PATH}` }] : []),
+    ...landingPages.map(({ path: landingPath }) => ({ loc: `${SITE_ORIGIN}${landingPath}` })),
     ...researchPages.map(({ slug }) => ({ loc: `${SITE_ORIGIN}${researchPathFor(slug)}` })),
     ...LOCALES.map((l) => ({ loc: faqUrlFor(l), alternates: 'faq' })),
     { loc: `${SITE_ORIGIN}/privacy` },
     { loc: `${SITE_ORIGIN}/subscribe/` },
     { loc: `${SITE_ORIGIN}/blog/` },
+    { loc: `${SITE_ORIGIN}/ambassadors/` },
     { loc: `${SITE_ORIGIN}/docs/` },
     { loc: `${SITE_ORIGIN}/docs/settings/` },
     { loc: `${SITE_ORIGIN}/docs/captcha/` },
