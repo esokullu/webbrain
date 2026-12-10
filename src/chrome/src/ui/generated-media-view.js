@@ -29,6 +29,25 @@ function renderPreview(wrapper, url, t, storedMime = '') {
   wrapper.replaceChildren(media, link);
 }
 
+// A charge is shown the way the provider reports it: the published estimate
+// and the settled amount are different things, and a settlement the provider
+// has not reported is not a zero charge. Neither is invented here.
+function renderCost(wrapper, t) {
+  const { estimatedCostUsd, billedCostUsd } = wrapper.dataset;
+  const money = value => (/^\d+(?:\.\d+)?$/.test(value || '') ? `$${value}` : '');
+  const estimate = money(estimatedCostUsd);
+  const billed = money(billedCostUsd);
+  if (!estimate && !billed) return;
+  const line = document.createElement('div');
+  line.className = 'generated-media-cost';
+  line.style.cssText = 'font-size:12px;color:var(--text2);line-height:1.5;';
+  line.textContent = [
+    estimate ? t('st.imagegen.published_estimate', { amount: estimate }) : '',
+    billed ? t('st.imagegen.billed_cost', { amount: billed }) : t('st.imagegen.billed_pending'),
+  ].filter(Boolean).join(' · ');
+  wrapper.appendChild(line);
+}
+
 async function hydrateStoredMedia(wrapper, t) {
   try {
     const blob = await loadGeneratedMedia(wrapper.dataset.mediaId);
@@ -38,6 +57,7 @@ async function hydrateStoredMedia(wrapper, t) {
     const url = URL.createObjectURL(blob);
     objectUrls.set(wrapper, url);
     renderPreview(wrapper, url, t, blob.type);
+    renderCost(wrapper, t);
   } catch {
     wrapper.textContent = t('st.imagegen.unavailable_output');
   }
@@ -55,13 +75,19 @@ export function appendGeneratedMedia(container, result, t) {
   const wrapper = document.createElement('div');
   wrapper.className = 'generated-media';
   wrapper.style.cssText = 'margin:12px 0;display:grid;gap:8px;max-width:100%;';
+  // Kept on the element so a replayed card shows its cost after the panel reopens.
+  if (result.estimatedCostUsd) wrapper.dataset.estimatedCostUsd = String(result.estimatedCostUsd);
+  if (result.billedCostUsd) wrapper.dataset.billedCostUsd = String(result.billedCostUsd);
   if (result.mediaId) {
     wrapper.dataset.mediaId = result.mediaId;
     container.appendChild(wrapper);
     return hydrateStoredMedia(wrapper, t);
   }
   renderPreview(wrapper, result.url, t);
-  if (wrapper.childElementCount) container.appendChild(wrapper);
+  if (wrapper.childElementCount) {
+    renderCost(wrapper, t);
+    container.appendChild(wrapper);
+  }
 }
 
 export function restoreGeneratedMedia(root, t) {

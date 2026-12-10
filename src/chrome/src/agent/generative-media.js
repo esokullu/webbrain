@@ -1,6 +1,6 @@
 import { runFalGeneration, FAL_AUTH_PROBE_URL } from './fal-media.js';
 import { KEPT_VIDEO_CLIP_MS, MAX_JOINED_VIDEO_BYTES, forgetVideoClips, keepVideoClips, storeGeneratedMedia, storeGeneratedMediaBlob, takeVideoClip } from '../generated-media-store.js';
-import { IMAGE_GEN_MODEL_KEY, MEDIA_PROVIDERS, mediaProvider, mediaSlot, normalizeMediaModel, comfyBaseUrl, falBaseUrl, isHostedFal, parseMediaJson, validateMediaConfig, bindMediaPrompt, falVideoResolution } from './media-config.js';
+import { IMAGE_GEN_MODEL_KEY, MEDIA_PROVIDERS, mediaProvider, mediaSlot, normalizeMediaModel, comfyBaseUrl, falBaseUrl, isHostedFal, parseMediaJson, validateMediaConfig, bindMediaPrompt, mediaVideoResolution } from './media-config.js';
 import { VideoJoinError, joinMp4Clips, mp4DurationSeconds } from './video-join.js';
 import { videoDurationTolerance } from './video-duration-contract.js';
 
@@ -910,6 +910,227 @@ async function atlasCloudJob({ kind, model, apiKey, input, fetchImpl, signal, ti
   } finally { operation.dispose(); }
 }
 
+// Giky's REST task API, and the scope WebBrain gives it: text-to-video, where
+// the catalog's required inputs are the ones a video request already has.
+const GIKY_API = 'https://gikyapi.com';
+const GIKY_CATALOG_URL = `${GIKY_API}/api/catalog`;
+const GIKY_TASKS_URL = `${GIKY_API}/v1/tasks`;
+const GIKY_VIDEO_OPERATION = 'text-to-video';
+// Giky asks for a task read no sooner than five seconds after the previous one,
+// so five seconds is the interval a request uses unless it names one.
+const GIKY_POLL_MS = 5000;
+// How many times one submission is attempted. Giky asks for the same
+// Idempotency-Key and body when an uncertain submit is retried, so a retry
+// cannot create a second paid task; a 503, a lost connection, a 429 and the
+// gateway errors are the uncertain ones.
+const GIKY_SUBMIT_ATTEMPTS = 3;
+const GIKY_UNCERTAIN_STATUSES = [408, 429, 502, 503, 504];
+
+// Giky publishes its catalog (operations, input schemas, USD price rows and
+// availability) without a key. One read per request serves both the video
+// planner and the estimate shown with the result. A metadata outage is not an
+// authorization failure, so it returns null instead of one.
+async function gikyCatalog(fetchImpl, signal, timeoutMs) {
+  return optionalModelSchema(GIKY_CATALOG_URL, {}, 'Giky model catalog', fetchImpl, signal, timeoutMs);
+}
+
+// The catalog's entry for one model, or null when it does not list it.
+function gikyCatalogModel(catalog, model) {
+  return (Array.isArray(catalog?.models) ? catalog.models : []).find(item => item?.slug === model) || null;
+}
+
+// What a Giky video model accepts, read from the catalog's own JSON Schema as
+// if it were an OpenAPI request body (videoInputCapabilities reads those). The
+// catalog names the clip length `duration_seconds`; the planner works in
+// `duration`, so the property is read under that name and written back on
+// submit. Everything else (required inputs, listed lengths, resolutions and
+// ratios) is the model's own. A catalog that could not be read returns {}, so
+// the published defaults still submit; a model the catalog does not list, or
+// one without the operation, is refused before anything is paid for.
+function gikyVideoEntry(catalog, model) {
+  if (!catalog) return {};
+  const published = gikyCatalogModel(catalog, model);
+  if (!published) throw new Error(`Giky's catalog does not list ${model}. Choose a video model in Providers → Generative; the published models are listed at ${GIKY_API}/models.`);
+  const schema = published.parameters?.[GIKY_VIDEO_OPERATION];
+  if (!schema || typeof schema !== 'object') throw new Error(`Giky's catalog publishes no ${GIKY_VIDEO_OPERATION} operation for ${model}. Choose a video model in Providers → Generative.`);
+  const properties = schema.properties && typeof schema.properties === 'object' && !Array.isArray(schema.properties)
+    ? { ...schema.properties } : {};
+  if (properties.duration_seconds) {
+    properties.duration = properties.duration_seconds;
+    delete properties.duration_seconds;
+  }
+  const required = (Array.isArray(schema.required) ? schema.required : [])
+    .map(name => (name === 'duration_seconds' ? 'duration' : name));
+  return videoInputCapabilities({ paths: { '/v1/tasks': { post: { requestBody: { content: { 'application/json': {
+    schema: { ...schema, properties, ...(required.length ? { required } : {}) },
+  } } } } } } }) || {};
+}
+
+// resolution is a required Giky input, so every clip sends one: the saved video
+// resolution when the model lists it, otherwise the cheapest resolution it
+// lists, and 480p when the catalog could not be read.
+function gikyResolution(entry, config) {
+  const saved = mediaVideoResolution(config);
+  const listed = supportedValues(entry, 'supported_resolutions');
+  if (!listed) return saved;
+  const lower = value => String(value).toLowerCase();
+  return listed.find(value => lower(value) === saved) ?? listed.find(value => lower(value) === '480p') ?? listed[0];
+}
+
+// What one Giky text-to-video task takes: the prompt, the required resolution,
+// the clip length under its published name and the shape the call asked for.
+function gikyVideoInput(prompt, shape, entry, clip) {
+  const input = { prompt, ...shape };
+  const length = clipLength(entry, clip);
+  return length.duration === undefined ? input : { ...input, duration_seconds: length.duration };
+}
+
+// The published USD price of one submitted configuration, matched the way the
+// catalog says: operation, resolution, clip length and every `when` condition.
+// A `second` row is a rate, so it is multiplied by the length; an `image` row
+// prices one output. No matching row gives no estimate rather than a guess.
+function gikyEstimate(catalog, model, input) {
+  const published = gikyCatalogModel(catalog, model);
+  const seconds = Number(input?.duration_seconds);
+  const row = (Array.isArray(published?.prices) ? published.prices : []).find(price => {
+    if (!price || price.operation !== GIKY_VIDEO_OPERATION) return false;
+    if (String(price.resolution ?? '') !== String(input?.resolution ?? '')) return false;
+    if (Number(price.duration) > 0 && Number(price.duration) !== seconds) return false;
+    const when = price.when && typeof price.when === 'object' ? price.when : {};
+    return Object.entries(when).every(([key, value]) => input?.[key] === value);
+  });
+  const amount = Number(row?.amount);
+  if (!(amount > 0)) return '';
+  return (row.unit === 'second' ? amount * (seconds > 0 ? seconds : 1) : amount).toFixed(6);
+}
+
+// Giky's settled charge, which it reports only once a ledger-verified
+// settlement is attached: null is "not reported yet", never a zero charge.
+function gikyBilled(task) {
+  const value = task?.billed_usd;
+  return typeof value === 'string' && /^\d+(\.\d+)?$/.test(value) ? Number(value).toFixed(6) : '';
+}
+
+// A submit whose answer was uncertain is tried again with the same
+// Idempotency-Key and body, as Giky's contract asks, so the task exists once.
+async function gikySubmit(request, headers, body, idempotencyKey, signal) {
+  for (let attempt = 1; ; attempt++) {
+    try {
+      const res = await request(GIKY_TASKS_URL, { method: 'POST', headers: { ...headers, 'Idempotency-Key': idempotencyKey }, body });
+      return await jsonResponse(res, 'Giky task submit');
+    } catch (error) {
+      const uncertain = error?.status === undefined || GIKY_UNCERTAIN_STATUSES.includes(error.status);
+      if (!uncertain || attempt >= GIKY_SUBMIT_ATTEMPTS) throw error;
+      // A 429 says when to try again; anything else backs off.
+      await delay(Math.min(error?.retryAfterMs ?? 1000 * 2 ** (attempt - 1), MAX_RETRY_WAIT_MS), signal);
+    }
+  }
+}
+
+// Asks Giky to cancel a task it has not submitted upstream yet. A 409 means it
+// has already claimed the task, and then nothing can undo it.
+async function gikyCancel(taskUrl, headers, fetchImpl) {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), 2000);
+  try {
+    // Only the path this module built carries the key; a returned URL never does.
+    const res = await fetchImpl(`${taskUrl}/cancel`, { method: 'POST', headers, body: '{}',
+      signal: controller.signal, redirect: 'error', credentials: 'omit' });
+    return res.ok ? 'cancelled' : res.status === 409 ? 'claimed' : 'unknown';
+  } catch { return 'unknown'; }
+  finally { clearTimeout(timer); }
+}
+
+// Stopping and cancelling are different things: Giky can only cancel a task it
+// has not submitted upstream yet, and a task already running can still finish
+// and be billed. The outcome says which happened, so a running task is never
+// reported as cancelled.
+function gikyStopError(reason, { taskId, cancellation }) {
+  const lead = reason?.name === 'TimeoutError' ? 'The Giky generation timed out' : 'The Giky generation was stopped';
+  const where = `${GIKY_TASKS_URL}/${taskId}`;
+  const message = cancellation === 'cancelled'
+    ? `${lead} before Giky submitted the task, so the task was cancelled: no video was generated and nothing can be billed.`
+    : cancellation === 'unknown'
+      ? `${lead}, but Giky did not confirm that task ${taskId} was cancelled, so it may still finish and be billed. Only WebBrain's polling stopped; its outcome is at ${where} with the same API key.`
+      : `${lead} after Giky had submitted task ${taskId}. Only WebBrain's polling stopped; the task can still finish and be billed. Its outcome is at ${where} with the same API key.`;
+  return Object.assign(new Error(message), { cause: reason, providerTaskId: taskId, providerTaskCancelled: cancellation === 'cancelled' });
+}
+
+// The published estimate and the settled charge stay apart: a result carries an
+// estimate and no charge until Giky reports a settlement. A video reports a
+// total only when every one of its clips did.
+function gikyCostFields(tasks) {
+  if (!tasks.length || tasks.some(task => !(Number(task?.estimate) > 0))) return {};
+  const total = values => values.reduce((sum, value) => sum + Number(value), 0).toFixed(6);
+  const billed = tasks.map(task => task.billed).filter(value => value !== '');
+  return {
+    estimatedCostUsd: total(tasks.map(task => task.estimate)),
+    ...(billed.length === tasks.length && billed.length ? { billedCostUsd: total(billed) } : {}),
+  };
+}
+
+// Submits one Giky task, polls it at the published rate and returns its media
+// URL with the published estimate and any settled charge. Giky never exposes
+// an output before `succeeded`, and a task kept for review has none: it is
+// reported as an unfinished task that must not be submitted again.
+async function gikyJob({ model, input, apiKey, catalog, fetchImpl, signal, timeoutMs, pollMs }) {
+  const operation = operationSignal(signal, timeoutMs);
+  const request = (url, init = {}) => {
+    operation.signal.throwIfAborted();
+    return fetchImpl(url, { ...init, signal: operation.signal, redirect: 'error', credentials: 'omit' });
+  };
+  const headers = { Authorization: `Bearer ${apiKey}`, 'Content-Type': 'application/json' };
+  const estimate = gikyEstimate(catalog, model, input);
+  const body = JSON.stringify({ model, operation: GIKY_VIDEO_OPERATION, input });
+  // One identity for every attempt at this submission: a task created by a
+  // submit whose answer was lost must not be created a second time.
+  const idempotencyKey = crypto.randomUUID();
+  let taskId = '';
+  // Giky can cancel a task only before it is submitted upstream.
+  let cancelable = false;
+  let completed = false;
+  try {
+    const task = await gikySubmit(request, headers, body, idempotencyKey, operation.signal);
+    if (!/^[A-Za-z0-9_-]+$/.test(task?.id || '')) throw new Error('Giky returned an invalid task ID.');
+    taskId = task.id;
+    cancelable = task.status === 'queued';
+    // Build the authenticated URL ourselves; never send the key to returned URLs.
+    const taskUrl = `${GIKY_TASKS_URL}/${taskId}`;
+    let waitMs = pollMs;
+    while (true) {
+      await delay(waitMs, operation.signal);
+      const res = await request(taskUrl, { headers });
+      const status = await jsonResponse(res, 'Giky task');
+      waitMs = pollDelay(res, pollMs);
+      if (status?.status === 'succeeded') {
+        const url = safeMediaUrl(status.outputs?.[0]);
+        if (!url) throw lasting('Giky reported the task succeeded without a supported output URL.');
+        completed = true;
+        return { url, taskId, estimate, billed: gikyBilled(status) };
+      }
+      if (status?.status === 'failed') {
+        throw new Error(`Giky generation failed${status.error_code ? ` (${status.error_code})` : ''}${status.error_message ? `: ${String(status.error_message).slice(0, 300)}` : '.'}`);
+      }
+      // A task kept for review has no output and a charge still under
+      // reconciliation. The documented path is to keep this task and poll it,
+      // never to submit the same generation again: that would be paid for
+      // twice. Marking it lasting also stops a clip's one retry.
+      if (status?.status === 'needs_review') {
+        throw Object.assign(lasting(`Giky kept task ${taskId} for review: it has no output yet, and its outcome and charge are still being reconciled. Do not submit this generation again; its outcome is at ${taskUrl} with the same API key.`),
+          { providerTaskId: taskId });
+      }
+      if (!['queued', 'submitting', 'running'].includes(status?.status)) throw new Error('Giky returned an unknown task status.');
+      cancelable = status.status === 'queued';
+    }
+  } catch (error) {
+    if (!operation.signal.aborted) throw error;
+    // A submission that was never made has nothing to cancel or report.
+    if (!taskId || completed) throw operation.signal.reason ?? error;
+    const cancellation = cancelable ? await gikyCancel(`${GIKY_TASKS_URL}/${taskId}`, headers, fetchImpl) : 'running';
+    throw gikyStopError(operation.signal.reason, { taskId, cancellation });
+  } finally { operation.dispose(); }
+}
+
 /**
  * Generates one image or video. `media` is 'image' or 'video', choosing the
  * provider's image or video model; video options imply 'video'. Without
@@ -928,7 +1149,7 @@ export async function runMediaGeneration({ prompt, config, media = null, video =
     throw new Error('Video length, aspect ratio, resolution and scenes do not work with a local ComfyUI workflow, which sets them itself. Omit them.');
   }
   const kind = media || (video ? 'video' : null);
-  const pollMs = pollIntervalMs ?? (provider === 'openrouter' ? 30000 : 2000);
+  const pollMs = pollIntervalMs ?? (provider === 'openrouter' ? 30000 : provider === 'giky' ? GIKY_POLL_MS : 2000);
   if (provider === 'openrouter') {
     return runOpenRouter({ text, media: kind, config, video, fetchImpl, signal, timeoutMs, pollMs, onProgress, confirmVideoLength, retryDelayMs });
   }
@@ -950,7 +1171,7 @@ export async function runMediaGeneration({ prompt, config, media = null, video =
       : selfHostedFalVideoEntry(base, model, fetchImpl, signal, timeoutMs);
     const entry = video ? await lookup() : await lookup().catch(() => { signal?.throwIfAborted?.(); return {}; });
     return runVideo({
-      ...videoRun, entry, shapeDefaults: defaultVideoShape(entry, falVideoResolution(config)),
+      ...videoRun, entry, shapeDefaults: defaultVideoShape(entry, mediaVideoResolution(config)),
       single: async (clip, shape) => ({ url: (await job(clip.prompt, { ...clipLength(entry, clip), ...shape }, signal)).url }),
       clip: async (clip, shape, groupSignal) => downloadClip((await job(clip.prompt, { ...clipLength(entry, clip), ...shape }, groupSignal)).url,
         { fetchImpl, signal: groupSignal, timeoutMs, label, localBaseUrl, retryMs: pollMs }),
@@ -979,6 +1200,31 @@ export async function runMediaGeneration({ prompt, config, media = null, video =
       clip: async (clip, shape, groupSignal) => downloadClip(await job({ prompt: clip.prompt, ...clipLength(entry, clip), ...shape }, groupSignal),
         { fetchImpl, signal: groupSignal, timeoutMs, label: 'Atlas Cloud', retryMs: pollMs }),
     });
+  }
+  if (provider === 'giky') {
+    // Giky's image models need inputs WebBrain's image path does not model
+    // (quality, output size), so this provider makes videos only.
+    if (kind !== 'video') throw new Error('Giky makes videos here. Ask for a video with media "video", or choose another provider for images in Providers → Generative.');
+    const catalog = await gikyCatalog(fetchImpl, signal, timeoutMs);
+    const entry = gikyVideoEntry(catalog, model);
+    // Every submitted clip reports its published estimate; the video's total is
+    // theirs, so a clip without a matching price row leaves the total unknown.
+    const tasks = [];
+    const job = (input, jobSignal) => gikyJob({ model, input, apiKey: config.apiKey, catalog, fetchImpl, signal: jobSignal, timeoutMs, pollMs });
+    const result = await runVideo({
+      ...videoRun, entry, shapeDefaults: { resolution: gikyResolution(entry, config) },
+      single: async (clip, shape) => {
+        const task = await job(gikyVideoInput(clip.prompt, shape, entry, clip), signal);
+        tasks.push(task);
+        return { url: task.url };
+      },
+      clip: async (clip, shape, groupSignal) => {
+        const task = await job(gikyVideoInput(clip.prompt, shape, entry, clip), groupSignal);
+        tasks.push(task);
+        return downloadClip(task.url, { fetchImpl, signal: groupSignal, timeoutMs, label: 'Giky', retryMs: pollMs });
+      },
+    });
+    return { ...result, ...gikyCostFields(tasks) };
   }
   const operation = operationSignal(signal, timeoutMs);
   const request = (url, init = {}) => {
@@ -1026,6 +1272,19 @@ export async function readMediaConfig() {
 }
 
 const roundSeconds = seconds => (Number.isFinite(seconds) && seconds > 0 ? Math.round(seconds * 10) / 10 : undefined);
+
+// What a provider's published estimate and settled charge add to a result. The
+// two are never merged: an estimate is not what was billed, a settlement the
+// provider has not reported is not a zero charge, and the model is told so
+// before it reports a price to the user.
+function costDetails(result) {
+  if (!result?.estimatedCostUsd && !result?.billedCostUsd) return {};
+  return {
+    ...(result.estimatedCostUsd ? { estimatedCostUsd: result.estimatedCostUsd } : {}),
+    ...(result.billedCostUsd ? { billedCostUsd: result.billedCostUsd } : {}),
+    costNotice: 'estimatedCostUsd is the provider\'s published estimate for this request, not the settled charge. billedCostUsd is the settled charge, and it is absent when the provider has not reported one; never present the estimate as what was billed.',
+  };
+}
 
 // Keep the declared target, accepted plan and measured output distinct. Paid
 // assets remain successful results even if the provider delivered too little;
@@ -1115,7 +1374,7 @@ export async function generateImage(args, options = {}) {
     if (Array.isArray(result.clips)) {
       const asset = await storeVideoClips(result.clips, options.onProgress);
       return { success: true, model: result.model, provider, ...asset, ...(result.reusedClips ? { reusedClips: result.reusedClips } : {}),
-        ...videoDeliveryDetails(result, asset, targetSeconds) };
+        ...costDetails(result), ...videoDeliveryDetails(result, asset, targetSeconds) };
     }
     if (result.url.startsWith('data:')) {
       const asset = await storeGeneratedMedia(result.url);
@@ -1146,8 +1405,13 @@ export async function generateImage(args, options = {}) {
     if (verificationFailed && delivery.durationStatus === 'unverified') {
       delivery.notice = 'The generated asset was kept, but its duration could not be verified. Do not report plannedSeconds as the actual video length or claim the duration requirement is complete.';
     }
-    return { success: true, ...hosted, provider, ...delivery };
-  } catch (error) { return { success: false, error: error.message, ...(error?.clipsKept ? { clipsKept: error.clipsKept } : {}) }; }
+    return { success: true, ...hosted, ...costDetails(result), provider, ...delivery };
+  } catch (error) {
+    return { success: false, error: error.message,
+      ...(error?.clipsKept ? { clipsKept: error.clipsKept } : {}),
+      ...(error?.providerTaskId ? { providerTaskId: error.providerTaskId } : {}),
+      ...(error?.providerTaskCancelled !== undefined ? { providerTaskCancelled: error.providerTaskCancelled === true } : {}) };
+  }
 }
 
 // A fal-style server on your own machine: /health says it is up, and its
@@ -1199,13 +1463,19 @@ export async function testImageGenProvider(fetchImpl = fetch) {
       // Test Connection uses the authenticated /v1/models list; the public
       // model catalog is served at /api/v1/models.
       await probe('https://api.atlascloud.ai/v1/models', { Authorization: `Bearer ${config.apiKey}` });
+    } else if (provider === 'giky') {
+      // A read-only balance read proves the key, and the keyless catalog
+      // confirms the video model publishes the text-to-video operation.
+      await jsonResponse(await probe(`${GIKY_API}/v1/balance`, { Authorization: `Bearer ${config.apiKey}` }), 'Giky balance');
+      gikyVideoEntry(await gikyCatalog(request, null, 15000), videoModel);
     } else {
       for (const model of [imageModel, videoModel]) {
         const detail = await jsonResponse(await probe(`https://api.comfy.org/v2/models/${model}`, { 'X-API-Key': config.apiKey }), 'Comfy Router model');
         if (detail.id !== model) throw new Error(`Comfy Router did not confirm ${model}.`);
       }
     }
-    return { ok: true, model: imageModel, imageModel, videoModel, provider };
+    // Giky has no image model here, so its one model is the video model.
+    return { ok: true, model: imageModel || videoModel, imageModel, videoModel, provider };
   } catch (error) { return { ok: false, error: error.message }; }
   finally { operation.dispose(); }
 }

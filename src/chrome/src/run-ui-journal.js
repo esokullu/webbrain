@@ -97,7 +97,7 @@ function compactRunUiToolResult(result, name) {
   if (name === 'generate_image' && source.success === true) {
     // Inline bytes live in IndexedDB; retain the asset handle for live delivery
     // and replay. Hosted/local URLs are small enough to keep in the journal.
-    for (const key of ['url', 'mediaId', 'mimeType', 'provider', 'model']) {
+    for (const key of ['url', 'mediaId', 'mimeType', 'provider', 'model', 'estimatedCostUsd', 'billedCostUsd']) {
       if (typeof source[key] === 'string') compacted[key] = source[key];
     }
     if (source.inlineMedia === true) compacted.inlineMedia = true;

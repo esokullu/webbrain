@@ -4,6 +4,25 @@ import { readFile } from 'node:fs/promises';
 
 const json = (body, status = 200, headers = {}) => new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json', ...headers } });
 const workflow = { '6': { class_type: 'CLIPTextEncode', inputs: { text: '{{prompt}}' } }, '9': { class_type: 'SaveImage', inputs: { images: ['6', 0] } } };
+// Giky's published catalog: wan-3-0's text-to-video inputs and USD price rows,
+// where a `second` amount is a rate. 480p costs half of 720p, as published.
+const gikyCatalog = (prices = [
+  { revision: 4, amount: '0.071429', unit: 'second', resolution: '480p', duration: 8, operation: 'text-to-video', when: {} },
+  { revision: 4, amount: '0.142858', unit: 'second', resolution: '720p', duration: 8, operation: 'text-to-video', when: {} },
+]) => ({ currency: 'USD', models: [{
+  slug: 'wan-3-0', name: 'Wan 3.0', kind: 'video', capabilities: ['text-to-video', 'image-to-video'],
+  parameters: { 'text-to-video': {
+    type: 'object', additionalProperties: false, required: ['prompt', 'resolution', 'duration_seconds'],
+    properties: {
+      prompt: { type: 'string', maxLength: 20000 },
+      resolution: { type: 'string', enum: ['480p', '720p', '1080p'] },
+      aspect_ratio: { type: 'string', enum: ['adaptive', '16:9', '4:3', '1:1', '3:4', '9:16'] },
+      generate_audio: { type: 'boolean' },
+      duration_seconds: { type: 'integer', enum: [2, 3, 4, 5, 6, 7, 8, 9, 10] },
+    },
+  } },
+  prices,
+}] });
 
 for (const build of ['chrome', 'firefox']) {
   const media = await import(`../src/${build}/src/agent/generative-media.js`);
@@ -47,7 +66,7 @@ for (const build of ['chrome', 'firefox']) {
     assert.equal(config.mediaProvider({ apiKey: 'k', model: 'fal-ai/flux/schnell' }), 'fal');
     assert.equal(config.isImageGenConfigured({ apiKey: 'k', model: 'fal-ai/flux/schnell' }), true);
     assert.equal(config.isImageGenConfigured({ provider: 'other', apiKey: 'k', model: 'x' }), false);
-    for (const [provider, host] of [['fal', 'queue.fal.run'], ['openrouter', 'openrouter.ai'], ['comfyrouter', 'api.comfy.org'], ['atlascloud', 'api.atlascloud.ai'], ['comfyui', '127.0.0.1']]) {
+    for (const [provider, host] of [['fal', 'queue.fal.run'], ['openrouter', 'openrouter.ai'], ['comfyrouter', 'api.comfy.org'], ['atlascloud', 'api.atlascloud.ai'], ['giky', 'gikyapi.com'], ['comfyui', '127.0.0.1']]) {
       assert.equal(gate.hostForCapability(gate.Capability.NETWORK, { _generativeMediaUrl: config.mediaPermissionUrl({ provider }) }, 'evil.example', 'generate_image'), host);
     }
     assert.equal(gate.hostForCapability(gate.Capability.NETWORK, { url: 'https://evil.example', provider: 'fal' }, 'example.com', 'generate_image'), '');
@@ -147,9 +166,9 @@ for (const build of ['chrome', 'firefox']) {
   });
 
   test(`${build}: the fal.ai video resolution is 480p unless 720p is saved`, () => {
-    assert.deepEqual(['', '480p', '720p', '720P', ' 720p ', '1080p', 720, null, undefined].map(videoResolution => config.falVideoResolution({ videoResolution })),
+    assert.deepEqual(['', '480p', '720p', '720P', ' 720p ', '1080p', 720, null, undefined].map(videoResolution => config.mediaVideoResolution({ videoResolution })),
       ['480p', '480p', '720p', '720p', '720p', '480p', '480p', '480p', '480p']);
-    assert.equal(config.falVideoResolution(undefined), '480p');
+    assert.equal(config.mediaVideoResolution(undefined), '480p');
     // An imported or hand-edited value that is not offered falls back; it does not disable media generation.
     assert.equal(config.isImageGenConfigured({ provider: 'fal', apiKey: 'k', videoResolution: '1080p' }), true);
   });
@@ -490,6 +509,206 @@ for (const build of ['chrome', 'firefox']) {
     assert.ok(calls.includes('https://api.atlascloud.ai/api/v1/model/generateVideo'));
   });
 
+  test(`${build}: Giky submits wan-3-0 text-to-video from the public catalog and polls its own task path`, async () => {
+    const calls = [];
+    const result = await media.runMediaGeneration({ prompt: 'a paper boat on a puddle', media: 'video', video: { duration: 8 },
+      config: { provider: 'giky', apiKey: 'giky-key' }, pollIntervalMs: 1, fetchImpl: async (url, init = {}) => {
+        calls.push({ method: init.method || 'GET', url, body: init.body && JSON.parse(init.body), key: init.headers?.['Idempotency-Key'], auth: init.headers?.Authorization });
+        assert.equal(init.credentials, 'omit'); assert.equal(init.redirect, 'error');
+        if (url === 'https://gikyapi.com/api/catalog') return json(gikyCatalog());
+        if (url === 'https://gikyapi.com/v1/tasks') return json({ id: 'task-1', status: 'queued', outputs: [] }, 202);
+        // A returned URL never chooses where the key goes: only this path is read.
+        return json({ id: 'task-1', status: 'succeeded', outputs: ['https://cdn.example/boat.mp4'], error_code: null,
+          billed_usd: null, url: 'https://evil.example/task-1' });
+      } });
+    assert.deepEqual(calls.map(call => `${call.method} ${call.url}`), [
+      'GET https://gikyapi.com/api/catalog',
+      'POST https://gikyapi.com/v1/tasks',
+      'GET https://gikyapi.com/v1/tasks/task-1',
+    ]);
+    assert.equal(calls[1].auth, 'Bearer giky-key');
+    assert.match(calls[1].key, /^[\da-f-]{8,}$/, 'a stable Idempotency-Key is sent');
+    // The catalog's required inputs, with its own name for the clip length.
+    assert.deepEqual(calls[1].body, { model: 'wan-3-0', operation: 'text-to-video',
+      input: { prompt: 'a paper boat on a puddle', resolution: '480p', duration_seconds: 8 } });
+    // The published estimate travels with the result; a null settlement is not a charge.
+    assert.deepEqual(result, { url: 'https://cdn.example/boat.mp4', model: 'wan-3-0', totalSeconds: 8, estimatedCostUsd: '0.571432' });
+  });
+
+  test(`${build}: Giky video shape comes from the catalog and the saved resolution`, async () => {
+    const bodies = [];
+    const run = async (video, settings = {}, catalog = gikyCatalog()) => media.runMediaGeneration({ prompt: 'a boat', media: 'video', video,
+      config: { provider: 'giky', apiKey: 'k', ...settings }, pollIntervalMs: 1, fetchImpl: async (url, init = {}) => {
+        if (url === 'https://gikyapi.com/api/catalog') return json(catalog);
+        if (url === 'https://gikyapi.com/v1/tasks') { bodies.push(JSON.parse(init.body)); return json({ id: 'task-1', status: 'queued' }, 202); }
+        return json({ id: 'task-1', status: 'succeeded', outputs: ['https://cdn.example/boat.mp4'], billed_usd: '0.587000' });
+      } });
+    // 720p is the saved resolution; the call's own ratio is sent as the model lists it.
+    const shaped = await run({ duration: 8, aspect_ratio: '9:16' }, { videoResolution: '720p' });
+    assert.deepEqual(bodies[0].input, { prompt: 'a boat', resolution: '720p', aspect_ratio: '9:16', duration_seconds: 8 });
+    assert.equal(shaped.estimatedCostUsd, '1.142864');
+    assert.equal(shaped.billedCostUsd, '0.587000', 'a reported settlement is kept apart from the estimate');
+    // A model that does not list the saved resolution is asked for its cheapest
+    // listed one, so the required input is always valid.
+    await run({ duration: 8 }, { videoResolution: '720p' }, (() => { const catalog = gikyCatalog(); catalog.models[0].parameters['text-to-video'].properties.resolution.enum = ['1080p', '1440p']; return catalog; })());
+    assert.equal(bodies[1].input.resolution, '1080p');
+    // A ratio the model does not list fails before a paid submission.
+    bodies.length = 0;
+    await assert.rejects(run({ duration: 8, aspect_ratio: '21:9' }), /does not support aspect_ratio "21:9"/);
+    assert.deepEqual(bodies, []);
+  });
+
+  test(`${build}: Giky keeps a needs_review task and never submits the work again`, async () => {
+    const calls = [];
+    await assert.rejects(media.runMediaGeneration({ prompt: 'a boat', media: 'video', video: { duration: 8 },
+      config: { provider: 'giky', apiKey: 'k' }, pollIntervalMs: 1, fetchImpl: async (url, init = {}) => {
+        calls.push(`${init.method || 'GET'} ${url}`);
+        if (url === 'https://gikyapi.com/api/catalog') return json(gikyCatalog());
+        if (url === 'https://gikyapi.com/v1/tasks') return json({ id: 'task-9', status: 'queued' }, 202);
+        return json({ id: 'task-9', status: 'needs_review', outputs: ['https://cdn.example/premature.mp4'],
+          error_code: 'task_processing_error', error_message: 'Reconciling upstream result', billed_usd: null });
+      } }), error => {
+      assert.match(error.message, /task-9 for review/);
+      assert.match(error.message, /no output yet/, 'a needs_review output is never taken as a result');
+      assert.match(error.message, /Do not submit this generation again/);
+      assert.match(error.message, /https:\/\/gikyapi\.com\/v1\/tasks\/task-9/);
+      assert.equal(error.providerTaskId, 'task-9');
+      assert.equal(error.retry, false, 'the clip retry does not resubmit it');
+      return true;
+    });
+    assert.deepEqual(calls.filter(call => call.startsWith('POST')), ['POST https://gikyapi.com/v1/tasks'], 'one submission, ever');
+  });
+
+  test(`${build}: Giky reports a failed task or an unknown status without taking an output`, async () => {
+    const run = status => media.runMediaGeneration({ prompt: 'a boat', media: 'video', video: { duration: 8 },
+      config: { provider: 'giky', apiKey: 'k' }, pollIntervalMs: 1, fetchImpl: async (url, init = {}) => {
+        if (url === 'https://gikyapi.com/api/catalog') return json(gikyCatalog());
+        if (url === 'https://gikyapi.com/v1/tasks') return json({ id: 'task-2', status: 'queued' }, 202);
+        return json({ id: 'task-2', outputs: ['https://cdn.example/not-a-result.mp4'], billed_usd: null, ...status });
+      } });
+    await assert.rejects(run({ status: 'failed', error_code: 'content_rejected', error_message: 'Prompt rejected' }), /Giky generation failed \(content_rejected\): Prompt rejected/);
+    await assert.rejects(run({ status: 'weird' }), /unknown task status/);
+    await assert.rejects(run({ status: 'succeeded', outputs: [] }), /succeeded without a supported output URL/);
+    await assert.rejects(run({ status: 'succeeded', outputs: ['http://cdn.example/insecure.mp4'] }), /succeeded without a supported output URL/);
+  });
+
+  test(`${build}: stopping a Giky task cancels it only before Giky has submitted it upstream`, async () => {
+    const run = async statuses => {
+      const controller = new AbortController();
+      const calls = [];
+      let index = 0;
+      let attempt = 0;
+      try {
+        await media.runMediaGeneration({ prompt: 'a boat', media: 'video', video: { duration: 8 },
+          config: { provider: 'giky', apiKey: 'k' }, pollIntervalMs: 1, signal: controller.signal,
+          fetchImpl: async (url, init = {}) => {
+            calls.push(`${init.method || 'GET'} ${url}`);
+            if (url === 'https://gikyapi.com/api/catalog') return json(gikyCatalog());
+            if (url === 'https://gikyapi.com/v1/tasks') return json({ id: 'task-3', status: 'queued' }, 202);
+            if (url.endsWith('/cancel')) return json({ id: 'task-3', status: 'failed', error_code: 'cancelled_before_submit' });
+            // The user presses Stop while this read is in flight.
+            if (attempt++ === statuses.length - 1) {
+              return new Promise((_resolve, reject) => {
+                init.signal.addEventListener('abort', () => reject(init.signal.reason), { once: true });
+                controller.abort(new Error('Stopped by the user.'));
+              });
+            }
+            return json({ id: 'task-3', ...statuses[index++] });
+          } });
+        assert.fail('the stopped generation must not succeed');
+      } catch (error) {
+        return { calls, error };
+      }
+    };
+    // Still queued: Giky can cancel it, so nothing was generated or billed.
+    const queued = await run([{ status: 'queued' }]);
+    assert.deepEqual(queued.calls.filter(call => call.endsWith('/cancel')), ['POST https://gikyapi.com/v1/tasks/task-3/cancel']);
+    assert.match(queued.error.message, /stopped before Giky submitted the task, so the task was cancelled/);
+    assert.equal(queued.error.message.endsWith('nothing can be billed.'), true);
+    assert.equal(queued.error.cause.message, 'Stopped by the user.', 'the stop reason is kept');
+    assert.equal(queued.error.providerTaskId, 'task-3');
+    assert.equal(queued.error.providerTaskCancelled, true);
+    // Already running: cancelling is no longer possible, so stopping only ends
+    // WebBrain's polling and the task may still finish and be billed.
+    const running = await run([{ status: 'running' }, { status: 'running' }]);
+    assert.deepEqual(running.calls.filter(call => call.endsWith('/cancel')), [], 'a submitted task is not cancelled');
+    assert.match(running.error.message, /after Giky had submitted task task-3/);
+    assert.match(running.error.message, /can still finish and be billed/);
+    assert.equal(running.error.providerTaskCancelled, false);
+  });
+
+  test(`${build}: Giky refuses an image request and an unpublished model before submitting`, async () => {
+    const calls = [];
+    const run = settings => media.runMediaGeneration({ prompt: 'a boat', config: { provider: 'giky', apiKey: 'k', ...settings },
+      pollIntervalMs: 1, fetchImpl: async url => { calls.push(url); return json(gikyCatalog()); } });
+    await assert.rejects(run({}), /Giky makes videos here/, 'WebBrain exposes Giky as a video provider');
+    assert.deepEqual(calls, [], 'nothing is read for an image request');
+    await assert.rejects(media.runMediaGeneration({ prompt: 'a boat', media: 'video', video: { duration: 8 },
+      config: { provider: 'giky', apiKey: 'k', videoModel: 'seedance-9' }, fetchImpl: async url => { calls.push(url); return json(gikyCatalog()); } }),
+      /catalog does not list seedance-9/);
+    assert.deepEqual(calls, ['https://gikyapi.com/api/catalog'], 'only the free catalog read');
+  });
+
+  test(`${build}: Giky still submits when the catalog cannot be read`, async () => {
+    const bodies = [];
+    const result = await media.runMediaGeneration({ prompt: 'a boat', media: 'video', video: { duration: 8 },
+      config: { provider: 'giky', apiKey: 'k' }, pollIntervalMs: 1, fetchImpl: async (url, init = {}) => {
+        if (url === 'https://gikyapi.com/api/catalog') return new Response('unavailable', { status: 503 });
+        if (url === 'https://gikyapi.com/v1/tasks') { bodies.push(JSON.parse(init.body)); return json({ id: 'task-4', status: 'queued' }, 202); }
+        return json({ id: 'task-4', status: 'succeeded', outputs: ['https://cdn.example/boat.mp4'], billed_usd: null });
+      } });
+    assert.deepEqual(bodies[0].input, { prompt: 'a boat', resolution: '480p', duration_seconds: 8 }, 'the published defaults still name a valid input');
+    assert.equal(result.url, 'https://cdn.example/boat.mp4');
+    assert.equal(result.estimatedCostUsd, undefined, 'no price row was read, so no estimate is invented');
+  });
+
+  test(`${build}: Giky retries an uncertain submit with the same Idempotency-Key`, async () => {
+    const submissions = [];
+    const result = await media.runMediaGeneration({ prompt: 'a boat', media: 'video', video: { duration: 8 },
+      config: { provider: 'giky', apiKey: 'k' }, pollIntervalMs: 1, fetchImpl: async (url, init = {}) => {
+        if (url === 'https://gikyapi.com/api/catalog') return json(gikyCatalog());
+        if (url === 'https://gikyapi.com/v1/tasks') {
+          submissions.push({ key: init.headers['Idempotency-Key'], body: init.body });
+          if (submissions.length === 1) return new Response('service unavailable', { status: 503 });
+          return json({ id: 'task-5', status: 'queued' }, 202);
+        }
+        return json({ id: 'task-5', status: 'succeeded', outputs: ['https://cdn.example/boat.mp4'], billed_usd: null });
+      } });
+    assert.equal(result.url, 'https://cdn.example/boat.mp4');
+    assert.equal(submissions.length, 2, 'the uncertain submit was tried again');
+    assert.equal(submissions[0].key, submissions[1].key, 'the same submission identity');
+    assert.equal(submissions[0].body, submissions[1].body, 'the same body');
+    // A refused submission is not a task that might exist: it is reported at once.
+    const refused = [];
+    await assert.rejects(media.runMediaGeneration({ prompt: 'a boat', media: 'video', video: { duration: 8 },
+      config: { provider: 'giky', apiKey: 'k' }, pollIntervalMs: 1, fetchImpl: async (url, init = {}) => {
+        if (url === 'https://gikyapi.com/api/catalog') return json(gikyCatalog());
+        refused.push(url);
+        return json({ error: { code: 'insufficient_balance', message: 'Add credit' } }, 402);
+      } }), /out of credit/);
+    assert.deepEqual(refused, ['https://gikyapi.com/v1/tasks'], 'a refused submission is reported at once, not retried');
+  });
+
+  test(`${build}: Giky scenes report their published estimates and only a complete settlement`, async () => {
+    const clip = await readFile('test/fixtures/video/h264-aac-1.mp4');
+    let next = 0;
+    const run = billed => media.runMediaGeneration({ prompt: 'Story', media: 'video',
+      video: { scenes: [{ prompt: 'Part one', duration: 8 }, { prompt: 'Part two', duration: 8 }], estimated_duration: 16 },
+      config: { provider: 'giky', apiKey: 'k' }, pollIntervalMs: 1, fetchImpl: async (url, init = {}) => {
+        if (url === 'https://gikyapi.com/api/catalog') return json(gikyCatalog());
+        if (url === 'https://gikyapi.com/v1/tasks') return json({ id: `task-${next++}`, status: 'queued' }, 202);
+        if (url.startsWith('https://gikyapi.com/v1/tasks/')) return json({ id: 'task', status: 'succeeded', outputs: ['https://cdn.example/clip.mp4'], billed_usd: billed });
+        return new Response(clip, { headers: { 'Content-Type': 'video/mp4' } });
+      } });
+    const both = await run('0.587000');
+    assert.equal(both.estimatedCostUsd, '1.142864', 'two clips at the published per-second rate');
+    assert.equal(both.billedCostUsd, '1.174000', 'the settled charge is reported separately');
+    // A settlement Giky has not reported for one clip leaves the total unknown.
+    const partial = await run(null);
+    assert.equal(partial.estimatedCostUsd, '1.142864');
+    assert.equal(partial.billedCostUsd, undefined);
+  });
+
   test(`${build}: Comfy Router native assets return the final video without cancelling a completed job`, async () => {
     const calls = [];
     const result = await media.runMediaGeneration({ prompt: 'red apple', config: { provider: 'comfyrouter', apiKey: 'k', model: 'luma/ray-2', parameters: { aspect_ratio: '16:9', duration: '5s', resolution: '720p' } }, pollIntervalMs: 1, fetchImpl: async (url, init) => {
@@ -632,6 +851,10 @@ for (const build of ['chrome', 'firefox']) {
           ['bfl/flux-2-pro', 'xai/grok-imagine-video-1.5-lite']],
         ['atlascloud', { apiKey: 'k' }, [json({ data: [] })], ['https://api.atlascloud.ai/v1/models'],
           ['black-forest-labs/flux-3/text-to-image', 'xai/grok-imagine-video-v1.5-lite/text-to-video']],
+        // Giky: the balance proves the key; the keyless catalog confirms the
+        // video model publishes text-to-video. There is no image model here.
+        ['giky', { apiKey: 'k' }, [json({ credits: 100, usd: 1 }), json(gikyCatalog())],
+          ['https://gikyapi.com/v1/balance', 'https://gikyapi.com/api/catalog'], ['', 'wan-3-0']],
         ['comfyui', { workflow }, [json({ system: {}, devices: [] })], ['http://127.0.0.1:8188/system_stats'], [undefined, undefined]],
       ]) {
         selected = { provider, ...values }; const calls = [];
@@ -640,6 +863,10 @@ for (const build of ['chrome', 'firefox']) {
         assert.deepEqual([result.imageModel, result.videoModel], models, provider);
         assert.equal((await media.testImageGenProvider(async () => json({}, 401))).ok, false);
       }
+      // Giky's Test Connection names a model the catalog does not publish.
+      selected = { provider: 'giky', apiKey: 'k', videoModel: 'seedance-9' };
+      const gikyResponses = [json({ credits: 100 }), json(gikyCatalog())];
+      assert.match((await legacyMedia.testImageGenProvider(async () => gikyResponses.shift())).error, /catalog does not list seedance-9/);
       // Comfy Router must confirm the video model too.
       selected = { provider: 'comfyrouter', apiKey: 'k', model: 'bfl/flux-2-pro', videoModel: 'luma/ray-2' };
       const comfyResponses = [json({ id: 'bfl/flux-2-pro' }), json({ id: 'other/model' })];

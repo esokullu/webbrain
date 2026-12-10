@@ -16,7 +16,7 @@ import { initD1Settings } from './d1-settings.js';
 
 import { getLocale, t, translationsForKey } from './i18n.js';
 import { escapeHtml } from './utils.js';
-import { MEDIA_PROVIDERS, FAL_SELF_HOST_EXAMPLE, mediaProvider, validateMediaConfig, falVideoResolution } from '../agent/media-config.js';
+import { MEDIA_PROVIDERS, FAL_SELF_HOST_EXAMPLE, mediaProvider, validateMediaConfig, mediaVideoResolution } from '../agent/media-config.js';
 import { THEME_MODES, applyMode, loadMode, watch } from './theme.js';
 import { renderSkillMarkdown } from './skill-markdown.js';
 import { CAPABILITY_LABEL, PERMISSION_GATE_SESSION_OFF_KEY } from '../agent/permission-gate.js';
@@ -2426,8 +2426,9 @@ function readImageGenForm() {
     // fal.ai's queue host is prefilled; the field can name your own
     // fal-style server (an openfal server at http://127.0.0.1:8008/queue).
     config.baseUrl = imageGenBaseUrlInput.value.trim() || MEDIA_PROVIDERS.fal.baseUrl;
-    config.videoResolution = falVideoResolution({ videoResolution: imageGenVideoResolutionInput?.value });
+    config.videoResolution = mediaVideoResolution({ videoResolution: imageGenVideoResolutionInput?.value });
   }
+  if (provider === 'giky') config.videoResolution = mediaVideoResolution({ videoResolution: imageGenVideoResolutionInput?.value });
   if (provider === 'comfyrouter') {
     config.parameters = imageGenParametersInput.value.trim() || '{}';
     config.videoParameters = imageGenVideoParametersInput?.value.trim() || '{}';
@@ -2444,10 +2445,13 @@ function updateImageGenProvider() {
   const selfHostedFal = provider === 'fal'
     && imageGenBaseUrlInput?.value.trim() && imageGenBaseUrlInput.value.trim() !== MEDIA_PROVIDERS.fal.baseUrl;
   const examples = selfHostedFal ? FAL_SELF_HOST_EXAMPLE : meta;
+  // Giky has no image model here (its image models need inputs WebBrain's
+  // image path does not send), so only its video model is offered.
+  const videoOnly = provider === 'giky';
   for (const [id, hidden] of [
-    ['image-gen-key-field', local], ['image-gen-model-field', local], ['image-gen-video-model-field', local],
+    ['image-gen-key-field', local], ['image-gen-model-field', local || videoOnly], ['image-gen-video-model-field', local],
     ['image-gen-url-field', !(local || provider === 'fal')], ['image-gen-workflow-field', !local], ['image-gen-video-workflow-field', !local],
-    ['image-gen-video-resolution-field', provider !== 'fal'],
+    ['image-gen-video-resolution-field', !(provider === 'fal' || videoOnly)],
     ['image-gen-parameters-field', provider !== 'comfyrouter'], ['image-gen-video-parameters-field', provider !== 'comfyrouter'],
   ]) {
     const field = document.getElementById(id); if (field) field.hidden = hidden;
@@ -2468,7 +2472,7 @@ function renderImageGenConfig(config) {
   if (imageGenApiKeyInput) imageGenApiKeyInput.value = config.apiKey || '';
   if (imageGenModelInput) imageGenModelInput.value = config.model || '';
   if (imageGenVideoModelInput) imageGenVideoModelInput.value = config.videoModel || '';
-  if (imageGenVideoResolutionInput) imageGenVideoResolutionInput.value = falVideoResolution(config);
+  if (imageGenVideoResolutionInput) imageGenVideoResolutionInput.value = mediaVideoResolution(config);
   if (imageGenBaseUrlInput) imageGenBaseUrlInput.value = config.baseUrl || MEDIA_PROVIDERS[provider]?.baseUrl || MEDIA_PROVIDERS.comfyui.baseUrl;
   const jsonText = value => (typeof value === 'object' && value ? JSON.stringify(value, null, 2) : value || '');
   if (imageGenWorkflowInput) imageGenWorkflowInput.value = jsonText(config.workflow);

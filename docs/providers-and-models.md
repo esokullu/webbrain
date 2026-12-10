@@ -282,27 +282,32 @@ Configure **Settings → Models → Generative** for the
 | OpenRouter | API key; image and video model IDs (optional) | `google/gemini-2.5-flash-image` / `x-ai/grok-imagine-video-1.5-lite` | [Dedicated Image API](https://openrouter.ai/docs/guides/overview/multimodal/image-generation) and video API; inline media appears in chat with a save link |
 | Comfy Router | Comfy API key; image and video `provider/model` IDs (optional), each with optional input JSON | `bfl/flux-2-pro` / `xai/grok-imagine-video-1.5-lite` | [Queued requests](https://docs.comfy.org/development/comfy-router/queued-delivery); hosted or inline media |
 | Atlas Cloud | API key; image and video model IDs (optional) | `black-forest-labs/flux-3/text-to-image` / `xai/grok-imagine-video-v1.5-lite/text-to-video` | Async `generateImage` / `generateVideo` tasks polled at `/api/v1/model/prediction/{id}`; hosted media; video inputs read from the model's public schema |
+| Giky | API key; video model ID (optional); no image model | — / `wan-3-0` | Async `POST /v1/tasks` (`text-to-video`) polled at least five seconds apart; hosted media; model inputs and USD prices read from its keyless public catalog |
 | ComfyUI (localhost) | Local server URL (default `http://127.0.0.1:8188`); image workflow JSON in API format, optional video workflow | — | Local `/prompt`, `/history/{prompt_id}`, and `/view` endpoints; no API key |
 
-Each provider has an image model and a video model. `generate_image` uses the
-video model when the agent asks for a video (`media: "video"`, or any video
-option such as `duration` or `scenes`) and the image model otherwise. A model
+Each provider has an image model and a video model, except Giky, which makes
+videos only. `generate_image` uses the video model when the agent asks for a
+video (`media: "video"`, or any video option such as `duration` or `scenes`)
+and the image model otherwise. A model
 field left empty uses the default shown in it. For ComfyUI, a video request
 without a video workflow uses the image workflow. Settings saved when there was
 one model keep it as the image model; with OpenRouter, a saved model that the
 video catalog lists makes the videos instead, and calls that do not say what
 they want get a video from it, as before.
 
-fal.ai charges less for a lower resolution, so its videos are made at 480p by
-default. **Video resolution** in the Generative settings switches that to 720p
-(it is saved as `videoResolution`). It is a default only: a call that sets
-`resolution` uses that instead, and a model that takes no resolution, or does
-not list the chosen one, is asked for none and makes the video at its own
-default. WebBrain reads the model's schema to find out, which adds one free
-metadata read to a fal.ai video request that sets no video option (one that
-sets any already reads it). A failed read never stops a plain clip. OpenRouter
-Comfy Router and Atlas Cloud videos use the model's own default unless the call sets a
-resolution.
+fal.ai and Giky charge less for a lower resolution, so their videos are made at
+480p by default. **Video resolution** in the Generative settings switches that
+to 720p (it is saved as `videoResolution`). It is a default only: a call that
+sets `resolution` uses that instead, and a model that takes no resolution, or
+does not list the chosen one, is asked for none and makes the video at its own
+default. Giky publishes `resolution` as a required input, so a Giky clip always
+sends one: the saved value when the model lists it, otherwise the cheapest
+resolution the model lists, and 480p when its catalog could not be read. A
+model that lists 1080p still accepts a call that asks for it. WebBrain reads the
+model's schema to find out, which adds one free metadata read to a fal.ai video
+request that sets no video option (one that sets any already reads it). A failed
+read never stops a plain clip. OpenRouter Comfy Router and Atlas Cloud videos use
+the model's own default unless the call sets a resolution.
 
 For Comfy Router models with native inputs other than `prompt`, paste their input
 JSON in **Image model input JSON** or **Video model input JSON** and place
@@ -319,8 +324,9 @@ are accepted. A connection test checks the server, not workflow execution.
 
 **Test Connection** makes only free, read-only authentication/model/server probes;
 it does not generate media. OpenRouter also checks both models in its image and
-video catalogs, Comfy Router reads both models' metadata, and the result names
-the image and video models requests will use. **Save / Clear** apply to the selected media
+video catalogs, Comfy Router reads both models' metadata, Giky reads the account
+balance and confirms the video model publishes `text-to-video` in its public
+catalog, and the result names the image and video models requests will use. **Save / Clear** apply to the selected media
 configuration. Unsaved drafts survive provider switches while settings remain open;
 only the saved selection is used by the agent.
 
@@ -330,12 +336,39 @@ Cloud keys are sent only to fixed API origins, and authenticated requests reject
 redirects. Generations have a ten-minute client deadline. Stop cancels queued
 fal.ai/Comfy Router jobs when possible; local Stop deletes only this prompt from
 the queue. A local workflow that has already started can continue, and Comfy Router
-can charge for a partner generation already in flight. Inline media is limited to
+can charge for a partner generation already in flight. A Giky task can be
+cancelled only before Giky submits it upstream, so stopping is reported as two
+different outcomes: a task still `queued` is cancelled and nothing is billed,
+while one already `running` keeps going and may still finish and be billed, with
+only WebBrain's polling stopped and the task ID named in the result. Inline media is limited to
 20 MB; choose hosted output for larger files. Inline outputs are stored locally
 as media assets, so their previews and save links survive panel reopening without
 putting base64 bytes in the run journal or model context.
 
-With a fal.ai, OpenRouter, Comfy Router or Atlas Cloud video model, a video can be longer
+**Giky** is an optional REST video provider, and video is the only thing it
+makes here: its image models want inputs (quality, output size) that WebBrain's
+image path does not send, so an image request is refused before anything is
+read. A video request reads the keyless catalog (`GET /api/catalog`) once for
+the model's input schema and its published USD prices, submits `POST /v1/tasks`
+with the model, the `text-to-video` operation and the catalog's required inputs
+(the prompt, the resolution and the clip length as `duration_seconds`), then
+polls `GET /v1/tasks/{id}` for the one task it created. Every attempt at one
+submission carries the same `Idempotency-Key` and body: a submit that answered
+with a lost connection, a 408, a 429 or a gateway error is tried again, so an
+uncertain submit cannot create a second paid task, while a refusal (any other
+4xx) is reported at once. A task in `needs_review` has no output and a charge
+still under reconciliation: WebBrain reports it, names the task ID and does not
+submit the work again, so the task stays with the original attempt and can be
+read later at `GET /v1/tasks/{id}` with the same key. Giky's origin must accept
+the extension's own origin (`chrome-extension://…` or `moz-extension://…`); a
+403 for a disallowed cross-origin browser request is reported as it arrives.
+Results carry the published estimate (`estimatedCostUsd`) and, only when Giky
+reports one, the settled charge (`billedCostUsd`). `billed_usd` is null until
+the account's billing-ledger readback is enabled, so the chat card shows the
+estimate with "No settled charge reported" instead of a zero charge, and the
+model is told the two are not the same.
+
+With a fal.ai, OpenRouter, Comfy Router, Atlas Cloud or Giky video model, a video can be longer
 than one clip. The model estimates how long the requested video should run
 (`estimated_duration`). A single clip can set `duration`, `aspect_ratio` and
 `resolution`, which are checked against what the video model accepts before
