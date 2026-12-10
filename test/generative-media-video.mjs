@@ -1340,6 +1340,36 @@ for (const build of ['chrome', 'firefox']) {
     } finally { await page.close(); }
   });
 
+  test(`${build}: the chat shows a published estimate apart from a settled charge`, async () => {
+    const page = await browser.newPage();
+    try {
+      await page.goto(`${origin}/__media.html`);
+      const shown = await page.evaluate(async ({ build }) => {
+        const { appendGeneratedMedia } = await import(`/src/${build}/src/ui/generated-media-view.js`);
+        // The interface locale supplies the words; the amounts are the test's.
+        const t = (key, params) => (params?.amount ? `${key}=${params.amount}` : key);
+        const show = async extra => {
+          const container = document.createElement('div');
+          document.querySelector('#chat').append(container);
+          await appendGeneratedMedia(container, { success: true, url: 'https://cdn.example/video.mp4', ...extra }, t);
+          return { cost: container.querySelector('.generated-media-cost')?.textContent ?? '', media: !!container.querySelector('video') };
+        };
+        return {
+          estimate: await show({ estimatedCostUsd: '0.571432' }),
+          settled: await show({ estimatedCostUsd: '0.571432', billedCostUsd: '0.587000' }),
+          none: await show({}),
+          notAnAmount: await show({ estimatedCostUsd: '"><img src=x onerror=alert(1)>', billedCostUsd: 'free' }),
+        };
+      }, { build });
+      // The provider's published estimate and its settled charge are never merged,
+      // and a settlement that was not reported is not shown as a zero charge.
+      assert.deepEqual(shown.estimate, { cost: 'st.imagegen.published_estimate=$0.571432 · st.imagegen.billed_pending', media: true });
+      assert.deepEqual(shown.settled, { cost: 'st.imagegen.published_estimate=$0.571432 · st.imagegen.billed_cost=$0.587000', media: true });
+      assert.equal(shown.none.cost, '', 'a result without a charge shows no cost line');
+      assert.equal(shown.notAnAmount.cost, '', 'an amount that is not a number is not rendered');
+    } finally { await page.close(); }
+  });
+
   test(`${build}: the agent asks on WebBrain's card, and an unattended run cannot`, async () => {
     const tab = 41, request = 'video-request', runId = 'video-run';
     const agent = new Agent({ getActive: () => chatProvider });

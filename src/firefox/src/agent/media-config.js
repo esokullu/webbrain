@@ -13,18 +13,22 @@ export const MEDIA_PROVIDERS = Object.freeze({
   openrouter: { label: 'OpenRouter', model: 'google/gemini-2.5-flash-image', videoModel: 'x-ai/grok-imagine-video-1.5-lite', keyPlaceholder: 'sk-or-…', docs: 'https://openrouter.ai/docs/guides/overview/multimodal/image-generation' },
   comfyrouter: { label: 'Comfy Router', model: 'bfl/flux-2-pro', videoModel: 'xai/grok-imagine-video-1.5-lite', keyPlaceholder: 'comfyui-…', docs: 'https://docs.comfy.org/development/comfy-router/quickstart' },
   atlascloud: { label: 'Atlas Cloud', model: 'black-forest-labs/flux-3/text-to-image', videoModel: 'xai/grok-imagine-video-v1.5-lite/text-to-video', keyPlaceholder: 'apikey-…', docs: 'https://www.atlascloud.ai/docs' },
+  // Giky has no image default: its image models need inputs (quality, size)
+  // that WebBrain's image path does not model, so this provider makes videos.
+  giky: { label: 'Giky', model: '', videoModel: 'wan-3-0', keyPlaceholder: 'GIKY_API_KEY', docs: 'https://gikyapi.com/docs' },
   comfyui: { label: 'ComfyUI (localhost)', baseUrl: 'http://127.0.0.1:8188', docs: 'https://docs.comfy.org/development/comfyui-server/comms_routes' },
 });
 
-// fal.ai charges less for a lower resolution, so videos default to 480p and
-// 720p is the opt-in. A saved value that is not one of these (an imported or
-// hand-edited setting) falls back to the default instead of disabling media.
-export const FAL_VIDEO_RESOLUTIONS = Object.freeze(['480p', '720p']);
-export const DEFAULT_FAL_VIDEO_RESOLUTION = '480p';
+// A lower resolution costs less on fal.ai and Giky, so their videos default to
+// 480p and 720p is the opt-in. A saved value that is not one of these (an
+// imported or hand-edited setting) falls back to the default instead of
+// disabling media.
+export const MEDIA_VIDEO_RESOLUTIONS = Object.freeze(['480p', '720p']);
+export const DEFAULT_MEDIA_VIDEO_RESOLUTION = '480p';
 
-export function falVideoResolution(config) {
+export function mediaVideoResolution(config) {
   const saved = String(config?.videoResolution || '').trim().toLowerCase();
-  return FAL_VIDEO_RESOLUTIONS.includes(saved) ? saved : DEFAULT_FAL_VIDEO_RESOLUTION;
+  return MEDIA_VIDEO_RESOLUTIONS.includes(saved) ? saved : DEFAULT_MEDIA_VIDEO_RESOLUTION;
 }
 
 // Every provider has an image model and a video model. The saved settings keep
@@ -184,6 +188,7 @@ export function mediaPermissionUrl(config) {
     case 'openrouter': return 'https://openrouter.ai';
     case 'comfyrouter': return 'https://api.comfy.org';
     case 'atlascloud': return 'https://api.atlascloud.ai';
+    case 'giky': return 'https://gikyapi.com';
     case 'comfyui': return comfyBaseUrl(config?.baseUrl);
     default: return '';
   }
