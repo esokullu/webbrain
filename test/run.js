@@ -5172,7 +5172,8 @@ test('matches Bluesky and exposes a mirrored publish-post workflow', () => {
   assert.equal(chromeAdapter?.notes, firefoxAdapter?.notes);
   assert.match(chromeAdapter?.notes || '', /download_public_media[\s\S]*HLS into one MP4 with audio/);
   assert.match(chromeAdapter?.notes || '', /complete text, mentions, link card, media, language, and account/i);
-  assert.match(chromeAdapter?.notes || '', /new bsky\.app\/profile\/<account>\/post\/<id> link/i);
+  assert.match(chromeAdapter.notes, /navigate directly to https:\/\/bsky\.app\/profile\/<handle>.*fresh fetch/i);
+  assert.match(chromeAdapter.notes, /single new post card under the intended handle.*complete reviewed text and any attached image/i);
   for (const [getAdapter, resolveWorkflow, adapters] of [
     [getActiveAdapter, resolveAdapterWorkflowJob, listAdapters],
     [getActiveAdapterFx, resolveAdapterWorkflowJobFx, listAdaptersFx],
