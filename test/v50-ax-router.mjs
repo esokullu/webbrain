@@ -435,6 +435,59 @@ for (const build of ['chrome', 'firefox']) {
       JSON.parse(fastFill.toolCalls[0].function.arguments));
   });
 
+  test(`${build}: value preparation keeps the established judge instructions outside an explicit whole form`, () => {
+    const snapshot = makeSnapshot(4);
+    const prepared = [{ purpose: 'First Name', text: 'Ada' }, { purpose: 'Last Name', text: 'Lovelace' }];
+    const task = 'Please fill in the name fields with the requested values and leave the form open.';
+    for (const literalValues of [[], prepared]) {
+      const request = router.buildV50AxDecisionRequest({ task, snapshot, literalValues, offerWholeForm: true });
+      assert.deepEqual(request.wholeFormRefs, []);
+      assert.equal(request.questions.target.criteria.all_form_fields, undefined);
+      assert.equal(request.questions.action.criteria.set_field,
+        'Fill one observed text field required by the task. Literal values can be prepared right after selection.');
+      assert.equal(request.questions.action.criteria.browser_batch,
+        'Fill multiple independent fields required by the task in one batch. Values can be prepared right after selection.');
+      assert.equal(request.questions.target.instructions,
+        'If action targets a control (click_ax, set_field, set_checked), select its ref_id.');
+      if (literalValues.length) {
+        assert.equal(request.questions.value_0.instructions, 'Map literal state.values[0] to an independent fill control, or none.');
+      }
+    }
+    const ordinary = router.buildV50AxDecisionRequest({ task, snapshot, literalValues: prepared });
+    for (const uncertain of [sure('none'), sure('ref_2', 0.6)]) {
+      const answers = { action: sure('set_field'), target: sure('ref_1'), value_0: sure('ref_1'), value_1: uncertain };
+      const decision = router.decideV50AxStep({ request: ordinary, snapshot, answers });
+      assert.deepEqual(decision.calls.map(call => call.args.ref_id), ['ref_1']);
+      assert.notEqual(router.decideV50AxStep({
+        request: ordinary, snapshot, answers: { ...answers, target: sure('ref_2') },
+      }).kind, 'tools', 'a declined mapping cannot be selected through the single-target action');
+      assert.notEqual(router.decideV50AxStep({
+        request: ordinary, snapshot, answers: { ...answers, action: sure('browser_batch') },
+      }).kind, 'tools', 'one confident field cannot authorize a batch');
+    }
+    const invalidTarget = router.decideV50AxStep({
+      request: ordinary, snapshot, answers: { action: sure('browser_batch'), value_0: sure('ref_1'), value_1: sure('ref_3') },
+    });
+    assert.notEqual(invalidTarget.kind, 'tools', 'a separate button is never an eligible prepared fill target');
+
+    const extraControl = structuredClone(snapshot);
+    Object.assign(extraControl.controls[2], { name: 'Unrequested field', role: 'textbox', kinds: ['fill'] });
+    const extraRequest = router.buildV50AxDecisionRequest({ task, snapshot: extraControl, literalValues: prepared });
+    const wrongField = router.decideV50AxStep({
+      request: extraRequest, snapshot: extraControl,
+      answers: { action: sure('browser_batch'), value_0: sure('ref_1'), value_1: sure('ref_3') },
+    });
+    assert.equal(wrongField.reason, 'field_label_mismatch', 'a prepared value cannot be redirected to another writable field');
+
+    const direct = router.buildV50AxDecisionRequest({
+      task: 'First Name: Ada; Last Name: Lovelace', snapshot, offerWholeForm: true,
+    });
+    assert.equal(direct.wholeFormRefs.length, 2);
+    assert.ok(direct.questions.target.criteria.all_form_fields);
+    assert.match(direct.questions.value_0.instructions, /exact user-supplied literal/);
+  });
+
+
   test(`${build}: whole-form approval requires exact current literals, distinct labels and agreement on scope`, () => {
     const snapshot = makeSnapshot(4);
     const task = 'Enter Ada for First Name, and Lovelace for Last Name. Leave the form unsubmitted.';

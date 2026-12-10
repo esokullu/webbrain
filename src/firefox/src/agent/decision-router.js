@@ -210,8 +210,12 @@ export function buildV50AxDecisionRequest({
 
   const actionCriteria = {
     ...(Object.keys(clickTargets).length ? { click_ax: 'Click a visible link, button, tab, or submit control.' } : {}),
-    ...(Object.keys(fillTargets).length ? { set_field: 'Exactly one observed text field needs a new value now. Choose its target.' } : {}),
-    ...(Object.keys(fillTargets).length >= 2 ? { browser_batch: 'Two or more independent observed fields need values requested by the user. Fill them in one batch.' } : {}),
+    ...(Object.keys(fillTargets).length ? { set_field: wholeForm
+      ? 'Exactly one observed text field needs a new value now. Choose its target.'
+      : 'Fill one observed text field required by the task. Literal values can be prepared right after selection.' } : {}),
+    ...(Object.keys(fillTargets).length >= 2 ? { browser_batch: wholeForm
+      ? 'Two or more independent observed fields need values requested by the user. Fill them in one batch.'
+      : 'Fill multiple independent fields required by the task in one batch. Values can be prepared right after selection.' } : {}),
     ...(Object.keys(options).length ? { select_option: 'Choose an option in a native <select> element.' } : {}),
     ...(Object.keys(checkTargets).length ? { set_checked: 'Set a checkbox or switch state.' } : {}),
     scroll: 'Scroll viewport to reveal more page controls or content.',
@@ -227,8 +231,9 @@ export function buildV50AxDecisionRequest({
       actionCriteria,
     ),
     ...(Object.keys(allTargets).length ? {
-      target: choiceQ('For a single control action select its ref_id.'
-        + (wholeForm ? ' For browser_batch choose all_form_fields only if the user supplied a value for every enabled text field and requested filling them all independently now. For a subset, exceptions, dependent fields or uncertainty choose none.' : ''),
+      target: choiceQ(wholeForm
+        ? 'For a single control action select its ref_id. For browser_batch choose all_form_fields only if the user supplied a value for every enabled text field and requested filling them all independently now. For a subset, exceptions, dependent fields or uncertainty choose none.'
+        : 'If action targets a control (click_ax, set_field, set_checked), select its ref_id.',
         { ...NONE, ...allTargets, ...(wholeForm ? { all_form_fields: 'Every enabled text field on this form is requested now.' } : {}) }),
     } : {}),
     ...(Object.keys(checkTargets).length ? {
@@ -254,8 +259,9 @@ export function buildV50AxDecisionRequest({
 
   boundedLiterals.forEach((_v, i) => {
     questions[`value_${i}`] = choiceQ(
-      `Map state.values[${i}] to its requested independent fill control. Choose none for an uncertain, excluded, dependent or already correct field.`
-        + (wholeForm ? ' Confirm only an exact user-supplied literal. Choose none for a reference or a request to compose, look up or calculate a value.' : ''),
+      wholeForm
+        ? `Map state.values[${i}] to its requested independent fill control. Choose none for an uncertain, excluded, dependent or already correct field. Confirm only an exact user-supplied literal. Choose none for a reference or a request to compose, look up or calculate a value.`
+        : `Map literal state.values[${i}] to an independent fill control, or none.`,
       { ...NONE, ...fillTargets },
     );
   });
