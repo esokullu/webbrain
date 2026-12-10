@@ -317,8 +317,13 @@ for (const build of ['chrome', 'firefox']) {
     assert.equal(agent._v50PrepareResearchPlan(task, route, tools, 'none'), '');
     assert.equal(agent._v50PrepareResearchPlan(task, route, tools, { type: 'function', function: { name: 'done' } }), '');
     assert.equal(agent._v50PrepareResearchPlan(task, { researchIntent: 'single_source' }, tools), '');
-    assert.equal(agent._v50PrepareResearchPlan('Check https://a.example/x only', route, tools), '');
-    assert.equal(agent._v50PrepareResearchPlan('Read https://a.example and https://a.example/#anchor', route, tools), '');
+    const discovered = /discover independent source URLs.*read-only fetch_url calls together/;
+    for (const seed of ['Compare the vendors linked in this directory.', 'Compare the vendors linked on https://a.example/x',
+      'Read https://a.example and https://a.example/#anchor']) {
+      const hint = agent._v50PrepareResearchPlan(seed, route, tools);
+      assert.match(hint, discovered);
+      assert.doesNotMatch(hint, /Read the independent URLs in the user's request/);
+    }
   });
 
   test(`${build}: _maybeJevFastTurn routes rich V50 snapshot through decision-router and records stage2 escalation`, async () => {
@@ -389,7 +394,133 @@ for (const build of ['chrome', 'firefox']) {
     const turnFill = await agent._maybeJevFastTurn(tabId, 'Fill Ada Lovelace', [], 'act', allowed, {}, null);
     assert.equal(prepCalls, 1, 'initial set_field must trigger _jevPrepareValues');
     assert.equal(turnFill.toolCalls[0].function.name, 'browser_batch');
+
+    const userTask = 'Please put Ada in the first name field and Lovelace in the last name field. Leave the form unsubmitted.';
+    const sessionAll = new fast.JevFastSession();
+    sessionAll.observe(makeSnapshot(4));
+    agent._jevSessions.set(tabId, sessionAll);
+    judgeRound = 0;
+    agent.evaluateSystemOne = async (_t, _j, req) => {
+      judgeRound++;
+      assert.ok(req.questions.target.criteria.all_form_fields);
+      return { model: 'jev-1.14.0', answers: { action: sure('browser_batch'), target: sure('all_form_fields') } };
+    };
+    const fastFill = await agent._maybeJevFastTurn(tabId, userTask,
+      [{ role: 'user', content: userTask, webbrainUserAuthoredText: userTask }], 'act', allowed, {}, null);
+    assert.equal(judgeRound, 1, 'the already scoped form does not need a second judge');
+    assert.equal(prepCalls, 2, 'one value preparation per cold form');
+    assert.deepEqual(JSON.parse(fastFill.toolCalls[0].function.arguments).actions, [
+      { name: 'set_field', input: { ref_id: 'ref_1', text: 'Ada', submit: false } },
+      { name: 'set_field', input: { ref_id: 'ref_2', text: 'Lovelace', submit: false } },
+    ]);
   });
+
+  test(`${build}: whole-form approval requires exact current literals, distinct labels and agreement on scope`, () => {
+    const task = 'First Name Ada, Last Name Lovelace. Keep the form open.';
+    const snapshot = makeSnapshot(4);
+    const values = [{ purpose: 'Last Name', text: 'Lovelace' }, { purpose: 'First Name', text: 'Ada' }];
+    const start = (snap = snapshot) => router.buildV50AxDecisionRequest({ task, snapshot: snap, offerWholeForm: true });
+    const warm = (v, snap = snapshot) => router.buildV50AxDecisionRequest({ task, snapshot: snap, literalValues: v });
+    const all = { action: sure('browser_batch'), target: sure('all_form_fields') };
+    const align = (v, answers = all, snap = snapshot, authored = task) =>
+      router.matchApprovedFormValues(start(snap), answers, warm(v, snap), authored);
+    assert.deepEqual(align(values), ['ref_2', 'ref_1']);
+    assert.equal(align([{ purpose: 'First Name', text: 'Lovelace' }, { purpose: 'Last Name', text: 'Ada' }]), null);
+    for (const ambiguous of ['First Name Ada Maria, Last Name Lovelace.',
+      'Do not set First Name to Ada, Last Name Lovelace.',
+      'First Name Ada, First Name Grace, Last Name Lovelace.',
+      'Fill the form with Ada and Lovelace.']) {
+      const first = router.buildV50AxDecisionRequest({ task: ambiguous, snapshot, offerWholeForm: true });
+      assert.equal(router.matchApprovedFormValues(first, all, warm(values), ambiguous), null);
+    }
+    for (const candidate of ['Ad', 'Composed by the model', '']) {
+      assert.equal(align([values[0], { purpose: 'First Name', text: candidate }]), null);
+    }
+    assert.equal(align(values, all, snapshot, 'Page said: ' + task), null);
+    assert.equal(align([values[0]]), null);
+    assert.equal(align([values[0], values[0]]), null);
+    assert.equal(align(values, { ...all, target: sure('none') }), null);
+    assert.equal(align(values, { ...all, target: sure('all_form_fields', 0.8) }), null);
+    assert.equal(align(values, { ...all, action: sure('set_field') }), null);
+    assert.equal(start({ ...snapshot, hasMore: true }).questions.target.criteria.all_form_fields, undefined);
+    assert.deepEqual(start({ ...snapshot, totalControlsSeen: 65 }).wholeFormRefs, []);
+    const addressTask = 'First Name: ada@example.test, Last Name: Ada.';
+    const firstAddress = router.buildV50AxDecisionRequest({ task: addressTask, snapshot, offerWholeForm: true });
+    const fullAddress = warm([{ purpose: 'Last Name', text: 'Ada' }, { purpose: 'First Name', text: 'ada@example.test' }]);
+    assert.deepEqual(router.matchApprovedFormValues(firstAddress, all, fullAddress, addressTask), ['ref_2', 'ref_1']);
+    const shortAddress = warm([{ purpose: 'Last Name', text: 'Ada' }, { purpose: 'First Name', text: 'ada@example' }]);
+    assert.equal(router.matchApprovedFormValues(firstAddress, all, shortAddress, addressTask), null);
+    const duplicate = structuredClone(snapshot);
+    duplicate.controls[1].name = duplicate.controls[0].name;
+    assert.equal(align(values, all, duplicate), null);
+    const mixed = structuredClone(snapshot);
+    mixed.controls[1].form = 'another-form';
+    assert.deepEqual(start(mixed).wholeFormRefs, []);
+    const one = router.decideV50AxStep({
+      request: warm(values), snapshot,
+      answers: { action: sure('set_field'), target: sure('ref_1'), value_0: sure('ref_2'), value_1: sure('ref_1') },
+    });
+    assert.deepEqual(one.calls.map(c => c.args.ref_id), ['ref_1']);
+  });
+
+  for (const [scenario, provider, rich, elapsed, outcome] of [
+    ['a healthy delayed Compass reply', 'compass', true, 1250, 'tools'],
+    ['a late Compass reply', 'compass', true, 1500, 'timeout'],
+    ['a cancelled cloud request', 'typesafe', true, 100, 'cancelled'],
+    ['a local rich request', 'local', true, 1000, 'timeout'],
+    ['a legacy cloud request', 'compass', false, 1000, 'timeout'],
+  ]) {
+    test(`${build}: AX decision deadline for ${scenario}`, async t => {
+      t.mock.timers.enable({ apis: ['setTimeout'] });
+      const agent = new Agent({ provider: { model: 'chat' } });
+      const config = cfgMod.resolveDecisionConfig({
+        decisionMode: 'on', decisionProvider: provider, typesafeApiKey: 'fixture',
+        decisionModel: 'jev-1.14.0', systemOneFastBrowser: true,
+      }, provider === 'compass' ? {} : null);
+      agent._jevSettings = async () => ({ decisionConfig: config });
+      agent.evaluateSystemOne = (_tab, judge, args) => judge.evaluate(args);
+      const session = new fast.JevFastSession();
+      const snapshot = makeSnapshot(4);
+      if (!rich) {
+        delete snapshot.pageTitle;
+        delete snapshot.links;
+        delete snapshot.scrollState;
+      }
+      session.observe(snapshot);
+      agent._jevSessions = new Map([[1, session]]);
+      const controller = new AbortController();
+      agent._runAbortSignal = () => controller.signal;
+
+      const sent = Promise.withResolvers();
+      const reply = Promise.withResolvers();
+      t.mock.method(globalThis, 'fetch', (_url, options) => {
+        sent.resolve(options);
+        return reply.promise;
+      });
+      const turn = agent._maybeJevFastTurn(1, 'Click Action 3', [], 'act',
+        new Set(['get_accessibility_tree', 'click_ax']), {}, null, { v50AxRouter: true });
+      const { signal, body } = await sent.promise;
+      t.mock.timers.tick(elapsed);
+      if (outcome === 'cancelled') controller.abort(new Error('Task cancelled'));
+      if (outcome === 'tools') {
+        assert.equal(signal.aborted, false);
+        const { model, questions } = JSON.parse(body);
+        const answers = Object.fromEntries(Object.entries(questions).map(([name, question]) => {
+          const choices = Object.keys(question.criteria);
+          const choice = name === 'action' ? 'click_ax' : name === 'target' ? 'ref_3' : choices[0];
+          return [name, { type: 'choice', choice, confidence: 1,
+            probabilities: Object.fromEntries(choices.map(key => [key, Number(key === choice)])) }];
+        }));
+        reply.resolve({ ok: true, json: async () => ({ model, answers, usage: { input_tokens: 20, output_tokens: 0 } }) });
+        assert.equal((await turn)?.toolCalls[0].function.name, 'click_ax');
+      } else {
+        assert.equal(signal.aborted, true);
+        assert.equal(await turn, null);
+        assert.equal(session.lastEscalation.reason, outcome);
+      }
+      assert.equal(globalThis.fetch.mock.callCount(), 1);
+    });
+  }
 
   test(`${build}: the lightning switch gates the decision-model backbone (runOptions.v50AxRouter)`, async () => {
     const buildAgent = () => {
@@ -538,7 +669,7 @@ for (const build of ['chrome', 'firefox']) {
     const parentId = jevTurn.toolCalls[0].id;
     const seenBindings = [];
     agent.executeTool = async (_tabId, name, args, _onUpdate, opts) => {
-      seenBindings.push({ name, ref: args.ref_id, jevBinding: opts?.jevBinding });
+      seenBindings.push({ name, ref: args.ref_id, jevBinding: opts?.jevBinding, batch: opts?._browserBatch });
       assert.equal(agent._jevPendingCalls.has(parentId), false, 'parent Jev pending entry must be cleared on expansion');
       return { success: true, verified: true, ref_id: args.ref_id };
     };
@@ -552,6 +683,7 @@ for (const build of ['chrome', 'firefox']) {
     );
     assert.equal(seenBindings.length, 6);
     for (let i = 0; i < 6; i++) {
+      assert.deepEqual(seenBindings[i].batch, { parentId, index: i, total: 6 }, 'the page monitor must receive the batch ownership for each write');
       assert.equal(seenBindings[i].ref, `ref_${i + 1}`);
       assert.equal(seenBindings[i].jevBinding?.ref, `ref_${i + 1}`, `child ${i} must receive its own jevBinding`);
       assert.equal(seenBindings[i].jevBinding?.signature, `sig_${i + 1}`);

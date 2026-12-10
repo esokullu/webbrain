@@ -24,6 +24,14 @@ Analysis of **6,725 production OpenRouter trace checkpoints** (August–October 
 
 Stage 1 handles eligible browser steps using a closed set of actions and observed targets. A direct action enters the normal tool dispatcher, including its permission, confirmation and loop checks. A typed escalation hands control back to the active model. On a changed page the router can try Stage 1 again.
 
+For manual runs, the lightning switch enables Stage 1 when the configured provider supports browser decisions. Enabling the browser feature explicitly in Decision settings also selects it until the user chooses a setting in the composer. The saved composer choice survives a change of chat provider. New managed profiles retain the existing opt-in default.
+
+### December trace review
+
+The 19 exports spanning 50.0.0 through 50.1.2 contain 39 distinct run IDs. Sixteen runs handed off to a different mode. Among the other 23 runs, 12 reached `done`. All three `page_unstable` outcomes occurred on 50.1.2. Across those three runs passive DOM updates superseded 38 proposed `type_text` calls before dispatch. The longest run lasted 1,023 seconds. The archive contains no 50.1.3 runs.
+
+The model requested 16 network reads, each in its own response. In a local six-source benchmark on installed Chrome 158, four rendered sources and two HTTP GETs took a median of 2,628 ms at `6dcf9a0ce` and 1,429 ms with the revised scheduler (three runs per build). Peak simultaneous reads rose from four to six. All six results returned in request order and the extension closed every research tab. These timings cover tool execution on a loopback fixture.
+
 ## 2. System Architecture Diagrams
 
 ### 2.1 Two-Stage Decision-First Execution Loop
@@ -166,8 +174,8 @@ Every non-direct decision outcome returns an explicit `stage2` escalation code:
 
 | `stage2` Code | Trigger / Included Tools | Stage-2 LLM Execution Strategy |
 | --- | --- | --- |
-| `llm_compose_values` | Form fields require composing/extracting values (`set_field`, `type_ax`, `type_text`) or `chat_send` body not yet cached | Lightweight JSON-only LLM (`temperature: 0, maxTokens: 768`, no tool schemas). Returns values to Stage 1 for `browser_batch` mapping. |
-| `llm_research_plan` | The task needs external sources | The active model plans the reads. When turn-start routing identifies multiple sources and the user supplied two distinct URLs, its first tool-capable request includes a hint to issue available read tools in the same turn. |
+| `llm_compose_values` | Form fields require composing/extracting values (`set_field`, `type_ax`, `type_text`) or `chat_send` body not yet cached | A JSON-only model prepares the values. Stage 1 can skip its second mapping request when its first decision selected the entire observed form and every prepared label/value pair matches an explicit assignment in the user's request. Other mappings receive the usual decision check. Batch writes run in order, with target validation on each field. |
+| `llm_research_plan` | The task needs external sources | The active model plans the reads. When turn-start routing identifies multiple sources, the model can group independent URLs from the request or from a source directory it reads. A URL that depends on an earlier result waits for that result. |
 | `llm_synthesize_answer` | Ask-mode Q&A, translation, summarization, comparison, or Act task `done_ready` verification & final response | Full Stage-2 answer synthesis (streaming in Ask; verified `done` summary in Act). |
 | `llm_dev_or_code` | Dev tools (`execute_js`, `inject_css`, `patch_element`, `inspect_element_styles`, `read_console`, `inspect_network_requests`, `read_page_source`), complex `extract_data`, `calculate` | Full Stage-2 LLM turn with Dev/extraction schemas. |
 | `llm_complex_ui` | `drag_drop`, `drag_at`, `iframe_*`, `promote_iframe`, `shadow_dom_query`, `upload_file`, `execute_webmcp_tool`, `solve_captcha`, `generate_image`, `schedule_*`, `download_*`, `scratchpad_write`, `progress_update` | Full Stage-2 LLM turn. |
@@ -179,7 +187,7 @@ Every non-direct decision outcome returns an explicit `stage2` escalation code:
 
 ## 5. Parallel Execution Architecture
 
-The dispatcher groups contiguous built-in `fetch_url` GET/HEAD calls without replay IDs and `research_url` calls. It admits up to six fetches and four research tabs, checks grants before dispatch and returns results in the original tool-call order. Navigation, mutations, custom skills and other tools form serial barriers. Callers that require a single active-operation checkpoint keep serial dispatch.
+The dispatcher groups contiguous built-in `fetch_url` GET/HEAD calls without replay IDs and `research_url` calls. It admits up to six reads at once, including at most four rendered research tabs. A fifth tab waits while a plain fetch can use a free slot. Grants are checked before dispatch, and results return in the original tool-call order. Navigation, mutations, custom skills and other tools form serial barriers. Callers that require a single active-operation checkpoint keep serial dispatch.
 
 Parallel runs record pending calls before browser work begins. Stop preserves completed results and accounts for omitted or cancelled calls. Hidden research tabs close and release their pool slots after cancellation, including a Stop that arrives during tab creation.
 

@@ -60,6 +60,7 @@ for (const [build, engine] of [['chrome', chromium], ['firefox', firefox]]) {
           const providerPickerModelById = new Map();
           const providerPickerSourceById = new Map();
           const statusDot = null; // The fixture sets connection states directly.
+          const renderDecisionBackboneControl = () => {}; // This fixture renders the picker alone.
           const t = (key, params) => params?.name ? 'Model: ' + params.name : 'Choose a model';
           ${iconHelper}
           window.selectModel = (model, id = 'openrouter', source = id) => {

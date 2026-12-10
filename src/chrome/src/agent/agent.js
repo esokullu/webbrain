@@ -18,6 +18,7 @@ import {
   V50_ACTION_THRESHOLD,
   STAGE2_ESCALATIONS,
   buildV50AxDecisionRequest,
+  matchApprovedFormValues,
   classifyStage2Escalation,
   decideV50AxStep,
 } from './decision-router.js';
@@ -10795,7 +10796,9 @@ export class Agent extends LoopDetector {
         if (distinctUrls.size >= 2) break;
       } catch { /* Ignore malformed URLs in the request. */ }
     }
-    if (distinctUrls.size < 2) return '';
+    if (distinctUrls.size < 2) {
+      return `If you discover independent source URLs needed for the user's request, issue read-only ${readTools.join(' or ')} calls together in the same turn. Wait for a result when it determines the next URL.`;
+    }
     return `Read the independent URLs in the user's request in parallel. Issue read-only ${readTools.join(' or ')} calls for those URLs in the same turn.`;
   }
 
@@ -10908,7 +10911,7 @@ export class Agent extends LoopDetector {
         return null;
       };
 
-      const frame = await this._visionLatestDecisionFrame?.(tabId, capabilities, { viewportOnly: true });
+      const frame = await this._visionLatestDecisionFrame?.(tabId, capabilities, { viewportOnly: true, forOverlay: true });
       if (!current()) return null;
       if (!frame) return fallback('no_decision_frame', STAGE2_ESCALATIONS.LLM_COORDINATE_TARGET);
 
@@ -11037,10 +11040,8 @@ export class Agent extends LoopDetector {
   async _maybeJevFastTurn(tabId, task, messages, mode, allowed, provider, costState, runOptions = {}, recovery = null) {
     const priorSession = this._jevSessions?.get(tabId);
     if (priorSession) priorSession.lastEscalation = null;
-    // The decision model is the backbone only while the composer's lightning
-    // switch is on. Off (the default) skips the whole fast decision turn, so the
-    // main model drives each step — the older, stable method, even with Compass.
-    // An unset flag (workflows, cloud, scheduled runs) keeps the provider default.
+    // Manual runs use the composer preference or the explicit browser decision
+    // setting. An unset flag (workflows, cloud, scheduled runs) keeps the provider default.
     if (runOptions.v50AxRouter === false) return null;
     if (this._visionRunState(tabId, mode).active) {
       return await this._maybeV50VisionDecisionTurn(tabId, task, messages, mode, allowed, provider, costState, runOptions, recovery);
@@ -11097,11 +11098,16 @@ export class Agent extends LoopDetector {
         && runOptions.v50AxRouter !== false
         && ((Number(capabilities?.maxTextBytes) || 0) >= 50_000 || runOptions.v50AxRouter === true);
 
-      const judge = req => this.evaluateSystemOne(tabId, createSystemOneJudge({ timeoutMs: 1000, maxRetries: 0 }), {
+      // A rich AX request carries several choices. Give cloud decision servers
+      // time for the network round trip before escalating to the active model.
+      const cloudAx = useV50AxRouter && ['compass', 'typesafe', 'openrouter'].includes(settings.decisionConfig.provider);
+      const judge = req => this.evaluateSystemOne(tabId, createSystemOneJudge({ timeoutMs: cloudAx ? 1500 : 1000, maxRetries: 0 }), {
         config: settings.decisionConfig, apiKey: settings.typesafeApiKey, state: req.state, questions: req.questions, signal: this._runAbortSignal(tabId),
       }, context);
 
       if (useV50AxRouter) {
+        const authoredTask = messages.findLast(m => m.role === 'user' && typeof m.webbrainUserAuthoredText === 'string')?.webbrainUserAuthoredText;
+        let approvedFormRefs = null;
         let request = buildV50AxDecisionRequest({
           task: taskText,
           page: { url: session.snapshot.pageUrl, title: session.snapshot.pageTitle },
@@ -11109,6 +11115,7 @@ export class Agent extends LoopDetector {
           capabilities,
           recentActions: session.recentActions,
           literalValues: cached,
+          offerWholeForm: task === authoredTask && task === taskText && allowed.has('set_field') && allowed.has('browser_batch'),
         });
         if (!request) return fallback('unsupported_state');
         let verdict = await judge(request);
@@ -11119,6 +11126,7 @@ export class Agent extends LoopDetector {
           const values = await this._jevPrepareValues(tabId, taskText, session, provider, costState);
           if (!current()) return null;
           if (!values.length) return fallback('missing_field_values');
+          const firstRequest = request;
           request = buildV50AxDecisionRequest({
             task: taskText,
             page: { url: session.snapshot.pageUrl, title: session.snapshot.pageTitle },
@@ -11128,7 +11136,8 @@ export class Agent extends LoopDetector {
             literalValues: values,
           });
           if (!request) return fallback('unsupported_state');
-          verdict = await judge(request);
+          approvedFormRefs = matchApprovedFormValues(firstRequest, verdict.answers, request, authoredTask);
+          if (!approvedFormRefs) verdict = await judge(request);
           if (!current()) return null;
         }
         const decision = decideV50AxStep({
@@ -11137,6 +11146,7 @@ export class Agent extends LoopDetector {
           snapshot: session.snapshot,
           allowedTools: allowed,
           literalValues: request.values,
+          approvedFormRefs,
           promptTier: this._resolvePromptTier(provider),
         });
         if (decision.kind === 'escalate') return fallback(decision.reason, decision.stage2);
@@ -17867,6 +17877,8 @@ Rules: no prose intro, no conclusion, no "this screenshot shows...", no layout d
       });
     }
     const concurrency = spanConcurrencyLimit(spanCalls);
+    let activeReads = 0;
+    let peakReads = 0;
     const batchStartedAt = Date.now();
     let interruptedByFeedback = false;
     let interruptedByAbort = false;
@@ -17905,6 +17917,7 @@ Rules: no prose intro, no conclusion, no "this screenshot shows...", no layout d
         }
         const started = Date.now();
         active.invoked = true;
+        peakReads = Math.max(peakReads, ++activeReads);
         try {
           const raw = await this.executeTool(tabId, entry.fnName, entry.fnArgs, onUpdate, {
             completionBatchStartState,
@@ -17918,11 +17931,14 @@ Rules: no prose intro, no conclusion, no "this screenshot shows...", no layout d
           if (abortSignal?.aborted || error?.name === 'AbortError'
               || error?.code === 'content_action_timeout' || error?.code === 'page_feedback_pending') throw error;
           active.result = { success: false, error: error?.message || String(error) };
+        } finally {
+          activeReads--;
         }
         active.settled = !abortSignal?.aborted || active.result?.success === true || active.result?.noDispatch === true;
         return { toolName: entry.fnName, args: entry.fnArgs, result: active.result, latencyMs: Date.now() - started };
       },
       abortSignal,
+      idx => preflight[idx].fnName === 'research_url',
     );
 
     if (checkpointFailed) {
@@ -18192,7 +18208,7 @@ Rules: no prose intro, no conclusion, no "this screenshot shows...", no layout d
       try {
         trace.recordNote?.(runId, step, 'parallel_batch', {
           count: dispatchedSlots.length,
-          concurrency,
+          concurrency: peakReads,
           tools: preflight.filter((_, idx) => executedByPreflightIdx.get(idx) && !executedByPreflightIdx.get(idx).skippedReason).map(e => e.fnName),
           durationMs: batchDurationMs,
           sequentialEstimateMs,
@@ -21099,12 +21115,12 @@ Rules: no prose intro, no conclusion, no "this screenshot shows...", no layout d
     // configured to describe them.
     const captureAfterBatch = didStateChange
       && this._advanceAutoScreenshotBurst(tabId, autoScreenshotToolName);
-    const visionRoute = await this._resolveVisionRoute(tabId, provider);
-    if (captureAfterBatch && !visionRoute.provider && visionRoute.visionStatus) {
+    const visionRoute = captureAfterBatch ? await this._resolveVisionRoute(tabId, provider) : null;
+    if (visionRoute?.visionStatus && !visionRoute.provider) {
       this._recordVisionRouteTrace(tabId, visionRoute, null, 'auto_screenshot');
       this._emitVisionUnavailableNotice(tabId, visionRoute, onUpdate, 'Automatic screenshot');
     }
-    if (captureAfterBatch && visionRoute.provider) {
+    if (visionRoute?.provider) {
       const lastTs = this.lastAutoScreenshotTs.get(tabId) || 0;
       if (Date.now() - lastTs >= 500) {
         await new Promise(r => setTimeout(r, 250));
@@ -59314,8 +59330,13 @@ Rules: no prose intro, no conclusion, no "this screenshot shows...", no layout d
       // as before, and the monitor refuses a press whose receiver is not the
       // editor itself (a control inside it, or a cover).
       const coveredWhileFocused = prepared.pressable === false && prepared.centreCovered === true && prepared.focusedBefore === true;
+      // On an explicit relaxed retry the same focused, pressable field is
+      // already selected for keyboard input. An extra mouse press collapses
+      // that selection and turns its preparation into a separate page action.
+      const focusedRetryField = prepared.focusedBefore === true && prepared.pressable === true
+        && !!monitoringPreparation().relaxedMonitorGrantToken;
       if (frameId === 0 && prepared.contentEditable && prepared.rect?.w > 0 && prepared.rect?.h > 0
-          && !coveredWhileFocused) {
+          && !coveredWhileFocused && !focusedRetryField) {
         const x = prepared.rect.x + prepared.rect.w / 2;
         const y = prepared.rect.y + prepared.rect.h / 2;
         this._throwIfAborted(abortSignal);

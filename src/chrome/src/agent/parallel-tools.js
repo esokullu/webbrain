@@ -84,8 +84,8 @@ export function partitionToolCallsForExecution(toolCalls, allowedToolNames) {
 }
 
 export function spanConcurrencyLimit(calls) {
-  const hasResearch = (calls || []).some(c => c?.function?.name === 'research_url');
-  return hasResearch ? PARALLEL_CONCURRENCY.research_url : PARALLEL_CONCURRENCY.batchMax;
+  const allResearch = calls?.length && calls.every(c => c?.function?.name === 'research_url');
+  return allResearch ? PARALLEL_CONCURRENCY.research_url : PARALLEL_CONCURRENCY.batchMax;
 }
 
 function abortErrorFrom(signal) {
@@ -95,31 +95,38 @@ function abortErrorFrom(signal) {
   });
 }
 
-export async function runWithConcurrency(items, limit, worker, abortSignal) {
+export async function runWithConcurrency(items, limit, worker, abortSignal, requiresResearchTab = () => false) {
   const list = Array.isArray(items) ? items : [];
   if (list.length === 0) return [];
   if (abortSignal?.aborted) throw abortErrorFrom(abortSignal);
   const cap = Math.max(1, Math.min(Number(limit) || PARALLEL_CONCURRENCY.default, list.length));
   const results = new Array(list.length);
-  let cursor = 0;
+  const pending = list.map((item, index) => ({ index, tab: requiresResearchTab(item) }));
+  let activeTabs = 0;
   let failure = null;
 
-  const nextIndex = () => {
-    if (failure || abortSignal?.aborted) return -1;
-    if (cursor >= list.length) return -1;
-    return cursor++;
+  const next = () => {
+    if (failure || abortSignal?.aborted || !pending.length) return null;
+    // A queued fifth rendered page must not occupy a lane a plain fetch can use.
+    const pos = activeTabs < PARALLEL_CONCURRENCY.research_url ? 0 : pending.findIndex(entry => !entry.tab);
+    if (pos < 0) return null;
+    const [entry] = pending.splice(pos, 1);
+    if (entry.tab) activeTabs++;
+    return entry;
   };
 
   const runLane = async () => {
     for (;;) {
-      const idx = nextIndex();
-      if (idx < 0) return;
+      const entry = next();
+      if (!entry) return;
       try {
-        results[idx] = await worker(list[idx], idx);
+        results[entry.index] = await worker(list[entry.index], entry.index);
       } catch (error) {
         // Drain the active lanes so cancellation can retain every settled receipt.
         failure ||= error;
         return;
+      } finally {
+        if (entry.tab) activeTabs--;
       }
     }
   };

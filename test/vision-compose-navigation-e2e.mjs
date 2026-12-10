@@ -271,7 +271,7 @@ async function startFixture(t) {
       for await (const chunk of req) raw += chunk;
       const input = JSON.parse(raw);
       const run = current;
-      if (req.url.endsWith('/decisions')) {
+      if (req.url.endsWith('/decisions') || req.url.endsWith('/systemone')) {
         const q = input.questions;
         let choices = {};
         if (q.screen_state) {
@@ -282,6 +282,7 @@ async function startFixture(t) {
             input.assets?.screen_img || input.state.some((s) => s?.type === 'image_url'),
             'Jev saw screenshot pixels',
           );
+          assert.equal(req.url, run.changed ? '/v1/systemone' : '/v1/decisions');
           run.jev.push({ destination, target: target?.[1] || null });
           choices = {
             screen_state: 'ready',
@@ -430,23 +431,23 @@ for (const [name, driver] of [
         decisionMode: 'auto',
         v50DecisionBackbone: true,
       });
-      assert.equal(
-        (
-          await msg('update_provider', {
-            providerId: 'webbrain_cloud',
-            config: {
-              apiKey: 'owned-fixture',
-              baseUrl: fixture.base + '/v1',
-              supportsAskStreaming: false,
-              supportsVision: true,
-              enabled: true,
-            },
-          })
-        ).ok,
-        true,
-      );
-      assert.equal((await msg('set_active_provider', { providerId: 'webbrain_cloud' })).ok, true);
       for (const changed of [false, true]) {
+        // Exercise both the managed composer switch and a user-configured
+        // decision endpoint with a separate chat provider and no composer flag.
+        const providerId = changed ? 'openrouter' : 'webbrain_cloud';
+        if (changed) {
+          await ext(async base => {
+            await chrome.storage.local.remove('v50DecisionBackbone');
+            await chrome.storage.local.set({ decisionMode: 'on', systemOneFastBrowser: true, decisionProvider: 'local',
+              decisionModel: 'jev-1.14.0', decisionBaseUrl: base + '/v1', decisionVisionMode: 'on' });
+          }, fixture.base);
+        }
+        assert.equal((await msg('update_provider', {
+          providerId,
+          config: { apiKey: 'owned-fixture', baseUrl: fixture.base + '/v1', supportsAskStreaming: false,
+            supportsVision: true, enabled: true, ...(changed ? { model: 'openai/gpt-4o', contextWindow: 128000 } : {}) },
+        })).ok, true);
+        assert.equal((await msg('set_active_provider', { providerId })).ok, true);
         const prefix = changed ? '/replaced' : '/stable',
           start = fixture.base + prefix + '/start',
           dest = fixture.destination + prefix + '/feed';

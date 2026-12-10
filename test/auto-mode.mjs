@@ -1596,6 +1596,7 @@ for (const build of BUILDS) {
     const sent = [];
     const context = vm.createContext({
       isStandaloneWindow: false, autoModeSelection: true, isProcessing: false, currentTabId: 7, renderedTabId: 7, agentMode: 'ask',
+      ensureSafariRunConsent: async () => true,
       localRunRequestIds: new Map(), cancelledRunRecoveryRequestIds: new Set(),
       conversationClearFollowerCancellationRequestIds: new Set(), currentAssistantEl: null,
       rejectSelectionScopedMode: () => false, createRunRequestId: () => 'continuation-mode',

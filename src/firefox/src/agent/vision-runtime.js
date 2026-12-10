@@ -1711,7 +1711,7 @@ export function installVisionRuntime(AgentClass, { trace = null } = {}) {
   };
 
   /** Returns the active epoch's latest live frame adapted for Stage-1 vision decisions (PNG/JPEG re-encode if needed). */
-  proto._visionLatestDecisionFrame = async function _visionLatestDecisionFrame(tabId, capabilities = null, { viewportOnly = false } = {}) {
+  proto._visionLatestDecisionFrame = async function _visionLatestDecisionFrame(tabId, capabilities = null, { viewportOnly = false, forOverlay = false } = {}) {
     const session = this._visionSessions?.get(tabId);
     if (!session || session.observationFailed === true) return null;
     const hasLiveKeyframe = !!session.keyframe && !!session.images?.has?.(session.keyframe.id);
@@ -1724,6 +1724,10 @@ export function installVisionRuntime(AgentClass, { trace = null } = {}) {
       ? session.latestDecisionFrame
       : (isLiveFrame(session.latestViewportDecisionFrame) ? session.latestViewportDecisionFrame : null);
     if (!frame) return null;
+    // The overlay encoder reads the canvas (or decodes the data URL) and
+    // produces its own JPEG. Encoding the unmarked viewport here wastes a
+    // full-frame compression and allocation on every Set-of-Mark decision.
+    if (forOverlay && frame.canvas) return frame;
     const needsPngOrJpeg = capabilities?.imageProtocol === 'typesafe_assets' || capabilities?.requirePngOrJpeg === true;
     if (frame.needsEncode || (needsPngOrJpeg && !/^data:image\/(?:png|jpe?g);base64,/i.test(String(frame.dataUrl || '')))) {
       if (!frame.canvas || typeof this._visionEncodeRegion !== 'function') return null;

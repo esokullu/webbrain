@@ -76,6 +76,7 @@ export function buildV50AxDecisionRequest({
   capabilities = null,
   recentActions = [],
   literalValues = [],
+  offerWholeForm = false,
 } = {}) {
   if (!snapshot || snapshot.hasSensitiveControls === true || !Array.isArray(snapshot.controls) || !snapshot.documentToken || !snapshot.structure) {
     return null;
@@ -156,11 +157,18 @@ export function buildV50AxDecisionRequest({
   const fillTargets = targetsByKind('fill');
   const checkTargets = targetsByKind('check');
   const allTargets = { ...clickTargets, ...fillTargets, ...checkTargets };
+  // The same target question can authorize the complete observed form before
+  // its values are prepared. Partial forms use the per-value mapping round.
+  const fields = controls.filter(c => Object.hasOwn(fillTargets, c.ref));
+  const wholeForm = offerWholeForm && !boundedLiterals.length && !snapshot.hasMore
+    && controls.length === snapshot.controls.length && controls.length === snapshot.totalControlsSeen
+    && fields.length >= 2 && fields.length <= 10
+    && fields[0].form && fields.every(c => c.form === fields[0].form && c.name && !c.sensitive);
 
   const actionCriteria = {
     ...(Object.keys(clickTargets).length ? { click_ax: 'Click a visible link, button, tab, or submit control.' } : {}),
-    ...(Object.keys(fillTargets).length ? { set_field: 'Fill one observed text field required by the task. Literal values can be prepared right after selection.' } : {}),
-    ...(Object.keys(fillTargets).length >= 2 ? { browser_batch: 'Fill multiple independent fields required by the task in one batch. Values can be prepared right after selection.' } : {}),
+    ...(Object.keys(fillTargets).length ? { set_field: 'Exactly one observed text field needs a new value now. Choose its target.' } : {}),
+    ...(Object.keys(fillTargets).length >= 2 ? { browser_batch: 'Two or more independent observed fields need values requested by the user. Fill them in one batch.' } : {}),
     ...(Object.keys(options).length ? { select_option: 'Choose an option in a native <select> element.' } : {}),
     ...(Object.keys(checkTargets).length ? { set_checked: 'Set a checkbox or switch state.' } : {}),
     scroll: 'Scroll viewport to reveal more page controls or content.',
@@ -176,7 +184,9 @@ export function buildV50AxDecisionRequest({
       actionCriteria,
     ),
     ...(Object.keys(allTargets).length ? {
-      target: choiceQ('If action targets a control (click_ax, set_field, set_checked), select its ref_id.', { ...NONE, ...allTargets }),
+      target: choiceQ('For a single control action select its ref_id.'
+        + (wholeForm ? ' For browser_batch choose all_form_fields only if the user supplied a value for every enabled text field and requested filling them all independently now. For a subset, exceptions, dependent fields or uncertainty choose none.' : ''),
+        { ...NONE, ...allTargets, ...(wholeForm ? { all_form_fields: 'Every enabled text field on this form is requested now.' } : {}) }),
     } : {}),
     ...(Object.keys(checkTargets).length ? {
       check_state: choiceQ('If action is set_checked, choose desired boolean state.', { checked: 'Checked', unchecked: 'Unchecked' }),
@@ -201,7 +211,7 @@ export function buildV50AxDecisionRequest({
 
   boundedLiterals.forEach((_v, i) => {
     questions[`value_${i}`] = choiceQ(
-      `Map literal state.values[${i}] to an independent fill control, or none.`,
+      `Map state.values[${i}] to its requested independent fill control. Choose none for an uncertain, excluded, dependent or already correct field.`,
       { ...NONE, ...fillTargets },
     );
   });
@@ -212,8 +222,41 @@ export function buildV50AxDecisionRequest({
     controls,
     options,
     values: boundedLiterals,
+    wholeFormRefs: wholeForm ? fields.map(c => c.ref) : [],
     maxBytes,
   };
+}
+
+// The initial judge already chose every field on this form. Reuse its scope
+// only when the independent preparer supplied one literal per exact label.
+// Generated prose and partial requests need the ordinary confirmation round.
+export function matchApprovedFormValues(first, answers, prepared, userTask) {
+  const refs = first?.wholeFormRefs || [];
+  if (refs.length < 2 || refs.length !== prepared?.values?.length || userTask !== first.state.task
+      || confidentChoice(answers?.action, V50_ACTION_THRESHOLD) !== 'browser_batch'
+      || confidentChoice(answers?.target, V50_ACTION_THRESHOLD) !== 'all_form_fields') return null;
+  const mapped = [];
+  const clauses = userTask.split(/[,;\n]|[.!?](?=\s|$)|\s+(?:and|ve)\s+/iu).map(s => s.trim()).filter(Boolean);
+  const escape = s => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  for (const { purpose, text } of prepared.values) {
+    if (!text.trim()) return null;
+    const matches = prepared.controls.filter(c => normalizePurpose(c.name) === normalizePurpose(purpose));
+    if (matches.length !== 1 || !refs.includes(matches[0].ref) || mapped.includes(matches[0].ref)) return null;
+    // Presence alone would accept swapped names or a shortened multiword
+    // value. Require a complete, positive label/value clause in either order.
+    const label = escape(purpose.trim());
+    const labelWord = new RegExp(`(?<![\\p{L}\\p{N}_])${label}(?![\\p{L}\\p{N}_])`, 'iu');
+    const named = clauses.filter(clause => labelWord.test(clause));
+    if (named.length !== 1) return null;
+    const verb = '(?:(?:please\\s+)?(?:put|enter|set|use|type|write|fill(?:\\s+in)?)\\s+)?';
+    const field = `(?:(?:the|my)\\s+)?${label}(?:\\s+field)?`;
+    const after = new RegExp(`^${verb}${field}(?:\\s*[:=]\\s*|\\s+(?:(?:with|to|is|as)\\s+)?)(.+)$`, 'iu');
+    const before = new RegExp(`^${verb}(.+)\\s+(?:in|into|for|as)\\s+${field}$`, 'iu');
+    const literal = (after.exec(named[0]) || before.exec(named[0]))?.[1];
+    if (literal !== text && literal !== `"${text}"` && literal !== `'${text}'`) return null;
+    mapped.push(matches[0].ref);
+  }
+  return mapped;
 }
 
 function pickEscalation(answers, fallbackReason) {
@@ -230,6 +273,7 @@ export function decideV50AxStep({
   literalValues = [],
   promptTier = 'full',
   maxBatchActions = null,
+  approvedFormRefs = null,
 } = {}) {
   if (!snapshot || snapshot.hasSensitiveControls === true) {
     return { kind: 'escalate', stage2: STAGE2_ESCALATIONS.LLM_CLARIFY_OR_GUARD, reason: 'sensitive_controls' };
@@ -328,7 +372,7 @@ export function decideV50AxStep({
     const controls = request?.controls || snapshot.controls || [];
     const mapped = new Map();
     for (let i = 0; i < values.length; i++) {
-      const ref = confidentChoice(answers?.[`value_${i}`], V50_ACTION_THRESHOLD);
+      const ref = approvedFormRefs?.[i] ?? confidentChoice(answers?.[`value_${i}`], V50_ACTION_THRESHOLD);
       if (!ref || ref === 'none') continue;
       if (mapped.has(ref)) return escalate(STAGE2_ESCALATIONS.LLM_COMPOSE_VALUES, 'ambiguous_field_mapping');
       const control = controls.find(c => c.ref === ref && c.kinds?.includes('fill') && c.sensitive !== true && !c.disabled);
@@ -351,9 +395,7 @@ export function decideV50AxStep({
       if (!pickTarget || !mapped.has(pickTarget)) {
         return escalate(STAGE2_ESCALATIONS.LLM_COMPOSE_VALUES, 'missing_field_value');
       }
-      const primary = mapped.get(pickTarget);
-      const rest = [...mapped].filter(([ref]) => ref !== pickTarget).map(([, c]) => c);
-      return { kind: 'tools', calls: [primary, ...rest] };
+      return { kind: 'tools', calls: [mapped.get(pickTarget)] };
     }
 
     // browser_batch multi-fill requires >= 2 distinct mapped literal fields, batch allowance, and tier limit >= 2.
@@ -366,6 +408,7 @@ export function decideV50AxStep({
       return { kind: 'tools', calls: list };
     }
     if (list.length < 2) {
+      if (approvedFormRefs && list.length === 1) return { kind: 'tools', calls: list };
       return escalate(STAGE2_ESCALATIONS.LLM_COMPOSE_VALUES, 'insufficient_batch_fields');
     }
     const batchCalls = [];
