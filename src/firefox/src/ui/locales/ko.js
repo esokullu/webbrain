@@ -8,6 +8,17 @@ import { getApocalypseModeCopy } from './apocalypse-copy.mjs';
 import { getEmergencyBoxCopy } from './emergency-copy.mjs';
 
 export default {
+  "sp.guard_supervision.notice": "안전 검사에서 작업을 여러 차례 연속으로 차단하여 WebBrain이 중지되었습니다. 설정의 에이전트 감독 항목에서 검사 횟수를 줄일 수 있습니다. 결과를 검토한 후 다시 시도하세요. 변경 사항은 다음 실행부터 반영되며 사이트 권한은 계속 적용됩니다.",
+  "sp.guard_supervision.settings": "에이전트 감독 설정 열기",
+  "sp.providers.compass_left": "이번 주 잔여량 {pct}%",
+  "sp.decision_backbone.button": "판단 모델 우선 사용 꺼짐",
+  "sp.decision_backbone.button_on": "판단 모델 우선 사용 켜짐",
+  "sp.decision_backbone.unavailable": "현재 설정에서는 브라우저 작업에 판단 모델을 사용할 수 없습니다",
+  "sp.decision_backbone.popover_title": "판단 모델 우선 사용",
+  "sp.decision_backbone.popover_body": "지원되는 브라우저 작업에는 먼저 판단 모델을 사용합니다. 판단이 어려운 작업은 기본 모델이 처리합니다. Compass를 사용하거나 브라우저용 판단 모델을 구성하면 이 기능을 사용할 수 있습니다.",
+  "st.providers.compass_usage": "Compass 주간 사용 한도: {pct}% 남음",
+  "st.providers.compass_resets": "초기화 시각: {time}",
+  "st.providers.compass_signup": "가입하여 사용 한도 늘리기",
   "st.display.action_guards.label": "작업 전 검사 적용",
   "st.display.action_guards.desc": "실행 전에 수신자와 중요한 작업을 확인합니다. 끄면 전송, 재시도, 삭제, 게시 여부를 모델이 결정합니다. 사이트 권한은 계속 적용됩니다. 다음 실행부터 반영됩니다.",
   'st.providers.title': '공급자 이름',

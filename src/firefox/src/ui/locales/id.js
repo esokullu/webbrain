@@ -8,6 +8,17 @@ import { getApocalypseModeCopy } from './apocalypse-copy.mjs';
 import { getEmergencyBoxCopy } from './emergency-copy.mjs';
 
 export default {
+  "sp.guard_supervision.notice": "WebBrain berhenti setelah pemeriksaan keamanan memblokir tindakan beberapa kali berturut-turut. Anda dapat mengurangi jumlah pemeriksaan di pengaturan pengawasan agen. Periksa hasilnya sebelum mencoba lagi. Perubahan berlaku mulai proses berikutnya. Izin situs tetap berlaku.",
+  "sp.guard_supervision.settings": "Buka pengaturan pengawasan agen",
+  "sp.providers.compass_left": "Tersisa {pct}% minggu ini",
+  "sp.decision_backbone.button": "Prioritas model keputusan nonaktif",
+  "sp.decision_backbone.button_on": "Prioritas model keputusan aktif",
+  "sp.decision_backbone.unavailable": "Model keputusan untuk langkah browser tidak tersedia dengan pengaturan saat ini",
+  "sp.decision_backbone.popover_title": "Prioritas model keputusan",
+  "sp.decision_backbone.popover_body": "Gunakan model keputusan terlebih dahulu untuk langkah browser yang didukung. Model utama menangani langkah yang belum pasti. Tersedia dengan Compass atau setelah model keputusan untuk browser dikonfigurasi.",
+  "st.providers.compass_usage": "Kuota mingguan Compass: tersisa {pct}%",
+  "st.providers.compass_resets": "Diatur ulang pada {time}",
+  "st.providers.compass_signup": "Daftar untuk menambah kuota",
   "st.display.action_guards.label": "Terapkan pemeriksaan tindakan",
   "st.display.action_guards.desc": "Memeriksa penerima dan tindakan penting sebelum dijalankan. Jika dinonaktifkan, model memutuskan kapan harus mengirim, mencoba lagi, menghapus, atau menerbitkan. Izin situs tetap berlaku. Berlaku mulai tugas berikutnya.",
   'st.providers.title': 'Nama penyedia',

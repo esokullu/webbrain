@@ -8,6 +8,17 @@ import { getApocalypseModeCopy } from './apocalypse-copy.mjs';
 import { getEmergencyBoxCopy } from './emergency-copy.mjs';
 
 export default {
+  "sp.guard_supervision.notice": "توقف WebBrain بعدما منعت فحوص الأمان عدة إجراءات متتالية. يمكنك تقليل عدد الفحوص من إعدادات الإشراف على الوكيل. راجع النتيجة قبل إعادة المحاولة. تسري التغييرات عند التشغيل التالي وتظل أذونات المواقع سارية.",
+  "sp.guard_supervision.settings": "فتح إعدادات الإشراف على الوكيل",
+  "sp.providers.compass_left": "تبقى {pct}٪ هذا الأسبوع",
+  "sp.decision_backbone.button": "أولوية نموذج القرار متوقفة",
+  "sp.decision_backbone.button_on": "أولوية نموذج القرار مفعّلة",
+  "sp.decision_backbone.unavailable": "لا تتيح الإعدادات الحالية استخدام نموذج القرار لخطوات التصفح",
+  "sp.decision_backbone.popover_title": "أولوية نموذج القرار",
+  "sp.decision_backbone.popover_body": "يُستخدم نموذج القرار أولًا لخطوات التصفح المدعومة. ويتولى النموذج الرئيسي الخطوات التي يلتبس فيها القرار. تتوفر هذه الميزة مع Compass أو عند إعداد نموذج قرار للمتصفح.",
+  "st.providers.compass_usage": "حصة Compass الأسبوعية: تبقى {pct}٪",
+  "st.providers.compass_resets": "موعد التجديد: {time}",
+  "st.providers.compass_signup": "سجّل للحصول على حصة أكبر",
   "st.display.action_guards.label": "تفعيل التحقق من الإجراءات",
   "st.display.action_guards.desc": "يتحقق من المستلم والإجراءات المهمة قبل تنفيذها. عند إيقافه يقرر النموذج متى يرسل أو يعيد المحاولة أو يحذف أو ينشر. تظل أذونات الموقع سارية. يسري التغيير في التشغيل التالي.",
   'st.providers.title': 'عنوان المزوّد',

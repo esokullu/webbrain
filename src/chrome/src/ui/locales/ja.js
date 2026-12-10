@@ -8,6 +8,17 @@ import { getApocalypseModeCopy } from './apocalypse-copy.mjs';
 import { getEmergencyBoxCopy } from './emergency-copy.mjs';
 
 export default {
+  "sp.guard_supervision.notice": "安全チェックによって操作が繰り返し拒否されたため、WebBrain は停止しました。設定の「エージェントの監督」でチェックを減らせます。結果を確認してから再試行してください。変更は次の実行から反映され、サイトの権限は引き続き適用されます。",
+  "sp.guard_supervision.settings": "エージェントの監督設定を開く",
+  "sp.providers.compass_left": "今週の残りは {pct}%",
+  "sp.decision_backbone.button": "判断モデルの優先はオフ",
+  "sp.decision_backbone.button_on": "判断モデルの優先はオン",
+  "sp.decision_backbone.unavailable": "現在の設定ではブラウザー操作に判断モデルを使用できません",
+  "sp.decision_backbone.popover_title": "判断モデルを優先",
+  "sp.decision_backbone.popover_body": "対応するブラウザー操作では、まず判断モデルを使用します。判断が難しい操作はメインモデルが担当します。Compass の使用時、またはブラウザー用の判断モデルを設定すると利用できます。",
+  "st.providers.compass_usage": "Compass の週間利用枠：残り {pct}%",
+  "st.providers.compass_resets": "リセット時刻：{time}",
+  "st.providers.compass_signup": "登録して利用枠を増やす",
   "st.display.action_guards.label": "操作時のチェックを有効にする",
   "st.display.action_guards.desc": "実行前に宛先や重要な操作を確認します。オフにすると、送信、再試行、削除、公開の判断をモデルに任せます。サイトの権限は引き続き適用されます。次回の実行から有効です。",
   'st.providers.title': 'プロバイダー名',

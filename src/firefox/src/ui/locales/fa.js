@@ -6,6 +6,17 @@ import { getApocalypseModeCopy } from './apocalypse-copy.mjs';
 import { getEmergencyBoxCopy } from './emergency-copy.mjs';
 
 export default {
+  "sp.guard_supervision.notice": "پس از آنکه بررسی‌های ایمنی چند بار پیاپی مانع انجام عملیات شدند، WebBrain متوقف شد. می‌توانید در تنظیمات نظارت بر عامل تعداد بررسی‌ها را کاهش دهید. پیش از تلاش دوباره، نتیجه را مرور کنید. تغییرات از اجرای بعدی اعمال می‌شوند و مجوزهای سایت‌ها همچنان معتبرند.",
+  "sp.guard_supervision.settings": "باز کردن تنظیمات نظارت بر عامل",
+  "sp.providers.compass_left": "این هفته {pct}٪ باقی مانده است",
+  "sp.decision_backbone.button": "اولویت مدل تصمیم‌گیری غیرفعال است",
+  "sp.decision_backbone.button_on": "اولویت مدل تصمیم‌گیری فعال است",
+  "sp.decision_backbone.unavailable": "با تنظیمات فعلی نمی‌توان برای مراحل مرورگر از مدل تصمیم‌گیری استفاده کرد",
+  "sp.decision_backbone.popover_title": "اولویت مدل تصمیم‌گیری",
+  "sp.decision_backbone.popover_body": "برای مراحل پشتیبانی‌شدهٔ مرورگر ابتدا از مدل تصمیم‌گیری استفاده می‌شود. مراحل مبهم به مدل اصلی سپرده می‌شوند. این قابلیت با Compass یا پس از تنظیم مدل تصمیم‌گیری مرورگر در دسترس است.",
+  "st.providers.compass_usage": "سهمیهٔ هفتگی Compass: ‏{pct}٪ باقی مانده است",
+  "st.providers.compass_resets": "زمان بازنشانی: {time}",
+  "st.providers.compass_signup": "برای سهمیهٔ بیشتر ثبت‌نام کنید",
   "st.display.action_guards.label": "اعمال بررسی‌های پیش از اقدام",
   "st.display.action_guards.desc": "گیرنده و اقدام‌های مهم را پیش از اجرا بررسی می‌کند. با خاموش کردن این گزینه، مدل دربارهٔ ارسال، تلاش دوباره، حذف یا انتشار تصمیم می‌گیرد. مجوزهای سایت همچنان برقرارند. از اجرای بعدی اعمال می‌شود.",
   'st.providers.title': 'نام ارائه‌دهنده',

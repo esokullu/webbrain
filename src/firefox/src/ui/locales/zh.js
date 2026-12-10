@@ -8,6 +8,17 @@ import { getApocalypseModeCopy } from './apocalypse-copy.mjs';
 import { getEmergencyBoxCopy } from './emergency-copy.mjs';
 
 export default {
+  "sp.guard_supervision.notice": "安全检查连续多次阻止操作，WebBrain 已停止运行。你可以在设置中的“智能体监督”里减少检查。请先查看结果，再决定是否重试。更改从下次运行起生效，网站权限仍然适用。",
+  "sp.guard_supervision.settings": "打开智能体监督设置",
+  "sp.providers.compass_left": "本周剩余 {pct}%",
+  "sp.decision_backbone.button": "优先使用决策模型：关",
+  "sp.decision_backbone.button_on": "优先使用决策模型：开",
+  "sp.decision_backbone.unavailable": "当前设置不支持在浏览器操作中使用决策模型",
+  "sp.decision_backbone.popover_title": "优先使用决策模型",
+  "sp.decision_backbone.popover_body": "对于支持的浏览器操作，先使用决策模型。遇到不确定的步骤时由主模型处理。使用 Compass 或配置浏览器决策模型后即可使用此功能。",
+  "st.providers.compass_usage": "Compass 每周额度：剩余 {pct}%",
+  "st.providers.compass_resets": "重置时间：{time}",
+  "st.providers.compass_signup": "注册以获取更多额度",
   "st.display.action_guards.label": "启用操作检查",
   "st.display.action_guards.desc": "执行前检查收件人和其他重要操作。关闭后，由模型决定是否发送、重试、删除或发布。网站权限仍然有效。下次运行时生效。",
   'st.providers.title': '服务商名称',

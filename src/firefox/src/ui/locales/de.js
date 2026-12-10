@@ -8,6 +8,17 @@ import { getApocalypseModeCopy } from './apocalypse-copy.mjs';
 import { getEmergencyBoxCopy } from './emergency-copy.mjs';
 
 export default {
+  "sp.guard_supervision.notice": "WebBrain hat den Lauf angehalten, weil die Schutzprüfungen Aktionen wiederholt abgelehnt haben. Unter „Agentenaufsicht“ in den Einstellungen können Sie die Zahl der Prüfungen verringern. Prüfen Sie das Ergebnis vor einem erneuten Versuch. Änderungen gelten ab dem nächsten Lauf. Websiteberechtigungen gelten weiterhin.",
+  "sp.guard_supervision.settings": "Einstellungen für die Agentenaufsicht öffnen",
+  "sp.providers.compass_left": "Diese Woche noch {pct} % verfügbar",
+  "sp.decision_backbone.button": "Entscheidungsmodell bevorzugen – aus",
+  "sp.decision_backbone.button_on": "Entscheidungsmodell bevorzugen – ein",
+  "sp.decision_backbone.unavailable": "Browserentscheidungen sind mit den aktuellen Einstellungen nicht verfügbar",
+  "sp.decision_backbone.popover_title": "Entscheidungsmodell bevorzugen",
+  "sp.decision_backbone.popover_body": "Bei unterstützten Browserschritten kommt zuerst das Entscheidungsmodell zum Einsatz. Bei Unsicherheit übernimmt das Hauptmodell. Verfügbar mit Compass oder einem konfigurierten Entscheidungsmodell für den Browser.",
+  "st.providers.compass_usage": "Wöchentliches Compass-Kontingent: noch {pct} % verfügbar",
+  "st.providers.compass_resets": "Wird {time} zurückgesetzt",
+  "st.providers.compass_signup": "Registrieren, um das Kontingent zu erhöhen",
   "st.display.action_guards.label": "Aktionsprüfungen anwenden",
   "st.display.action_guards.desc": "Prüft Empfänger und folgenreiche Aktionen vor der Ausführung. Ist dies aus, entscheidet das Modell über Senden, Wiederholen, Löschen oder Veröffentlichen. Websiteberechtigungen gelten weiterhin. Wirksam ab dem nächsten Lauf.",
   'st.providers.title': 'Anbietername',

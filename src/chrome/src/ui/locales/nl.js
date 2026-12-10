@@ -8,6 +8,17 @@ import { getApocalypseModeCopy } from './apocalypse-copy.mjs';
 import { getEmergencyBoxCopy } from './emergency-copy.mjs';
 
 export default {
+  "sp.guard_supervision.notice": "WebBrain is gestopt nadat de veiligheidscontroles meermaals een actie hebben geweigerd. In de instellingen voor agenttoezicht kun je het aantal controles verlagen. Bekijk het resultaat voordat je het opnieuw probeert. Wijzigingen gelden vanaf de volgende uitvoering. Sitemachtigingen blijven van kracht.",
+  "sp.guard_supervision.settings": "Instellingen voor agenttoezicht openen",
+  "sp.providers.compass_left": "Deze week nog {pct}% over",
+  "sp.decision_backbone.button": "Beslismodel voorrang geven – uit",
+  "sp.decision_backbone.button_on": "Beslismodel voorrang geven – aan",
+  "sp.decision_backbone.unavailable": "Browserbeslissingen zijn met de huidige instellingen niet beschikbaar",
+  "sp.decision_backbone.popover_title": "Beslismodel voorrang geven",
+  "sp.decision_backbone.popover_body": "Gebruik voor ondersteunde browserstappen eerst het beslismodel. Bij twijfel neemt het hoofdmodel het over. Beschikbaar met Compass of een ingesteld beslismodel voor de browser.",
+  "st.providers.compass_usage": "Wekelijks Compass-tegoed: nog {pct}% over",
+  "st.providers.compass_resets": "Wordt hersteld om {time}",
+  "st.providers.compass_signup": "Meld je aan voor meer tegoed",
   "st.display.action_guards.label": "Actiecontroles uitvoeren",
   "st.display.action_guards.desc": "Controleert de ontvanger en ingrijpende acties vooraf. Als dit uitstaat, beslist het model over verzenden, opnieuw proberen, verwijderen en publiceren. Sitemachtigingen blijven gelden. Geldt vanaf de volgende taak.",
   'st.providers.title': 'Providernaam',
