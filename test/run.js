@@ -45858,13 +45858,14 @@ test('homepage leads with the browser extension and offers WebBrain for websites
   }
   assert.match(template, /<section class="path path-browser" aria-label="\{\{t:home\.browser\.title\}\}">\s*<!-- Browser mockup/, 'web home: the browser card opens straight on the carousel tabs');
   assert.doesNotMatch(template, /home\.browser\.features|View on GitHub|hero\.cta\.github/, 'web home: no Features link and no GitHub hero action');
-  assert.match(english, /Chris Messina[\s\S]*?Robert Scoble[\s\S]*?Asif Razzaq/, 'web home: word on the web stays on the homepage');
+  const visibleHtml = english.replace(/<!--[\s\S]*?-->/g, '');
+  assert.match(visibleHtml, /class="voice-name">Chris Messina<\/span>[\s\S]*?class="voice-name">Robert Scoble<\/span>/, 'web home: published endorsements appear on the homepage');
   const nav = english.match(/<div class="nav-links">([\s\S]*?)<div class="language-picker"/);
   assert.ok(nav, 'web home: nav links missing');
   assert.deepEqual(
-    [...nav[1].matchAll(/<a [^>]*>([^<]+)<\/a>/g)].map((m) => m[1]),
-    ['Companion', 'Docs', 'Blog', 'Download'],
-    'web home: next to the Developers menu, the nav keeps Companion, Docs, Blog and Download',
+    [...nav[1].matchAll(/<a href="([^"]+)"[^>]*>([^<]+)<\/a>/g)].map((m) => [m[1], m[2]]),
+    [['/desktop/', 'Desktop'], ['/docs/', 'Docs'], ['/blog/', 'Blog'], ['#download', 'Download']],
+    'web home: the primary navigation links to Desktop, Docs, Blog and Download',
   );
   // Developers: For websites (while launched), Research, WebBrain Cloud and MCP.
   const devMenu = nav[1].match(/<details class="nav-dev" id="nav-dev">\s*<summary>Developers<svg[\s\S]*?<\/details>/);
@@ -45965,7 +45966,7 @@ test('homepage MCP section gives a prompt to paste into the coding agent', () =>
   assert.ok(mcp.length > 0, 'web home: MCP section missing');
   assert.match(mcp, /<code id="mcp-prompt-text">Read https:\/\/webbrain\.one\/docs\/mcp\/ and set up the WebBrain MCP server for me\.<\/code>/);
   assert.match(mcp, /<button class="mcp-copy-btn" type="button" id="mcp-copy" data-copied="Copied"/);
-  assert.match(mcp, /class="mcp-example">Use WebBrain to summarize the CI dashboard open in my browser\.<\/p>/);
+  assert.match(mcp, /<p class="mcp-agent-user">(?:<i aria-hidden="true"><\/i>)?Use WebBrain to summarize the CI dashboard open in my browser\.<\/p>/);
   assert.match(mcp, /href="\/docs\/mcp\/" class="btn btn-primary">Open the complete MCP guide<\/a>/);
   assert.doesNotMatch(template, /mcp-showcase|mcp-tool|mcp-rail/, 'web home: the architecture diagram and tool chips are gone');
   assert.match(turkish, /<code id="mcp-prompt-text">https:\/\/webbrain\.one\/docs\/mcp\/ adresini oku/, 'web home: the prompt is localized and keeps the guide URL');
@@ -47896,9 +47897,6 @@ test('/foreground is a run-scoped compatibility override in both local builds', 
     ), `${label}: compatibility mode should activate the run tab and focus its window`);
     assert.match(background, /if \(msg\.foreground\) await activateForegroundCompatibilityTab\(tabId\);[\s\S]*?\.\.\.\(msg\.foreground \? \{ foreground: true \} : \{\}\)/,
       `${label}: background dispatch should scope foreground behavior to the requested run`);
-    assert.match(background, /case 'continue':[\s\S]*?foreground: msg\.foreground === true,[\s\S]*?const runOptions = \{\s*\.\.\.\(msg\.foreground \? \{ foreground: true \} : \{\}\)[\s\S]*?agent\.continueProcessing\(tabId, publishUpdate, mode, runOptions\)/,
-      `${label}: background continuations should persist foreground mode and configure the agent`);
-
     for (const [caseName, nextCaseName] of [
       ['chat', 'chat_stream'],
       ['chat_stream', 'continue'],
@@ -47907,6 +47905,14 @@ test('/foreground is a run-scoped compatibility override in both local builds', 
       const start = background.indexOf(`case '${caseName}': {`);
       const end = background.indexOf(`case '${nextCaseName}': {`, start);
       const body = background.slice(start, end);
+      if (caseName === 'continue') {
+        assert.match(body, /foreground: msg\.foreground === true,/,
+          `${label}: the continuation journal should persist foreground mode`);
+        const options = body.match(/const runOptions = \{([\s\S]*?)\n        \};/);
+        assert.ok(options, `${label}: the continuation should build run options`);
+        assert.match(options[1], /\.\.\.\(msg\.foreground \? \{ foreground: true \} : \{\}\)/);
+        assert.match(body, /agent\.continueProcessing\(tabId, publishUpdate, mode, runOptions\)/);
+      }
       const tryIndex = body.indexOf('try {');
       const activationIndex = body.indexOf('await activateForegroundCompatibilityTab(tabId)');
       const finallyIndex = body.lastIndexOf('finally {');
@@ -52431,11 +52437,29 @@ test('settings warns on missing or short API keys and shows the Ollama localhost
       /const DUMMY_API_KEYS = new Set\(\['ollama', 'lm-studio'\]\);[\s\S]*?DUMMY_API_KEYS\.has\(rawApiKey\) \? '' : rawApiKey/,
       `${label}: seeded local sentinel keys should be treated as empty instead of invalid`,
     );
-    assert.match(
-      settings,
-      /function providerApiKeyWarning\(id, config\) \{[\s\S]*?data-key="apiKey"[\s\S]*?const keyIsOptional = providersData\[id\]\?\.category === 'local' && config\.requiresApiKey !== true;[\s\S]*?apiKey\.length < MIN_API_KEY_LENGTH[\s\S]*?aria-invalid[\s\S]*?st\.providers\.api_key_warning/,
-      `${label}: API-key warning should allow ordinary empty local auth while enforcing authenticated local proxies`,
-    );
+    const warningSource = settings.match(/^function providerApiKeyWarning\(id, config\) \{[\s\S]*?^\}/m)?.[0];
+    const loopbackSource = settings.match(/^function isLoopbackHostname\(hostname\) \{[\s\S]*?^\}/m)?.[0];
+    assert.ok(warningSource && loopbackSource, `${label}: API-key warning helpers missing`);
+    for (const [id, category, config, invalid] of [
+      ['ollama', 'local', { apiKey: 'ollama' }, false],
+      ['unsloth', 'local', { requiresApiKey: true }, true],
+      ['openllm', 'cloud', { baseUrl: 'http://127.0.0.1:3000' }, false],
+      ['openllm', 'cloud', { baseUrl: 'https://example.com' }, true],
+      ['openai', 'cloud', { apiKey: 'short' }, true],
+      ['openai', 'cloud', { apiKey: 'long-enough-test-key' }, false],
+    ]) {
+      const attributes = {};
+      const warning = vm.runInNewContext(`${loopbackSource}\n${warningSource}\nproviderApiKeyWarning(id, config)`, {
+        id, config, URL, providersData: { [id]: { category } }, providerDefinitionId: value => value,
+        MIN_API_KEY_LENGTH: 12, DUMMY_API_KEYS: new Set(['ollama', 'lm-studio']), t: key => key,
+        document: { querySelector(selector) {
+          assert.equal(selector, `input[data-provider="${id}"][data-key="apiKey"]`);
+          return { setAttribute: (key, value) => { attributes[key] = value; } };
+        } },
+      });
+      assert.equal(warning, invalid ? 'st.providers.api_key_warning' : '', `${label}: ${id} warning`);
+      assert.equal(attributes['aria-invalid'], String(invalid), `${label}: ${id} input validity`);
+    }
     assert.match(
       settings,
       /apiKeyWarning = providerApiKeyWarning\(id, config\);[\s\S]*?await sendToBackground\('update_provider'[\s\S]*?if \(apiKeyWarning\) \{[\s\S]*?setProviderTestResult\(id, 'warn', apiKeyWarning\)/,
@@ -79509,7 +79533,8 @@ test('Unsloth Studio defaults and settings stay mirrored and conservative', () =
     assert.match(block, /CONTEXT_WINDOW_FIELD/);
     assert.match(block, /key: 'supportsVision'/);
     assert.match(block, /PROMPT_TIER_FIELD/);
-    assert.match(settings, /localModelProviders = \[[^\]]*'unsloth'/s);
+    assert.match(settings, /modelLoadingProviders = \[[^\]]*'unsloth'/s);
+    assert.match(settings, /canLoadModels = field\.key === 'model' && modelLoadingProviders\.includes\(definitionId\)/);
 
     const icons = fs.readFileSync(path.join(ROOT, prefix, 'src/ui/provider-icons.js'), 'utf8');
     assert.match(icons, /unsloth: 'unsloth\.svg'/);
