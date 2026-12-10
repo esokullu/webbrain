@@ -32,6 +32,8 @@ The 19 exports spanning 50.0.0 through 50.1.2 contain 39 distinct run IDs. Sixte
 
 The model requested 16 network reads, each in its own response. In a local six-source benchmark on installed Chrome 158, four rendered sources and two HTTP GETs took a median of 2,628 ms at `6dcf9a0ce` and 1,429 ms with the revised scheduler (three runs per build). Peak simultaneous reads rose from four to six. All six results returned in request order and the extension closed every research tab. These timings cover tool execution on a loopback fixture.
 
+On installed Firefox 161 a seven-source run also reached six simultaneous reads and closed all its research tabs. For vision decisions on Chrome 158, preparing a 1440 × 900 frame with 12 numbered targets took a median of 21.90 ms, down from 45.25 ms over 20 alternating samples per implementation. The marked image bytes were identical.
+
 In a three-field draft on installed Chrome 158 with the live managed provider, both review runs filled the expected values with one AX mapping decision and zero submits. They finished in 11.13 s and 12.35 s. The same task on the base build took 12.58 s and 13.04 s. The small sample verifies the removed preparation call. Longer series are needed to estimate end-to-end latency across sites.
 
 ## 2. System Architecture Diagrams

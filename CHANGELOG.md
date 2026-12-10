@@ -15,15 +15,20 @@ This changelog was generated from the repository Git history and release tags. V
 ### Changed
 - The **Nodecode** card in Settings → Models → LLM now also appears under **Private** (memory-only zero data retention), enables vision, requests streaming usage for cost tracking and seeds Cyber v1's list rates ($0.33 input, $0.009 cached input, $1.32 output per 1M tokens) with a 131,072-token output cap. Chrome and Firefox.
 
-## [49.4.2] - 2026-12-09
-
-### Changed
-- The Safari Web Extension manifest now ships the name **"WebBrain – AI Browser Agent"** to match the App Store Connect product name; Chrome and Firefox keep plain "WebBrain", and the Safari toolbar item tooltip is unchanged. Safari.
-
-## [49.4.1] - 2026-12-09
+## [50.1.3] - 2026-12-06
 
 ### Added
-- **WebBrain for Safari.** The Firefox MV2 extension now builds to a Safari Web Extension (`npm run build:safari`, `npm run build:safari:zip` produces the App Store Connect upload). Ask and Act are ported whole: the side panel becomes a toolbar popover, and every AI network call — chat, streaming, decision, generative media, OAuth token refresh, and provider model discovery — is gated at the transport boundary behind a per-origin consent the user grants in a dialog before a run or later in Settings → Advanced → AI data access. Safari lacks `tabs.captureTab`, so screenshots fall back to `captureVisibleTab` with a before/after viewport check that discards pixels when the tab, its document, or pinch-zoom changes mid-capture, plus zoom-aware CSS-region cropping. Missing Safari APIs degrade cleanly: the downloads API is replaced by a native anchor download for the screenshot Save button and by explicit tool errors elsewhere, `sidebarAction`/badges/notifications/`openOptionsPage`/`webRequest` header access and tab detach/attach are guarded, and the research-retention opt-in moves to extension-local storage that synced or imported provider settings cannot turn on by itself. Manifest keys Safari rejects (`match_about_blank`, `match_origin_as_fallback`, `world`, `open_in_tab`) are stripped at build time.
+- The lightning control in the Chrome side panel and Firefox sidebar lets users enable the decision model for browser steps with a managed WebBrain provider.
+
+### Fixed
+- Decision routing resumes after navigation and can type directly into a focused editor on split-pane pages.
+- Foreground actions get priority when remote decision requests queue up. An HTTP 429 response pauses further decision requests for five seconds.
+
+## [50.1.2] - 2026-12-04
+
+### Fixed
+- Parallel research preserves completed reads when a run stops. Guidance for reading multiple sources survives an intervening accessibility-tree read or a retry by the main model.
+- The accessibility-tree router only offers controls included in the decision request and removes query strings and fragments from links in the page excerpt.
 
 ## [50.1.1] - 2026-12-02
 
@@ -59,6 +64,16 @@ This changelog was generated from the repository Git history and release tags. V
   - **Hybrid Accessibility-Tree Stage-1 Router (`decision-router.js`, `accessibility-tree.js`):** Expands Stage-1 AX snapshots up to 64 interactive controls with visible links, scroll state, open-dialog awareness, text excerpt, auto-pagination (`read_next_page`), cached/literal form filling (`set_field` / `type_ax` / `browser_batch`), and 8 typed `stage2` escalation routes (`llm_compose_values`, `llm_research_plan`, `llm_synthesize_answer`, `llm_dev_or_code`, `llm_complex_ui`, `llm_clarify_or_guard`, `llm_low_confidence`, `llm_coordinate_target`).
   - **Parallel Read-Only Tool Execution & Decision Research Triage (`parallel-tools.js`, `agent.js`):** Executes contiguous read-only tool spans (up to six `fetch_url` GET/HEAD calls and four `research_url` hidden tabs) concurrently while preserving sequential barriers, deduplicated host permission prompts, and exact `tool_call_id` ordering, plus optional single-request research triage with one `choice` verdict per source.
   - **Consolidated Turn-Start Routing & Dynamic Semantic Batching:** Combines `run_mode`, `plan_need`, and `research_intent` into a single parallel turn-start decision request and dynamically chunks `_semanticDecisions` batches to fit within server question byte budgets with bounded concurrency (`3`).
+
+## [49.4.2] - 2026-12-09
+
+### Changed
+- The Safari Web Extension manifest now ships the name **"WebBrain – AI Browser Agent"** to match the App Store Connect product name; Chrome and Firefox keep plain "WebBrain", and the Safari toolbar item tooltip is unchanged. Safari.
+
+## [49.4.1] - 2026-12-09
+
+### Added
+- **WebBrain for Safari.** The Firefox MV2 extension now builds to a Safari Web Extension (`npm run build:safari`, `npm run build:safari:zip` produces the App Store Connect upload). Ask and Act are ported whole: the side panel becomes a toolbar popover, and every AI network call — chat, streaming, decision, generative media, OAuth token refresh, and provider model discovery — is gated at the transport boundary behind a per-origin consent the user grants in a dialog before a run or later in Settings → Advanced → AI data access. Safari lacks `tabs.captureTab`, so screenshots fall back to `captureVisibleTab` with a before/after viewport check that discards pixels when the tab, its document, or pinch-zoom changes mid-capture, plus zoom-aware CSS-region cropping. Missing Safari APIs degrade cleanly: the downloads API is replaced by a native anchor download for the screenshot Save button and by explicit tool errors elsewhere, `sidebarAction`/badges/notifications/`openOptionsPage`/`webRequest` header access and tab detach/attach are guarded, and the research-retention opt-in moves to extension-local storage that synced or imported provider settings cannot turn on by itself. Manifest keys Safari rejects (`match_about_blank`, `match_origin_as_fallback`, `world`, `open_in_tab`) are stripped at build time.
 
 ## [49.4.0] - 2026-12-02
 
