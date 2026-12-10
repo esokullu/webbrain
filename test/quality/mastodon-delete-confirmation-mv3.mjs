@@ -45,6 +45,8 @@ const intent = { request_kind: 'execute', scope_relation: 'new', requires_state_
   memory: { use_progress_ledger: false, progress_action: null }, scheduling: null, risks: [] };
 let deleted = false, actionCalls = 0, judgeCalls = 0, blockedRemote = 0;
 const captionReadings = [], menuClicks = [];
+let captureBeforeConfirmation;
+const confirmations = [];
 const completionRecovery = { reads: 0 };
 const deletes = [], providerRequests = [], judgeEvidence = [];
 const textOf = content => typeof content === 'string' ? content : Array.isArray(content)
@@ -105,6 +107,7 @@ const server = http.createServer(async (request, response) => {
   } else if (!input.tools?.length) completion = { role: 'assistant', content: JSON.stringify(intent) };
   else {
     const step = actionCalls++;
+    if (step === 5) confirmations.push(await captureBeforeConfirmation());
     const call = step === 1 ? { name: 'click_ax', args: { ref_id: refFor(input, 'Daha fazla') } }
       : step === 3 ? { name: 'click_ax', args: { ref_id: refFor(input, 'Sil') } }
       : step === 5 ? { name: 'click_ax', args: { ref_id: refFor(input, 'Sil') } }
@@ -244,6 +247,12 @@ agent._recordCompletionSubmitAttempt = function (...args) {
   });
   await page.goto(pageUrl);
   assert.equal(await page.locator('.compose-form').isVisible(), wide);
+  captureBeforeConfirmation = async () => ({
+    dialogVisible: await page.getByRole('dialog').isVisible(),
+    feedInert: await page.locator('#feed').evaluate(feed => !!feed.closest('[inert]')),
+    receipts: await worker.evaluate(() => confirmationFixtureReceipts.length),
+    deletes: deletes.length,
+  });
   const tabId = await harness.evaluate(async url => (await chrome.tabs.query({})).find(tab => tab.url === url)?.id, pageUrl);
   // WebBrain's deletion card is answered "Delete"; any other question would be
   // unexpected here.
@@ -272,7 +281,7 @@ agent._recordCompletionSubmitAttempt = function (...args) {
   const blocked = result.updates.filter(event => event.type === 'tool_result' && event.data?.result?.actionGuard)
     .map(event => ({ tool: event.data.name, reason: event.data.result.actionGuard.reason }));
   await fs.writeFile(path.join(out, 'evidence.json'), JSON.stringify({ result, diagnostic, deletes, blocked, cards, prompts, unexpected, judgeCalls,
-    judgeEvidence, captionReadings, menuClicks, width, blockedRemote }, (_key, value) => typeof value === 'string' && value.startsWith('data:image/')
+    judgeEvidence, captionReadings, menuClicks, confirmations, width, blockedRemote }, (_key, value) => typeof value === 'string' && value.startsWith('data:image/')
     ? '[owned fixture screenshot omitted]' : value, 2));
   assert.deepEqual(unexpected, [], 'No other question was asked');
   assert.deepEqual(blocked, [], `No step of the deletion was refused: ${JSON.stringify(blocked)}`);
@@ -283,6 +292,8 @@ agent._recordCompletionSubmitAttempt = function (...args) {
   if (vague) assert.equal(prompts[0]?.url, resource, JSON.stringify(prompts));
   assert.deepEqual(deletes, [postId], 'The confirmation deleted exactly the post whose menu opened it, once.');
   assert.deepEqual(menuClicks, [{ id: postId, receipts: 0, deletes: 0 }], 'The selected menu opened a confirmation without deleting or recording a receipt.');
+  assert.deepEqual(confirmations, [{ dialogVisible: true, feedInert: true, receipts: 0, deletes: 0 }],
+    'The menu action settled without a receipt or deletion before the separate confirmation click.');
   const menuAnswers = captionReadings.filter(reading => reading.phase === 'menu').map(reading => reading.answer);
   assert.ok(menuAnswers.length > 0, 'The provider received the menu caption before its entry was clicked.');
   assert.ok(menuAnswers.every(answer => answer === (menuReading === 'unread' ? null : 'delete_one')),
@@ -292,7 +303,7 @@ agent._recordCompletionSubmitAttempt = function (...args) {
   const done = result.updates.findLast(event => event.type === 'tool_result' && event.data?.name === 'done')?.data?.result;
   assert.equal(done?.done, true, JSON.stringify(done)); assert.equal(done?.outcome, 'success', JSON.stringify(done));
   assert.ok(judgeEvidence.some(text => /404/.test(text)), 'The post being gone reaches the completion check.');
-  console.log(JSON.stringify({ passed: true, installedMV3: true, menuReading, vague, width, captionReadings, menuClicks, deletes, receipts: diagnostic.receipts.length,
+  console.log(JSON.stringify({ passed: true, installedMV3: true, menuReading, vague, width, captionReadings, menuClicks, confirmations, deletes, receipts: diagnostic.receipts.length,
     blocked: blocked.length, cards: cards.length, judgeCalls, blockedRemote }));
 } finally {
   await context?.close(); await new Promise(resolve => server.close(resolve));
