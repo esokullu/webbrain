@@ -8662,6 +8662,10 @@ export class Agent extends LoopDetector {
 
   _offerFailureRecovery(tabId, details, onUpdate) {
     if (this._checkAbort(tabId) || this._hasPendingSteering(tabId)) return null;
+    if (details.retryMode === null) {
+      this._failureRecovery.clear(tabId);
+      return null;
+    }
     const binding = this._failureRecoveryBinding(tabId);
     const recoveryId = 'recovery_' + secureRandomBase36Token(24);
     const feedbackRun = this._pageFeedbackRuns?.get(tabId);
