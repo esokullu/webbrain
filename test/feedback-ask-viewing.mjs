@@ -150,6 +150,62 @@ for (const build of ['chrome', 'firefox']) {
     }
   });
 
+  test(`${build}: polling, local reads and empty alternate receipts cannot clear a protected read`, async () => {
+    const request = 'Read the protected profile settings.';
+    const barrier = { kind: 'http_403', documentToken: 'confirmed' };
+    const notAlternate = [
+      ['wait_for_stable', { success: true, stable: true, elapsedMs: 120, mutations: 0 }, {}],
+      ['wait_for_element', { success: true, found: true }, { selector: '#ready' }],
+      ['click', { success: true }, { selector: '#more' }],
+      ['scroll', { success: true, scrollY: 400 }, {}],
+      ['extract_data', { success: true, text: 'Blocked page text.' }, { type: 'headings' }],
+      ['read_pdf', { success: true, pages: [{ text: 'Same-tab PDF text.' }] }, {}],
+      ['fetch_url', { success: true, status: 200, url: 'https://example.com/' }, { url: 'https://example.com/' }],
+      ['fetch_url', { success: true, text: '' }, { url: 'https://example.com/' }],
+      ['research_url', { success: true, text: '' }, { url: 'https://example.com/' }],
+    ];
+    const alternate = [
+      ['fetch_url', { success: true, text: 'Source content.' }, { url: 'https://example.com/' }],
+      ['fetch_url', { success: true, json: '{"setting":"Compact"}' }, { url: 'https://example.com/settings' }],
+      ['research_url', { success: true, text: 'Source content.' }, { url: 'https://example.com/' }],
+      ['read_pdf', { success: true, pages: [{ text: 'Other PDF text.' }] }, { url: 'https://example.com/other.pdf' }],
+    ];
+    for (const [name, receipt, args, incomplete] of [
+      ...notAlternate.map(entry => [...entry, true]),
+      ...alternate.map(entry => [...entry, false]),
+    ]) {
+      const tab = nextTab++, agent = makeAgent(Agent, () => assert.fail('No model reply was needed here'));
+      agent.conversations.set(tab, [{ role: 'system', content: 'Use the current request.' },
+        { role: 'user', content: request, webbrainUserAuthoredText: request },
+        { role: 'assistant', tool_calls: [{ id: 'read-1', function: { name, arguments: JSON.stringify(args) } }] },
+        { role: 'tool', tool_call_id: 'read-1', content: agent._wrapUntrusted(name, JSON.stringify(receipt)) }]);
+      let assessed = 0;
+      agent._semanticDecision = async () => { assessed++; return { choice: 'protected_read' }; };
+      agent._askReadBarrier = async () => barrier;
+      const result = await agent._askAnswerLeavesContentUnread(tab, barrier, request, 'The settings were unavailable.');
+      assert.equal(!!result, incomplete, `${name} ${JSON.stringify(receipt)}`);
+      assert.equal(assessed, incomplete ? 1 : 0, `${name} assessment`);
+    }
+    // A registered skill tool supplies its provider's data, but only with content.
+    for (const [receipt, incomplete] of [
+      [{ success: true, data: { text: 'Provider content.' } }, false],
+      [{ success: true, data: {} }, true],
+    ]) {
+      const tab = nextTab++, agent = makeAgent(Agent, () => assert.fail('No model reply was needed here'));
+      agent._skillToolRegistry = () => new Map([['provider_read', {}]]);
+      agent.conversations.set(tab, [{ role: 'system', content: 'Use the current request.' },
+        { role: 'user', content: request, webbrainUserAuthoredText: request },
+        { role: 'assistant', tool_calls: [{ id: 'read-1', function: { name: 'provider_read', arguments: '{}' } }] },
+        { role: 'tool', tool_call_id: 'read-1', content: agent._wrapUntrusted('provider_read', JSON.stringify(receipt)) }]);
+      let assessed = 0;
+      agent._semanticDecision = async () => { assessed++; return { choice: 'protected_read' }; };
+      agent._askReadBarrier = async () => barrier;
+      const result = await agent._askAnswerLeavesContentUnread(tab, barrier, request, 'The settings were unavailable.');
+      assert.equal(!!result, incomplete, `provider_read ${JSON.stringify(receipt)}`);
+      assert.equal(assessed, incomplete ? 1 : 0, 'provider_read assessment');
+    }
+  });
+
   test(`${build}: timeout or no trustworthy verdict keeps the original Ask completion`, async () => {
     const agent = makeAgent(Agent, () => assert.fail('No reply generation expected'));
     const tab = nextTab++, barrier = { kind: 'http_401', documentToken: 'document' };

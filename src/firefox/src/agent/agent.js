@@ -22513,16 +22513,46 @@ Rules: no prose intro, no conclusion, no "this screenshot shows...", no layout d
     if (!initial || this.strictSecretMode || typeof request !== 'string' || !request.trim() || request.length > 4000
         || typeof answer !== 'string' || !answer.trim()) return false;
     // Another source may have supplied the requested information. The
-    // current page's barrier says nothing about that source.
+    // current page's barrier says nothing about that source, but only a
+    // content-bearing read of another source can supply it: a wait, click
+    // or current-page read that merely succeeded says nothing about the
+    // protected content, and an empty alternate receipt supplied none.
     const messages = this.conversations.get(tabId) || [];
     const current = messages.slice(messages.indexOf(this._latestTaskMessage(tabId)) + 1);
-    const localReads = ['read_page', 'get_accessibility_tree', 'get_interactive_elements', 'inspect_viewport', 'get_window_info', 'done'];
+    const alternateSourceTools = new Set(['fetch_url', 'research_url', 'delegate_research',
+      'read_downloaded_file', 'read_youtube_transcript', OTP_EMAIL_TOOL_NAME]);
+    // Purpose-built skill tools fetch their provider's data directly, so a
+    // registered skill tool counts too; its receipt still needs content.
+    let skillToolNames = new Set();
+    try { skillToolNames = new Set(this._skillToolRegistry().keys()); } catch { skillToolNames = new Set(); }
     const alternateCalls = new Set();
     const failureMetadata = ['success', 'failed', 'denied', 'blocked', 'noDispatch', 'skipped', 'error', 'errorCode', 'code', 'reason', 'status', 'outcome'];
+    const contentFields = ['text', 'body', 'json', 'content', 'answer', 'transcript', 'excerpt',
+      'pageContent', 'base64', 'data', 'matches', 'segments', 'pages', 'results'];
+    const hasContent = value => typeof value === 'string' ? value.trim() !== ''
+      : Array.isArray(value) ? value.some(hasContent)
+      : value !== null && typeof value === 'object' ? Object.values(value).some(hasContent) : false;
+    const receiptHasContent = receipt => {
+      if (!receipt || typeof receipt !== 'object' || Array.isArray(receipt)) return false;
+      const sources = [receipt, receipt.data].filter(source => source && typeof source === 'object');
+      return sources.some(source => contentFields.some(field => hasContent(source[field])));
+    };
+    const hasExplicitUrl = call => {
+      const raw = call.function?.arguments;
+      let args = raw && typeof raw === 'object' ? raw : {};
+      if (typeof raw === 'string') {
+        try { args = JSON.parse(raw || '{}'); } catch { args = {}; }
+      }
+      return typeof args?.url === 'string' && args.url.trim() !== '';
+    };
     for (const message of current) {
       if (message.role === 'assistant') {
         for (const call of message.tool_calls || []) {
-          if (call.id && !localReads.includes(call.function?.name)) alternateCalls.add(call.id);
+          const name = call.function?.name;
+          // read_pdf / read_page_source read the current document unless an
+          // explicit URL names another one.
+          const explicitUrlRead = (name === 'read_pdf' || name === 'read_page_source') && hasExplicitUrl(call);
+          if (call.id && (alternateSourceTools.has(name) || skillToolNames.has(name) || explicitUrlRead)) alternateCalls.add(call.id);
         }
       } else if (message.role === 'tool' && alternateCalls.has(message.tool_call_id)) {
         // A proposed or denied fetch supplies no alternate source. Preserve
@@ -22532,8 +22562,10 @@ Rules: no prose intro, no conclusion, no "this screenshot shows...", no layout d
           const failed = receipt?.success === false || receipt?.failed === true || receipt?.denied === true
             || receipt?.blocked === true || receipt?.noDispatch === true || receipt?.skipped === true
             || ['failed', 'denied', 'blocked'].includes(receipt?.status);
-          if (!failed || receipt.success === true || Object.entries(receipt).some(([key, value]) =>
-            !failureMetadata.includes(key) || (value !== null && typeof value === 'object'))) return false;
+          const failedPayload = failed && receipt && typeof receipt === 'object'
+            && Object.entries(receipt).some(([key, value]) => failureMetadata.includes(key)
+              && (Array.isArray(value) || (value !== null && typeof value === 'object')) && hasContent(value));
+          if (receiptHasContent(receipt) || failedPayload) return false;
         } catch { return false; }
       }
     }
