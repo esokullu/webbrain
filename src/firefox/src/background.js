@@ -2649,9 +2649,11 @@ function runUpdatesSucceeded(updates = []) {
 function terminalRunUiStatus(content, updates = [], error = null) {
   if (error) return 'failed';
   updates = runUiUpdatesForCurrentTask(updates);
-  const text = String(content || '');
-  if (/stopped by user|aborted by user/i.test(text)) return 'stopped';
-  if (/before executing requested tool calls/i.test(text)) return 'cancelled';
+  // Recognize the runtime's whole stop notice. A page or an answer can quote it.
+  const text = String(content || '').trim();
+  const notice = text.startsWith('[') && text.endsWith(']') ? text.slice(1, -1) : text;
+  if (/^(?:stopped|aborted) by user(?: before (?:the run started|executing requested tool calls))?\.?$/i.test(notice)) return 'stopped';
+  if (/^(?:stopped|cancell?ed) before executing requested tool calls\.?$/i.test(notice)) return 'cancelled';
   if (updates.some(update => update?.type === 'error'
     || isPlannerRequestFailureUpdate(update) || isPersistenceDegradedRunUpdate(update)
     || isPublicationAuditFailureUpdate(update)

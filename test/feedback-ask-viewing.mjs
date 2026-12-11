@@ -180,7 +180,7 @@ for (const build of ['chrome', 'firefox']) {
         assert.equal(result, summary);
         assert.deepEqual(endings, [outcome || 'done']);
         const terminal = updates.filter(e => e.type === 'run_status' && e.data.reason === 'ask_done');
-        assert.deepEqual(terminal.map(e => e.data.status), outcome ? [outcome] : []);
+        assert.deepEqual(terminal.map(e => [e.data.status, e.data.message]), outcome ? [[outcome, summary]] : []);
       }
     });
   }

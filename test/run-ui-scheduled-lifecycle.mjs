@@ -114,6 +114,28 @@ function scheduledUiHarness(item, processMessage, options = {}) {
 }
 
 for (const item of builds) {
+  test(`${item.build}: terminal status distinguishes quoted stop notices from operator cancellation`, () => {
+    const { context } = backgroundHarness(item);
+    const ask = (status, message) => ({ type: 'run_status', data: { status, reason: 'ask_done', message } });
+    for (const summary of [
+      'The export was stopped by user request yesterday.',
+      'The document says:\n[Aborted by user.]',
+      'It failed before executing requested tool calls.',
+    ]) {
+      assert.equal(context.terminalRunUiStatus(summary, []), 'completed');
+      for (const outcome of ['partial', 'failed']) {
+        assert.equal(context.terminalRunUiStatus(summary, [ask(outcome, summary)]), outcome);
+      }
+    }
+    const earlier = [ask('partial', 'The export is incomplete.'), { type: 'error', data: { message: 'Earlier error.' } }];
+    for (const message of ['Stopped by user.', '[Stopped by user]', 'Aborted by user.',
+      'Stopped by user before the run started.', '[Stopped by user before executing requested tool calls.]']) {
+      assert.equal(context.terminalRunUiStatus(message, earlier), 'stopped', message);
+    }
+    assert.equal(context.terminalRunUiStatus('Stopped before executing requested tool calls.', earlier), 'cancelled');
+    assert.equal(context.terminalRunUiStatus('[Stopped by user]', earlier, new Error('Runtime failure')), 'failed');
+  });
+
   test(`${item.build}: a blocked Ask survives journal acknowledgement, restore and reconnect as an incomplete task`, async () => {
     for (const status of ['partial', 'failed']) {
       const h = backgroundHarness(item), panel = panelCompletionHarness(item);
