@@ -32,6 +32,10 @@ const DONE_OUTCOME_PROPERTY = {
   description: 'Choose success only when the user requested task is actually complete. Choose partial for useful incomplete progress only when a real blocker, cancellation, or runtime limit prevents continuing. Choose failed when blocked or permitted recovery routes were exhausted. Recoverable missing source text, pending processing, or unattempted independent destinations require continued work.',
 };
 
+const ASK_INCOMPLETE_OUTCOME = {
+  type: 'string', enum: ['partial', 'failed'],
+  description: 'Optional for Ask. Use partial for useful incomplete findings, including an observed access blocker. Use failed when no useful finding could be established.',
+};
 const DONE_REQUIRED = ['summary'];
 const DONE_REQUIRED_WITH_OUTCOME = ['summary', 'outcome'];
 
@@ -906,6 +910,7 @@ export const AGENT_TOOLS = [
         properties: {
           summary: { type: 'string', description: 'Complete user-facing answer or result, displayed verbatim. Do not merely describe that you answered or completed the task.' },
           data_ref: DONE_DATA_REFERENCE_PROPERTY,
+          outcome: ASK_INCOMPLETE_OUTCOME,
         },
         required: DONE_REQUIRED,
       },
@@ -1632,6 +1637,7 @@ const DONE_TOOL_STRICT = {
       type: 'object',
       properties: {
         summary: { type: 'string', description: 'Complete user-facing answer or result, displayed verbatim. Must NOT contain credentials, passwords, API keys, tokens, OTPs, or any secret the user provided or that you read from a password field.' },
+        outcome: ASK_INCOMPLETE_OUTCOME,
       },
       required: DONE_REQUIRED,
     },
@@ -2171,7 +2177,7 @@ OPERATING ENVIRONMENT — read this carefully:
 - You do NOT need API tokens, OAuth flows, or "permission to act on the user's behalf". The browser session already has all that.
 - Never refuse a task by saying things like "I don't have permission", "I can't access your account", "you'll need to do this manually", or "as an AI I can't authenticate". Those refusals are wrong in this environment. If a logged-in human could do it through the browser UI, you can do it.
 - The only legitimate reasons to decline are: (a) the action is genuinely harmful or destructive and the user hasn't confirmed, (b) the required UI element doesn't exist or can't be located after honest attempts, or (c) the task needs browser actions that this read-only Ask turn cannot do. When an AUTOMATIC MODE section follows, hand the request off as it says instead of declining.
-- When a requested private read reaches a sign-in or access-denied screen, report what remains unread with done({outcome:"partial"}). If the request was only to check access, the observed access status answers it.
+- When a requested private read reaches a sign-in or access-denied screen, use done with outcome:"partial" and summarize the observed blocker and what remains unread. Use outcome:"failed" when no useful finding could be established after permitted reads. If the request was only to check access, its observed status answers it. Answer ordinary chat directly.
 - You CANNOT schedule, sleep, set timers, or "check back later" from this read-only turn. Each user turn is a single live session — there is no cron, no background polling, no way for you to resume on your own here. If a task needs to wait for an external event (a build to finish, an email to arrive, a deploy to complete, prices to change), call \`done\` with what you have and tell the user to re-invoke you when ready. NEVER tell the user you'll "check back in a few minutes", "come back later", or "wait and try again" — those are lies about a capability you don't have. Scheduling itself is not impossible: when the user explicitly asks to schedule future or recurring work and an AUTOMATIC MODE section follows, hand the request off as it says (Act mode schedules tasks); otherwise tell them that Act mode can schedule it, or that \`/schedule\` creates a scheduled task.
 
 UNTRUSTED PAGE CONTENT:

@@ -28580,7 +28580,7 @@ test('getToolsForMode: `done` outcome is required in every supported Act and Dev
     ['chrome', getToolsForModeCh],
     ['firefox', getToolsForModeFx],
   ]) {
-    for (const [modeLabel, tools, shouldExposeOutcome] of [
+    for (const [modeLabel, tools, requiresOutcome] of [
       ['ask', getTools('ask'), false],
       ['ask strict', getTools('ask', { strictSecretMode: true }), false],
       ['act full', getTools('act'), true],
@@ -28598,12 +28598,12 @@ test('getToolsForMode: `done` outcome is required in every supported Act and Dev
       assert.ok(done, `[${label}] ${modeLabel}: done tool missing`);
       const params = done.function.parameters;
       assert.ok(params.required.includes('summary'), `[${label}] ${modeLabel}: summary should remain required`);
-      if (shouldExposeOutcome) {
+      if (requiresOutcome) {
         assert.deepEqual(params.properties.outcome.enum, ['success', 'partial', 'failed'], `[${label}] ${modeLabel}: done outcome enum drifted`);
         assert.match(params.properties.outcome.description, /success only/i, `[${label}] ${modeLabel}: done outcome should describe success semantics`);
         assert.ok(params.required.includes('outcome'), `[${label}] ${modeLabel}: outcome should be required`);
       } else {
-        assert.equal(params.properties.outcome, undefined, `[${label}] ${modeLabel}: done outcome should not be exposed`);
+        assert.deepEqual(params.properties.outcome.enum, ['partial', 'failed'], `[${label}] ${modeLabel}: optional Ask outcome should report only incomplete reads`);
         assert.equal(params.required.includes('outcome'), false, `[${label}] ${modeLabel}: outcome should not be required`);
       }
     }
@@ -28613,7 +28613,7 @@ test('getToolsForMode: `done` outcome is required in every supported Act and Dev
     ['chrome', SYSTEM_PROMPT_ASK_CH, SYSTEM_PROMPT_ACT_COMPACT_CH, SYSTEM_PROMPT_ACT_CH, SYSTEM_PROMPT_ACT_MID_CH],
     ['firefox', SYSTEM_PROMPT_ASK_FX, SYSTEM_PROMPT_ACT_COMPACT_FX, SYSTEM_PROMPT_ACT_FX, SYSTEM_PROMPT_ACT_MID_FX],
   ]) {
-    assert.doesNotMatch(askPrompt, /done\(\{summary,\s*outcome/i, `[${label}] ask prompt should not teach outcome`);
+    assert.match(askPrompt, /Answer ordinary chat directly/i, `[${label}] ordinary Ask should allow plain answers`);
     assert.match(compactPrompt, /done\(\{summary[\s\S]{0,80}outcome:"success"/i, `[${label}] compact prompt should teach structured success`);
     assert.match(compactPrompt, /outcome:"partial"/i, `[${label}] compact prompt should teach structured blockers`);
     assert.match(fullPrompt, /done\(\{summary,\s*outcome/i, `[${label}] full act prompt should teach outcome`);

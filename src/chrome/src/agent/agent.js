@@ -20613,12 +20613,14 @@ Rules: no prose intro, no conclusion, no "this screenshot shows...", no layout d
         }
         if (!scheduledResume) await cancelPendingResumes();
         // done_json is always a success claim; its result carries no outcome.
-        // So is an Ask answer's done, whose schema has no outcome.
+        // Summary-only Ask answers also claim completion.
         const claimsSuccess = toolResult.outcome === 'success' || (fnName === 'done_json'
           && toolResult.doneJson === true && toolResult.cloudFailed !== true && toolResult.outcome === undefined)
           || (fnName === 'done' && toolResult.done === true && toolResult.outcome == null
             && !this._isActionMode(this._effectiveRunMode(tabId)));
-        let doneEndStatus = null;
+        const incompleteAsk = !actionRun && fnName === 'done'
+          && ['partial', 'failed'].includes(toolResult.outcome);
+        let doneEndStatus = incompleteAsk ? toolResult.outcome : null;
         if (!scheduledResume && claimsSuccess && this._completionOutcomeDowngraded(tabId)) {
           // Accepted over a guard that knows the claim is wrong: end the run,
           // but as partial so schedules, watches and Cloud runs do not count a
@@ -20697,7 +20699,8 @@ Rules: no prose intro, no conclusion, no "this screenshot shows...", no layout d
         // ledger is appended for display; research sharing stores it as the
         // response instead of mislabeling local presentation as provider output.
         return { action: 'return', value: finalResponse, rawSummary: rawDoneSummary,
-          ...(doneEndStatus ? { endStatus: doneEndStatus } : {}) };
+          ...(doneEndStatus ? { endStatus: doneEndStatus } : {}),
+          ...(incompleteAsk ? { endReason: 'ask_done' } : {}) };
       }
 
       // Loop detection — exact calls, semantic AX reads, and coordinates run
@@ -62172,7 +62175,8 @@ Rules: no prose intro, no conclusion, no "this screenshot shows...", no layout d
           const endStatus = batchResult.status || batchResult.endStatus;
           if (endStatus) {
             _traceStatus = endStatus;
-            onUpdate('run_status', { status: endStatus, message: batchResult.value });
+            onUpdate('run_status', { status: endStatus, message: batchResult.value,
+              ...(batchResult.endReason ? { reason: batchResult.endReason } : {}) });
           }
           return finalResponse;
         }
@@ -63655,7 +63659,8 @@ Rules: no prose intro, no conclusion, no "this screenshot shows...", no layout d
             }
             const endStatus = batchResult.status || batchResult.endStatus;
             if (endStatus) {
-              onUpdate('run_status', { status: endStatus, message: batchResult.value });
+              onUpdate('run_status', { status: endStatus, message: batchResult.value,
+                ...(batchResult.endReason ? { reason: batchResult.endReason } : {}) });
             }
             return finish(batchResult.value, endStatus);
           }

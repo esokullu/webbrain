@@ -2623,6 +2623,7 @@ function updatesContainStoreReviewFailure(updates) {
   return runUiUpdatesForCurrentTask(updates).some((u) => (
     u?.type === 'error' || u?.type === 'quota' ||
     (u?.type === 'run_status' && ['persistence_degraded', 'cancelled', 'stopped'].includes(u?.data?.status)) ||
+    (u?.type === 'run_status' && u?.data?.reason === 'ask_done' && ['partial', 'failed'].includes(u.data.status)) ||
     u?.type === 'attachment_rejected' ||
     u?.type === 'max_steps_reached' ||
     u?.error ||
@@ -6285,7 +6286,7 @@ async function restoreActiveRunState(tabId = currentTabId) {
 }
 
 function isTerminalRunUiStatus(status) {
-  return ['completed', 'stopped', 'failed', 'cancelled', 'clarification_required'].includes(String(status || ''));
+  return ['completed', 'partial', 'stopped', 'failed', 'cancelled', 'clarification_required'].includes(String(status || ''));
 }
 
 /**
@@ -6659,7 +6660,7 @@ async function applyActiveRunState(numericTabId, state, { shouldContinue = () =>
     const restoredAllowanceCardMissing = (!!parseCostAllowanceError(runUi?.finalContent)
       && !currentAssistantEl?.querySelector('.cost-allowance-error'))
       || (runUi?.quota?.code === 'webbrain_cloud_free_tier_exceeded' && !currentAssistantEl?.querySelector('.compass-quota'));
-    if (runUi && ['completed', 'stopped', 'failed', 'cancelled', 'clarification_required'].includes(runUi.status)
+    if (runUi && ['completed', 'partial', 'stopped', 'failed', 'cancelled', 'clarification_required'].includes(runUi.status)
         && (Number(currentAssistantEl?.dataset.lastRenderedSeq || 0) < Number(runUi.seq || 0)
           || restoredAllowanceCardMissing)) {
       handleAgentUpdateMessage({
@@ -6671,6 +6672,7 @@ async function applyActiveRunState(numericTabId, state, { shouldContinue = () =>
         restored: true,
         data: {
           status: runUi.status,
+          ...(runUi.askOutcome ? { askOutcome: runUi.askOutcome } : {}),
           finalContent: runUi.finalContent,
           quota: runUi.quota || null,
           submittedTurnDurable: state?.submittedTurnDurable === true,
@@ -10997,7 +10999,7 @@ async function sendMessage(extraChatParams = {}) {
         }
         addMessageCopyButton(assistantEl);
       } else if (textEl && (getStreamedAssistantText(textEl) === String(res.content)
-          || (textEl.dataset.responseIncomplete === 'true' && isSuccessfulAskCompletion(modeForSend, res)))) {
+          || (textEl.dataset.responseIncomplete === 'true' && (res.askOutcome || isSuccessfulAskCompletion(modeForSend, res))))) {
         renderAssistantTextUpdate(assistantEl, res.content);
       } else if (textEl && !textEl.textContent.trim()) {
         if (!renderCostAllowanceError(textEl, res.content, modeForSend, {
@@ -11927,7 +11929,7 @@ function handleAgentUpdateMessage(msg) {
           }
           addMessageCopyButton(currentAssistantEl);
         } else if (textEl && (hasStreamedText
-            || (data.status === 'completed' && textEl.dataset.responseIncomplete === 'true'))) {
+            || ((data.status === 'completed' || data.askOutcome) && textEl.dataset.responseIncomplete === 'true'))) {
           // Background/restored runs do not necessarily reach the local
           // sendRunWithReconnect response handler. Finalize their lightweight
           // live Markdown here, cancelling any queued frame and enabling the

@@ -63,7 +63,7 @@ function makeAgent(Agent, respond) {
   agent.executeTool = async (_tab, name, args) => {
     if (name === 'get_accessibility_tree') return { success: true, pageContent: TREE };
     assert.equal(name, 'done', 'Ask answers dispatch nothing else');
-    return { done: true, success: true, summary: args.summary };
+    return { done: true, success: true, summary: args.summary, outcome: args.outcome };
   };
   return agent;
 }
@@ -161,6 +161,27 @@ for (const build of ['chrome', 'firefox']) {
       assert.equal(calls, survives ? 1 : 2);
       assert.deepEqual(delivered, [survives ? ANSWER : 'Fresh: ' + ANSWER]);
       assert.equal(result, delivered[0]);
+    });
+  }
+
+  for (const streaming of [false, true]) {
+    test(`${build}: ${streaming ? 'stream' : 'chat'} Ask preserves explicit blocked reads and ordinary summary-only answers`, async () => {
+      const summary = 'The page displays a sign-in screen.';
+      for (const outcome of ['partial', 'failed', null]) {
+        const tab = nextTab++, updates = [], endings = [];
+        const agent = makeAgent(Agent, () => ({ toolCalls: [{ id: 'answer', function: { name: 'done',
+          arguments: JSON.stringify({ summary, ...(outcome ? { outcome } : {}) }),
+        } }] }));
+        const onUpdate = (type, data) => updates.push({ type, data });
+        const options = { askStreamingEnabled: false, onRunFinished: status => endings.push(status) };
+        const prompt = outcome ? 'Read the private profile settings.' : 'Is sign-in required?';
+        const result = streaming ? await agent.processMessageStream(tab, prompt, onUpdate, 'ask', options)
+          : await agent.processMessage(tab, prompt, onUpdate, 'ask', [], options);
+        assert.equal(result, summary);
+        assert.deepEqual(endings, [outcome || 'done']);
+        const terminal = updates.filter(e => e.type === 'run_status' && e.data.reason === 'ask_done');
+        assert.deepEqual(terminal.map(e => e.data.status), outcome ? [outcome] : []);
+      }
     });
   }
 

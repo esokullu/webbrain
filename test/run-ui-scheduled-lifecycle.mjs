@@ -114,6 +114,36 @@ function scheduledUiHarness(item, processMessage, options = {}) {
 }
 
 for (const item of builds) {
+  test(`${item.build}: a blocked Ask survives journal acknowledgement, restore and reconnect as an incomplete task`, async () => {
+    for (const status of ['partial', 'failed']) {
+      const h = backgroundHarness(item), panel = panelCompletionHarness(item);
+      const requestId = 'blocked-read', content = 'The page displays a sign-in screen.';
+      const updates = [{ type: 'run_status', data: { status, reason: 'ask_done', message: content } }];
+      h.context.beginRunUiSnapshot(77, requestId, { mode: 'ask' });
+      h.context.recordRunUiEvent(77, requestId, updates[0].type, updates[0].data);
+      assert.equal(h.context.terminalRunUiStatus(content, updates), status);
+      assert.equal(h.context.askCompletionSucceededForBadge(content, updates), false);
+      assert.equal(h.context.runUpdatesSucceeded(updates), false);
+      assert.equal(panel.context.isSuccessfulAskCompletion('ask', { content, updates }), false);
+      const terminal = h.context.finishRunUiSnapshot(77, requestId, status, content);
+      await h.context.sendAgentRunComplete(77, terminal);
+      assert.equal(h.messages.at(-1).data.status, status);
+      h.journal.acknowledge(77, requestId, terminal.seq);
+      const restored = new item.Journal().restore(77, item.compactRunUiSnapshotForPersist(h.journal.get(77)));
+      const response = await item.runDetachedWithReconnect({ payload: { requestId }, probeFirst: true,
+        start: () => assert.fail('terminal Ask must never resume'), probe: async () => ({ runUi: restored }), wait: async () => {} });
+      assert.equal(response.runStatus, status);
+      assert.equal(response.askOutcome, status);
+      assert.equal(response.hadError, false);
+      assert.equal(response.success, false);
+      assert.equal(response.content, content);
+      assert.equal(response.updates.some(event => event.type === 'error'), false, 'semantic blockers are displayed as the model answer');
+      const corrected = [...updates, { type: 'steering_applied', data: {} }];
+      assert.equal(h.context.terminalRunUiStatus(content, corrected), 'completed');
+      assert.equal(h.context.askCompletionSucceededForBadge(content, corrected), true);
+    }
+  });
+
   test(`${item.build}: exact typed table JSON survives terminal delivery, both persistence modes and cold replay`, async () => {
     const rows = Array.from({ length: 85 }, (_, index) => ({ id: index, amount: index % 2 ? -2.5 : 0,
       label: 'Original café ı漢字 "quoted" C:\\owned\\table ' + 'literal '.repeat(12),
