@@ -111,6 +111,52 @@ function parse(message) {
 for (const build of ['chrome', 'firefox']) {
   const { Agent } = await import(`../src/${build}/src/agent/agent.js`);
   const pageFeedbackExecute = Agent.prototype.executeTool;
+  for (const streaming of [false, true]) {
+    test(`${build}: ${streaming ? 'stream' : 'chat'} missing focused editor asks for a fresh ref before typing`, async () => {
+      const tab = nextTab++, writes = [], validations = [];
+      const originalSend = api.tabs.sendMessage;
+      let send, requests = 0;
+      api.tabs.sendMessage = async (_id, { action, params }) => {
+        if (action === 'page_monitor_capture_model') return { ready: true, runToken: params.runToken,
+          documentToken: 'content-1', snapshotToken: 'capture-' + requests, targetCount: 3, focusedTargetAvailable: false,
+          page: { success: true, url: PAGE_URL, pageContent: TREE } };
+        if (action === 'page_monitor_validate_model') {
+          validations.push(params.ref_id);
+          return { ready: params.ref_id === 'ref_editor', runToken: params.runToken,
+            documentToken: 'content-1', snapshotToken: params.snapshotToken };
+        }
+        return { ready: true };
+      };
+      const agent = makeAgent(Agent, async messages => {
+        requests++;
+        send({});
+        if (requests === 1) return calls(['focus', 'type_text', { text: POST }]);
+        if (requests === 2) {
+          const feedback = messages.findLast(m => m.webbrainAppOwnedKind === 'page_feedback_recovery');
+          assert.match(feedback?.content || '', /no focused editor.*type_ax.*ref_id/i);
+          return calls(['editor', 'type_ax', { ref_id: 'ref_editor', text: POST }]);
+        }
+        assert.equal(requests, 3);
+        return calls(['done', 'done', { outcome: 'success', summary: 'Typed the draft.' }]);
+      });
+      agent._enrichUserMessageWithCurrentPage = async (_id, _messages, content) => {
+        send = bind(agent, tab); return { role: 'user', content };
+      };
+      agent.executeTool = async (_id, name, args) => {
+        if (name === 'get_accessibility_tree') return { success: true, pageContent: TREE };
+        if (name === 'done') return { done: true, success: true, ...args };
+        writes.push({ name, args }); return { success: true, dispatched: true, verified: true };
+      };
+      try {
+        const options = { detachedRequestId: 'missing-focus-' + tab, askStreamingEnabled: false };
+        if (streaming) await agent.processMessageStream(tab, 'Type the draft.', () => {}, 'act', options);
+        else await agent.processMessage(tab, 'Type the draft.', () => {}, 'act', [], options);
+        assert.equal(requests, 3);
+        assert.deepEqual(writes, [{ name: 'type_ax', args: { ref_id: 'ref_editor', text: POST } }]);
+        assert.ok(validations.includes('ref_editor'));
+      } finally { api.tabs.sendMessage = originalSend; }
+    });
+  }
   for (const streaming of [false, true]) for (const reason of ['target_ambiguous', 'target_unresolved']) {
     test(`${build}: ${streaming ? 'stream' : 'chat'} an unbindable ${reason} target under live page updates answers for itself`, async () => {
       const tab = nextTab++, updates = [], modelMessages = [], validations = [];
