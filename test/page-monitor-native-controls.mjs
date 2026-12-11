@@ -72,12 +72,12 @@ async function fixture(browser, build) {
   return { context, page };
 }
 
-async function capture(page, id) {
-  return page.evaluate(async id => {
-    const snapshot = await qaMessage('page_monitor_capture_model', { includeTree: true });
+async function capture(page, id, params = {}) {
+  return page.evaluate(async ({ id, params }) => {
+    const snapshot = await qaMessage('page_monitor_capture_model', { includeTree: true, ...params });
     const ref_id = __wb_ax_ref(document.getElementById(id));
     return { snapshot, ref_id, observed: snapshot.page?.pageContent.includes(`[${ref_id}]`) };
-  }, id);
+  }, { id, params });
 }
 
 const validate = (page, captured) => page.evaluate(({ snapshot, ref_id }) => qaMessage('page_monitor_validate_model', {
@@ -114,10 +114,15 @@ for (const [build, engine] of [['chrome', chromium], ['firefox', firefox]]) {
           heading.textContent = 'Record with a quoted token [' + ref + ']';
           return ref;
         });
-        const captured = await capture(page, 'entry');
-        assert.equal(captured.snapshot.fieldRef, captured.ref_id);
-        assert.ok(captured.snapshot.certifiedAxRefs.includes(captured.ref_id));
-        assert.ok(!captured.snapshot.certifiedAxRefs.includes(hiddenRef), 'page-controlled text is not a reference source');
+        const plain = await capture(page, 'entry');
+        assert.equal(plain.snapshot.page.axBindings, undefined, 'a plain observation does not carry internal binding data');
+        const captured = await capture(page, 'entry', { includeAxBindings: true });
+        const { page: observation, ...metadata } = captured.snapshot;
+        assert.ok(Object.values(metadata).every(value => ['string', 'number', 'boolean'].includes(typeof value)));
+        assert.equal(metadata.fieldRef, undefined);
+        assert.equal(observation.axBindings.fieldRef, captured.ref_id);
+        assert.ok(observation.axBindings.certifiedAxRefs.includes(captured.ref_id));
+        assert.ok(!observation.axBindings.certifiedAxRefs.includes(hiddenRef), 'page-controlled text is not a reference source');
         await page.evaluate(() => {
           entry.replaceWith(entry.cloneNode());
           owner.insertAdjacentHTML('beforeend', '<label>Other field<input id="otherEntry"></label>');
@@ -128,10 +133,10 @@ for (const [build, engine] of [['chrome', chromium], ['firefox', firefox]]) {
         // A removed original may be allowed to report "not found" at the
         // receiver, but its replacement never inherits the old reference.
         assert.ok(!stale.ready || await page.evaluate(ref => !__wb_ax_lookup(ref), captured.ref_id));
-        const refreshed = await capture(page, 'entry');
+        const refreshed = await capture(page, 'entry', { includeAxBindings: true });
         assert.notEqual(refreshed.ref_id, captured.ref_id);
-        assert.ok(!refreshed.snapshot.certifiedAxRefs.includes(captured.ref_id));
-        assert.equal(refreshed.snapshot.fieldRef, null, 'two eligible fields receive no hint');
+        assert.ok(!refreshed.snapshot.page.axBindings.certifiedAxRefs.includes(captured.ref_id));
+        assert.equal(refreshed.snapshot.page.axBindings.fieldRef, null, 'two eligible fields receive no hint');
         assert.deepEqual(await page.locator('#entry,#otherEntry').evaluateAll(nodes => nodes.map(n => n.value)), ['', '']);
       }));
       for (const id of ['summary', 'tabbed', 'inline', 'aria', 'native']) {
