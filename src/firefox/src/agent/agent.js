@@ -33476,8 +33476,10 @@ Rules: no prose intro, no conclusion, no "this screenshot shows...", no layout d
       const runProbe = async pass => {
         const passArgs = { ...probeArgs, __wbCaptionPass: pass, __wbCaptionReadings: this._controlEffectReadingsForProbe() };
         let results = [];
-        if (globalThis.chrome?.scripting?.executeScript) {
-          results = await chrome.scripting.executeScript({
+        // Firefox's chrome alias is callback-only even when browser.scripting is available.
+        const scripting = globalThis.browser?.scripting?.executeScript ? browser.scripting : globalThis.chrome?.scripting;
+        if (scripting?.executeScript) {
+          results = await scripting.executeScript({
             target: { tabId, ...(allFrames ? { allFrames: true } : {}) },
             func: Agent._submitActionProbe,
             args: [name, passArgs],
