@@ -3343,6 +3343,9 @@
     if (source === 'user') interventionRevision++;
     if (source !== 'page' && source !== 'agent') uncertainRevision++;
     revision++; publishRevision();
+    // Once a user change is queued, unrelated page churn must not keep
+    // postponing its delivery to the background and the next observation.
+    if (pendingDOM?.source === 'user' && source !== 'user') return;
     clearTimeout(domTimer);
     // Coalescing keeps the strongest attribution in this window. A later
     // passive batch must not relabel an earlier user or unknown change.

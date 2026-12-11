@@ -315,13 +315,22 @@ for (const timeline of [true, false]) {
   });
 }
 
-const pressEditorCentre = async page => {
-  const rect = await page.evaluate(() => { const r = document.getElementById('editor').getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2 }; });
+const clickComposerWithFormatControls = async page => {
+  const rect = await page.evaluate(() => {
+    const editor = document.getElementById('editor');
+    editor.addEventListener('click', () => editor.setAttribute('aria-label', 'Post text, formatting controls open'), { once: true });
+    const r = editor.getBoundingClientRect();
+    return { x: r.left + r.width / 2, y: r.top + r.height / 2 };
+  });
   await page.mouse.click(rect.x, rect.y);
+};
+const pressEditorCentre = async page => {
+  await clickComposerWithFormatControls(page);
   // Snapshot the earlier human click only once the page has reacted and the
   // background has acknowledged its feedback, even on a busy browser.
   await page.waitForFunction(() => window.bubbleShown > 0
     && feedback.some(event => event.source === 'user' && event.kind === 'click')
+    && feedback.some(event => event.source === 'user' && event.kind === 'dom')
     && feedback.every(event => event.source !== 'user' || acknowledgedUserFeedback.has(event)));
 };
 const presses = state => state.commands.filter(item => item.method === 'Input.dispatchMouseEvent' && item.params.type === 'mousePressed');
@@ -408,6 +417,34 @@ for (const [name, change] of [
 
 // The page monitor is shared code; the same build file runs in both engines.
 for (const [engine, build] of [[chromium, 'chrome'], [firefox, 'firefox']]) {
+  test(`${build}: the live timeline delivers an earlier user DOM change and still invalidates the preceding decision`, async () => {
+    const { browser, page } = await fixture(engine, build);
+    try {
+      await page.addScriptTag({ content: read(build, 'content/accessibility-tree.js') });
+      const oldSnapshot = await page.evaluate(() => {
+        startTimeline();
+        deliver('page_monitor_capture_model', { includeTree: true });
+        return lastMonitorResponse.snapshotToken;
+      });
+      await clickComposerWithFormatControls(page);
+      await page.waitForFunction(() => timelineTicks >= 3 && bubbleShown > 0
+        && feedback.some(event => event.source === 'user' && event.kind === 'dom'));
+      const { stale, fresh } = await page.evaluate(previous => {
+        const validate = snapshotToken => {
+          deliver('page_monitor_validate_model', { tool: 'type_ax', ref_id: __wb_ax_ref(document.getElementById('editor')), snapshotToken });
+          return lastMonitorResponse;
+        };
+        const stale = validate(previous);
+        deliver('page_monitor_capture_model', { includeTree: true });
+        return { stale, fresh: validate(lastMonitorResponse.snapshotToken) };
+      }, oldSnapshot);
+      assert.equal(stale.ready, false);
+      assert.equal(stale.reason, 'intervention_changed');
+      assert.equal(fresh.ready, true, JSON.stringify(fresh));
+      assert.equal(await editorText(page), '');
+    } finally { await browser.close(); }
+  });
+
   test(`${build}: a selector that matches X's composer and its hidden timeline copy is reported as ambiguous`, async () => {
     const { browser, page } = await fixture(engine, build);
     try {
