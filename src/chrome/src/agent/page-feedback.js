@@ -1458,6 +1458,8 @@ export const pageFeedbackMethods = {
           if (monitoringRetry && capture.monitoringRelaxed === false) this._invalidateMonitoringRetry(tabId, 'grant_expired');
           actionTargetCount = Number.isSafeInteger(capture.targetCount) ? Math.max(0, Math.min(512, capture.targetCount)) : 0;
           state.actionBinding = { snapshotToken: capture.snapshotToken, runToken: run.token, documentToken: capture.documentToken,
+            certifiedAxRefs: !visionActive && Array.isArray(capture.certifiedAxRefs) ? new Set(capture.certifiedAxRefs) : null,
+            fieldRef: !visionActive ? capture.fieldRef : null,
             focusedTargetAvailable: capture.focusedTargetAvailable === true, capturedAt: Date.now(),
             ...(monitoringRetry && this._monitoringRetryCurrent(tabId, run) === monitoringRetry
               ? { relaxedMonitorGrantToken: monitoringRetry.grantToken } : {}) };
@@ -1520,6 +1522,46 @@ export const pageFeedbackMethods = {
           : 'Inspect current media sources with read_page_source or inspect_network_requests')
         + ' and download the intended explicit URL with download_files, or retry this tool after a unique focused resource is verified. '
         + 'Do not repeat an unresolved download.' };
+  },
+
+  _withObservedAxRefs(tabId, toolCalls) {
+    const run = this._pageFeedbackRuns?.get(tabId), state = run?.modelState;
+    const binding = state?.actionBinding;
+    if (!toolCalls?.length || !binding?.certifiedAxRefs?.size) return toolCalls;
+    let bindingCurrent;
+
+    const resolve = (name, args) => {
+      if (!['click_ax', 'type_ax', 'set_field', 'set_checked', 'get_accessibility_tree'].includes(name)
+          || typeof args?.ref_id !== 'string' || !/^\d+$/.test(args.ref_id)) return args;
+      const ref = 'ref_' + args.ref_id;
+      if (!binding.certifiedAxRefs.has(ref)) return args;
+      bindingCurrent ??= binding.runToken === run.token && binding.documentToken === run.frames.get(0)?.token
+        && this._pageFeedbackStateCurrent(tabId, run, state, run.url, { rootOnly: true });
+      return bindingCurrent ? { ...args, ref_id: ref } : args;
+    };
+    let calls = toolCalls;
+    for (let i = 0; i < toolCalls.length; i++) {
+      const call = toolCalls[i];
+      const name = call?.function?.name, raw = call?.function?.arguments;
+      if (!['click_ax', 'type_ax', 'set_field', 'set_checked', 'get_accessibility_tree', 'browser_batch'].includes(name)
+          || (typeof raw === 'string' && !/"ref_id"\s*:\s*"\d/.test(raw))) continue;
+      const args = pageFeedbackCallArgs(call);
+      let resolved = resolve(name, args);
+      if (name === 'browser_batch' && Array.isArray(args?.actions)) {
+        const actions = args.actions.map(action => {
+          const input = resolve(action?.name, action?.input);
+          return input === action?.input ? action : { ...action, input };
+        });
+        if (actions.some((action, index) => action !== args.actions[index])) resolved = { ...args, actions };
+      }
+      // Keep the provider proposal intact. All normal checks, including
+      // live target, recipient and dispatch checks, see the canonical ref.
+      if (resolved !== args) {
+        if (calls === toolCalls) calls = toolCalls.slice();
+        calls[i] = { ...call, function: { ...call.function, arguments: JSON.stringify(resolved) } };
+      }
+    }
+    return calls;
   },
 
   _pageFeedbackStateCurrent(tabId, run, state, url = run.url, { rootOnly = false } = {}) {
@@ -1863,6 +1905,7 @@ export const pageFeedbackMethods = {
     { workflow = false, responseToolCalls = null, responseWithoutTools = false, responseContent = '',
       stage = responseToolCalls === null ? 'observation' : 'response' } = {}) {
     if (!this._hasPendingPageFeedback(tabId) || this._checkAbort(tabId)) return false;
+    responseToolCalls = this._withObservedAxRefs(tabId, responseToolCalls);
     if (await this._retainIndependentAskAnswer(tabId, responseToolCalls, responseWithoutTools, responseContent, stage)) return false;
     const started = Date.now();
     const pendingRun = this._pageFeedbackRuns?.get(tabId);

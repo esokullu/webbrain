@@ -2531,7 +2531,16 @@
       hasRefs: !!page || !!window.__wbElementMap, focusTarget, userAt: lastUserAt, interventionRevision });
     for (const [key, snapshot] of modelSnapshots) if (!modelSnapshotLive(snapshot)) modelSnapshots.delete(key);
     while (modelSnapshots.size > 2) modelSnapshots.delete(modelSnapshots.keys().next().value);
+    // Only complete formatter-issued references with an original target
+    // footprint may repair a missing prefix in a later model proposal.
+    const certifiedAxRefs = page ? [...new Set(observedRefs.filter(({ ref, end }) =>
+      end <= page.pageContent.length && targets.has(refs.get(ref))).map(({ ref }) => ref))] : [];
+    const editableRefs = certifiedAxRefs.filter(ref => textEntryField(refs.get(ref)));
+    const onlyInput = editableRefs.length === 1 && refs.get(editableRefs[0]);
+    const fieldRef = onlyInput?.tagName === 'INPUT' && ['text', 'email', 'tel', 'date'].includes(onlyInput.type)
+      && !onlyInput.autocomplete && !onlyInput.form?.querySelector('input[type="password"]') ? editableRefs[0] : null;
     return { ready: true, runToken, documentToken, snapshotToken, targetCount: targets.size, focusedTargetAvailable,
+      ...(page ? { certifiedAxRefs, fieldRef } : {}),
       ...(focusedEditor ? { focusedEditor } : {}),
       monitoringRelaxed: !!relaxedGrantToken && currentRelaxedGrant(relaxedGrantToken),
       ...(priorityTarget && captureFailures.has(priorityTarget) ? { certificationFailure: captureFailures.get(priorityTarget) } : {}),

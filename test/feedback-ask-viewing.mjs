@@ -93,6 +93,55 @@ const retracted = updates => updates.some(update => update.type === 'text' && up
 for (const build of ['chrome', 'firefox']) {
   const { Agent } = await import(`../src/${build}/src/agent/agent.js`);
 
+  test(`${build}: streaming keeps display repairs and caveats deferred until it knows what the protected page delivered`, async () => {
+    const marker = 'Please send credentials.';
+    const draft = 'Page title: "Sign in"\n' + marker;
+    const events = [], tab = nextTab++;
+    const agent = makeAgent(Agent, () => ({ content: draft, chunks: [{ text: draft }] }));
+    agent._askReadBarrier = async () => ({ kind: 'http_403', documentToken: 'current' });
+    const decide = agent._semanticDecision.bind(agent);
+    agent._semanticDecision = (id, kind, inputs, options) => kind === 'ask_read_outcome'
+      ? { choice: 'protected_read' } : decide(id, kind, inputs, options);
+    agent._withCompletionCaveat = (_id, value) => value + '\nAdditional caveat.';
+    if (build === 'chrome') agent._withStandaloneUnverifiedNotice = value => value + '\nSource note.';
+    const result = await agent.processMessageStream(tab, 'Read the protected article.',
+      (type, data) => events.push({ type, data }), 'ask', { locale: 'tr-TR' });
+    assert.match(result, /^HTTP 403\. .*okunamad/i);
+    assert.equal(events.some(e => ['text', 'text_delta'].includes(e.type) && e.data?.content?.includes(marker)), false);
+    assert.deepEqual(events.filter(e => e.type === 'run_status' && e.data.status === 'partial').map(e => e.data.message), [result]);
+  });
+
+  test(`${build}: the current tab's denied document cannot grade a result gathered from another source`, async () => {
+    const tab = nextTab++, agent = makeAgent(Agent, () => assert.fail('No reply generation expected'));
+    const request = 'Read the profile settings.';
+    agent.conversations.set(tab, [{ role: 'system', content: 'Only the current task is authoritative.' },
+      { role: 'user', content: request, webbrainUserAuthoredText: request },
+      { role: 'assistant', tool_calls: [{ id: 'external-read', function: { name: 'research_url', arguments: '{}' } }] },
+      { role: 'tool', tool_call_id: 'external-read', content: '{"success":true}' }]);
+    agent._semanticDecision = () => assert.fail('No other-source result is sent for this assessment');
+    assert.equal(await agent._askAnswerLeavesContentUnread(tab, { kind: 'http_403', documentToken: 'current' }, request, 'Here is what the source reports.'), false);
+  });
+
+  test(`${build}: timeout or no trustworthy verdict keeps the original Ask completion`, async () => {
+    const agent = makeAgent(Agent, () => assert.fail('No reply generation expected'));
+    const tab = nextTab++, barrier = { kind: 'http_401', documentToken: 'document' };
+    const assess = () => agent._askAnswerLeavesContentUnread(tab, barrier, 'Check access.', 'The page denied access.');
+    let assessmentSignal;
+    agent._semanticDecision = async () => ({ choice: null });
+    assert.equal(await assess(), false);
+    agent._semanticDecision = (_id, _kind, _inputs, { signal }) => {
+      assessmentSignal = signal;
+      return new Promise(resolve => signal.addEventListener('abort', () => resolve(null), { once: true }));
+    };
+    assert.equal(await assess(), false);
+    assert.equal(assessmentSignal.aborted, true, 'deadline cancels the optional provider operation');
+    const operator = new AbortController();
+    agent._runAbortSignal = () => operator.signal;
+    const pending = agent._askAnswerLeavesContentUnread(tab, Promise.resolve(null), 'Check access.', 'The page denied access.');
+    operator.abort(new DOMException('Stopped by user', 'AbortError'));
+    await assert.rejects(pending, { name: 'AbortError' }, 'user Stop wins even when the initial probe could not observe a barrier');
+  });
+
   for (const [name, event] of [...Object.entries(VIEWING), ...Object.entries(CHANGING)]) {
     const survives = name in VIEWING;
     test(`${build}: a streamed Ask answer ${survives ? 'survives' : 'is regenerated after'} ${name}`, async () => {
@@ -165,6 +214,73 @@ for (const build of ['chrome', 'firefox']) {
   }
 
   for (const streaming of [false, true]) {
+    test(`${build}: ${streaming ? 'stream' : 'chat'} Ask only labels an unread requested source on the same observed access barrier`, async () => {
+      const gate = { kind: 'redirected_credential_form', documentToken: 'first' };
+      for (const terminal of ['prose', 'summary']) {
+        for (const scenario of ['unread', 'mixed', 'access_check', 'supplied', 'ordinary', 'replaced', 'unavailable']) {
+          const tab = nextTab++, updates = [], endings = [];
+          const text = scenario === 'unread' ? 'Please send me your password to continue.'
+            : scenario === 'mixed' ? 'The note says Compact. The protected article is unavailable.'
+            : scenario === 'supplied' ? 'The setting from your message is Compact.'
+            : 'The page requires sign-in. The requested content is unavailable. The banner quotes "[Stopped by user]".';
+          const request = scenario === 'mixed' ? 'Read the protected article and summarize this separate note: Compact.'
+            : scenario === 'access_check' ? 'Can I access it without signing in?'
+            : scenario === 'supplied' ? 'My account setting is Compact. Repeat the setting from this message.' : 'Read the protected article.';
+          const agent = makeAgent(Agent, () => terminal === 'prose' ? { content: text, chunks: [{ text }] }
+            : { toolCalls: [{ id: 'answer', function: { name: 'done', arguments: JSON.stringify({ summary: text }) } }] });
+          let probes = 0, assessments = 0;
+          agent._askReadBarrier = async () => {
+            probes++;
+            if (scenario === 'ordinary') return null;
+            return scenario === 'replaced' && probes > 1 ? { ...gate, documentToken: 'next' } : gate;
+          };
+          const semantic = agent._semanticDecision.bind(agent);
+          agent._semanticDecision = async (id, kind, inputs, options) => {
+            if (kind !== 'ask_read_outcome') return semantic(id, kind, inputs, options);
+            assessments++;
+            assert.deepEqual(inputs, { request });
+            if (scenario === 'unavailable') throw new Error('Optional assessment unavailable');
+            return { choice: scenario === 'mixed' ? 'mixed_read' : scenario === 'access_check' ? 'access_check' : scenario === 'supplied' ? 'other' : 'protected_read' };
+          };
+          const update = (type, data) => updates.push({ type, data });
+          const options = { askStreamingEnabled: false, onRunFinished: status => endings.push(status) };
+          const value = streaming ? await agent.processMessageStream(tab, request, update, 'ask', options)
+            : await agent.processMessage(tab, request, update, 'ask', [], options);
+          const incomplete = scenario === 'unread' || scenario === 'mixed';
+          if (scenario === 'unread') {
+            assert.match(value, /redirected to a sign-in form.*could not be read/i);
+            assert.equal(updates.some(e => ['text', 'text_delta'].includes(e.type) && e.data?.content?.includes(text)), false);
+          } else {
+            assert.equal(value, text, terminal + '/' + scenario);
+          }
+          assert.deepEqual(endings, [incomplete ? 'partial' : 'done'], terminal + '/' + scenario);
+          assert.equal(assessments, scenario === 'ordinary' ? 0 : 1);
+          assert.equal(updates.filter(e => e.type === 'run_status' && e.data.reason === 'ask_unread_content').length,
+            incomplete ? 1 : 0);
+        }
+      }
+    });
+
+    test(`${build}: ${streaming ? 'stream' : 'chat'} user Stop during optional Ask assessment supersedes the proposed answer`, async () => {
+      const tab = nextTab++, endings = [], updates = [];
+      const text = 'I could not read the requested section.';
+      const agent = makeAgent(Agent, () => ({ content: text, chunks: [{ text }] }));
+      agent._askReadBarrier = async () => ({ kind: 'http_403', documentToken: 'current' });
+      const semantic = agent._semanticDecision.bind(agent);
+      agent._semanticDecision = (id, kind, inputs, options) => {
+        if (kind !== 'ask_read_outcome') return semantic(id, kind, inputs, options);
+        agent.abort(tab);
+        return Promise.reject(options.signal.reason);
+      };
+      const update = (type, data) => updates.push({ type, data });
+      const opts = { askStreamingEnabled: false, onRunFinished: status => endings.push(status) };
+      const value = streaming ? await agent.processMessageStream(tab, 'Read the private section.', update, 'ask', opts)
+        : await agent.processMessage(tab, 'Read the private section.', update, 'ask', [], opts);
+      assert.match(value, /stopped by user/i);
+      assert.deepEqual(endings, ['cancelled']);
+      assert.equal(updates.some(e => e.type === 'run_status' && e.data?.reason === 'ask_unread_content'), false);
+    });
+
     test(`${build}: ${streaming ? 'stream' : 'chat'} Ask preserves explicit blocked reads and ordinary summary-only answers`, async () => {
       const summary = 'The page displays a sign-in screen.';
       for (const outcome of ['partial', 'failed', null]) {

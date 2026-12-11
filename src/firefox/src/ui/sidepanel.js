@@ -1849,7 +1849,7 @@ function updatesContainStoreReviewFailure(updates) {
   return runUiUpdatesForCurrentTask(updates).some((u) => (
     u?.type === 'error' || u?.type === 'quota' ||
     (u?.type === 'run_status' && ['persistence_degraded', 'cancelled', 'stopped'].includes(u?.data?.status)) ||
-    (u?.type === 'run_status' && u?.data?.reason === 'ask_done' && ['partial', 'failed'].includes(u.data.status)) ||
+    (u?.type === 'run_status' && ['ask_done', 'ask_unread_content'].includes(u?.data?.reason) && ['partial', 'failed'].includes(u.data.status)) ||
     u?.type === 'attachment_rejected' ||
     u?.type === 'max_steps_reached' ||
     u?.error ||

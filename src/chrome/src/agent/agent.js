@@ -211,6 +211,7 @@ import { clarifyQuestionIsHard, clarifyTimedAnswer, clarifyTimeoutChoice, normal
 import { guardAdvisory, guardEntry, guardOutcome, isHardGuardClass, withGuardAdvisories } from './guard-policy.js';
 import { UNVERIFIED_STEP_CONTENT_LIMIT, UNVERIFIED_STEP_PROMPT_KIND, clipUnverifiedStepContent, normalizeUnverifiedStepConfirmation } from './unverified-step.js';
 import { leanSkipsGuard, normalizeLeanModeSetting, resolveLeanMode } from './lean-mode.js';
+import { askReadBarrierNotice } from '../ui/locales/ask-read-barrier-copy.mjs';
 import { RESPONSE_CUT_OFF_NOTICE, cutOffPartialFromError, emptyOutputFailureMessage, modelOutputDiagnostics, outputLimitedAnswer, outputLimitNotice, outputWasCutOff } from './model-output-diagnostics.js';
 import { stepLimitUserMessage, terminalGuardUserMessage } from './terminal-messages.js';
 import { buildCustomSkillsPrompt, buildSkillLoaderDefinition, buildSkillToolDefinitions, buildSkillToolRegistry, getEligibleCustomSkills, getEligibleSkillCatalog, normalizeCustomSkills } from './skills.js';
@@ -422,6 +423,7 @@ const NATIVE_BUTTON_HOVER_POLL_MS = 50;
 // jev-target-changed advice: the fast path planned this call against an
 // observation the page no longer matches.
 const JEV_TARGET_CHANGED_NOTE = 'The page changed after WebBrain\'s fast path planned this action, so its target could not be confirmed as the one it observed. It was sent to the element its ref or selector resolves to now; read the page before relying on the result.';
+const ASK_READ_BARRIER = Symbol('askReadBarrier');
 const ASK_MODE_HANDOFF_TIMEOUT_MS = 5_000;
 const CONTENT_ACTION_SIGNAL_DEADLINES = new WeakMap();
 // A completed focus click is a browser dispatch, but need not be a text write.
@@ -17388,7 +17390,7 @@ Rules: no prose intro, no conclusion, no "this screenshot shows...", no layout d
     const originalCalls = toolCalls;
     const batchStarted = new Set();
     const batchSchemas = parentCalls.length ? new Map([...allowedToolNames].map(name => [name, this._toolParametersForValidation(tabId, name, toolSchemas)])) : null;
-    toolCalls = expandBrowserBatchCalls(toolCalls, {
+    toolCalls = expandBrowserBatchCalls(this._withObservedAxRefs(tabId, toolCalls), {
       enabled: this.browserBatchEnabled !== false, tier: this._resolvePromptTier(provider), allowedToolNames, toolSchemas: batchSchemas,
     });
     if (parentCalls.length && this._jevPendingCalls?.size) {
@@ -20618,6 +20620,14 @@ Rules: no prose intro, no conclusion, no "this screenshot shows...", no layout d
           && toolResult.doneJson === true && toolResult.cloudFailed !== true && toolResult.outcome === undefined)
           || (fnName === 'done' && toolResult.done === true && toolResult.outcome == null
             && !this._isActionMode(this._effectiveRunMode(tabId)));
+        const unreadAsk = !scheduledResume && !actionRun && fnName === 'done' && !fnArgs.data_ref && toolResult.outcome == null
+          && runOptions?.[ASK_READ_BARRIER]
+          && await this._askAnswerLeavesContentUnread(tabId, runOptions[ASK_READ_BARRIER], this._latestTaskText(tabId), rawDoneSummary, runOptions.locale);
+        const offeredAskSummary = unreadAsk?.notice ? rawDoneSummary : null;
+        if (unreadAsk) {
+          toolResult.outcome = 'partial';
+          if (unreadAsk.notice) toolResult.summary = unreadAsk.notice;
+        }
         const incompleteAsk = !actionRun && fnName === 'done'
           && ['partial', 'failed'].includes(toolResult.outcome);
         let doneEndStatus = incompleteAsk ? toolResult.outcome : null;
@@ -20660,7 +20670,7 @@ Rules: no prose intro, no conclusion, no "this screenshot shows...", no layout d
         // A completion accepted over a guard's advice tells the user what was
         // not verified. A scheduled resume is a pause, not a completion.
         const finalResponse = scheduledResume || exactTablePayload ? deliveredSummary : this._withCompletionCaveat(tabId, deliveredSummary);
-        if (repairedDoneSummary !== rawDoneSummary) {
+        if (unreadAsk?.notice || repairedDoneSummary !== rawDoneSummary) {
           // Streaming providers may already have rendered the malformed summary
           // before the done call. Replace it so the visible bubble matches the
           // repaired terminal value returned by this batch.
@@ -20698,9 +20708,9 @@ Rules: no prose intro, no conclusion, no "this screenshot shows...", no layout d
         // rawSummary is the model-authored done text before the progress
         // ledger is appended for display; research sharing stores it as the
         // response instead of mislabeling local presentation as provider output.
-        return { action: 'return', value: finalResponse, rawSummary: rawDoneSummary,
+        return { action: 'return', value: finalResponse, rawSummary: offeredAskSummary ?? rawDoneSummary,
           ...(doneEndStatus ? { endStatus: doneEndStatus } : {}),
-          ...(incompleteAsk ? { endReason: 'ask_done' } : {}) };
+          ...(incompleteAsk ? { endReason: unreadAsk ? 'ask_unread_content' : 'ask_done' } : {}) };
       }
 
       // Loop detection — exact calls, semantic AX reads, and coordinates run
@@ -25311,7 +25321,7 @@ Rules: no prose intro, no conclusion, no "this screenshot shows...", no layout d
     const tabPending = this._pendingClarifications.get(tabId);
     if (!tabPending) return false;
     const entry = tabPending.get(clarifyId);
-    if (!entry) return false;
+    if (!entry || entry.settled || (entry.plannerQuestion && source !== 'text')) return false;
     // The time the user took to answer one of WebBrain's own cards does not
     // age the page observation the pending action was decided on.
     this._noteClarifyHeld(tabId, entry);
@@ -25319,7 +25329,7 @@ Rules: no prose intro, no conclusion, no "this screenshot shows...", no layout d
     // a Cloud API answer) is the user speaking again: a submission declined
     // earlier in the turn may be asked about once more. A timeout's or
     // Instant's answer is WebBrain's, not the user's.
-    if (source !== 'timeout' && source !== 'auto') this.permissions?.clearDeclinedSubmissions?.(tabId);
+    if (!entry.plannerQuestion && source !== 'timeout' && source !== 'auto') this.permissions?.clearDeclinedSubmissions?.(tabId);
     this._settleClarification(entry, { answer, source });
     return true;
   }
@@ -25870,6 +25880,48 @@ Rules: no prose intro, no conclusion, no "this screenshot shows...", no layout d
       if (timeoutId != null) clearTimeout(timeoutId);
       tabPending.delete(planId);
       if (!tabPending.size) this._pendingPlans.delete(tabId);
+    }
+  }
+
+  async _askReadBarrier(tabId) {
+    try {
+      const result = await withCompletionTimeout(() => chrome.tabs.sendMessage(tabId, {
+        target: 'content', action: 'ask_read_barrier',
+      }, { frameId: 0 }), this._runAbortSignal(tabId), 500);
+      return result?.documentToken && ['http_401', 'http_403', 'redirected_credential_form'].includes(result.kind)
+        ? result : null;
+    } catch {
+      return null;
+    }
+  }
+
+  async _askAnswerLeavesContentUnread(tabId, observed, request, answer, locale) {
+    const initial = await observed;
+    const signal = this._runAbortSignal(tabId);
+    this._throwIfAborted(signal);
+    if (!initial || this.strictSecretMode || typeof request !== 'string' || !request.trim() || request.length > 4000
+        || typeof answer !== 'string' || !answer.trim()) return false;
+    // Another source may have supplied the requested information. The
+    // current page's barrier says nothing about that source.
+    const messages = this.conversations.get(tabId) || [];
+    const current = messages.slice(messages.indexOf(this._latestTaskMessage(tabId)) + 1);
+    const localReads = ['read_page', 'get_accessibility_tree', 'get_interactive_elements', 'inspect_viewport', 'get_window_info', 'done'];
+    if (current.some(m => m.tool_calls?.some(c => !localReads.includes(c.function?.name)))) return false;
+    // Read the user's intent independently of the generated answer. A
+    // model promising to look behind a login screen cannot turn an
+    // access-check question into a request to retrieve private content.
+    try {
+      const scope = await withCompletionTimeout(assessmentSignal => this._semanticDecision(tabId, 'ask_read_outcome',
+        { request }, { signal: assessmentSignal }), signal, 3000);
+      if (!['protected_read', 'mixed_read'].includes(scope?.choice)) return false;
+      const confirmed = await this._askReadBarrier(tabId);
+      if (confirmed?.kind !== initial.kind || confirmed.documentToken !== initial.documentToken) return false;
+      return { notice: scope.choice === 'protected_read'
+        ? askReadBarrierNotice(initial.kind, this.responseLanguagePolicies.get(tabId)?.framing_locale || locale) : null };
+    } catch {
+      return false;
+    } finally {
+      this._throwIfAborted(signal);
     }
   }
 
@@ -30255,7 +30307,7 @@ Rules: no prose intro, no conclusion, no "this screenshot shows...", no layout d
           && message.webbrainSteering.requestId === steering.requestId
           && this._steeringTaskBinding(messages, index) ? message : null;
     }
-    if (runIntent && !cloudIntent && !sourceBoundRun && !this._checkAbort(tabId)
+    if (runIntent && !cloudIntent && !sourceBoundRun && !runOptions.plannerCardAnswered && !this._checkAbort(tabId)
         && !this._hasPendingSteering(tabId) && overrideMessage
         && !this._isAgentInjectedUserMessage(overrideMessage)
         && !overrideMessage.webbrainTaskClarifications?.length
@@ -30378,6 +30430,24 @@ Rules: no prose intro, no conclusion, no "this screenshot shows...", no layout d
         gate, tabInfo, this._progressTaskAnchorText(tabId), this._progressTaskKeyHash(tabId),
       ));
       this._persist(tabId);
+      // An answer typed into this card belongs to its question. A bare value
+      // sent through the composer is a separate user turn.
+      if (gate.reason === 'clarify' && gate.plannerClarification === true && mode === 'act'
+          && runOptions.interactiveChat === true && !runOptions.plannerCardAnswered
+          && !runOptions.cloudRun && !runOptions.scheduledRun && !runOptions.scheduledResume
+          && !runOptions.trustedContinuation && runOptions.steeringRevision == null && !sourceBoundRun
+          && !standaloneChatRun && !gate.messageTarget && tabInfo?.tabUrl && gate.message) {
+        const answer = await this._promptPlannerClarification(tabId, gate.message, tabInfo.tabUrl, onUpdate);
+        if (this._checkAbort(tabId)) return { proceed: false, reason: 'cancelled', message: '[Stopped by user]' };
+        if (this._hasPendingSteering(tabId)) {
+          const refresh = await this._revalidatePendingSteering(tabId, messages, onUpdate, mode, costState, runId, runOptions);
+          if (refresh?.gate) return refresh.gate;
+        } else if (answer) {
+          return this._maybeRunPlannerGate(tabId, messages, {
+            role: 'user', content: answer, webbrainUserAuthoredText: answer,
+          }, onUpdate, mode, costState, runId, tabInfo, { ...runOptions, plannerCardAnswered: true });
+        }
+      }
       return {
         proceed: false,
         message: gate.message || 'More information is required.',
@@ -30755,10 +30825,23 @@ Rules: no prose intro, no conclusion, no "this screenshot shows...", no layout d
     if (!answersPlannerQuestion) {
       return { answersPlannerQuestion: false, answeredQuestionMessageTarget: null, taskUserText: '' };
     }
-    const question = messages[this._plannerClarificationIndexBefore(messages, index)]?.webbrainPlannerClarification || {};
+    const questionMessage = messages[this._plannerClarificationIndexBefore(messages, index)];
+    const question = questionMessage.webbrainPlannerClarification;
+    const authority = this._plannerAuthenticTaskContext(messages.slice(0, index + 1));
+    const reply = authority?.updates?.at(-1);
+    // Use a flat record only for an app-bound exchange. Free-form user or page
+    // text never becomes a record by resembling JSON. Retain every earlier
+    // correction and any unrelated task continues to use its usual authority.
+    const answeredTask = reply?.question && reply.text_ref === 'latest_request' ? {
+      original_user_request: typeof authority.request === 'string' ? authority.request : authority.latest_request,
+      ...(authority.updates.length > 1 ? { prior_user_updates: authority.updates.slice(0, -1) } : {}),
+      question_already_asked_by_app: reply.question,
+      actual_user_reply: authority.latest_request,
+    } : null;
     return {
-      answersPlannerQuestion: true,
+      answersPlannerQuestion: true, answeredTask,
       answeredQuestionMessageTarget: normalizeMessageTarget(question.messageTarget),
+      plannerReply: { question: String(questionMessage.content || ''), answer: this._plannerUserAuthoredText(messages[index]) },
       // The task binding is built from user turns only: the request and each
       // answer, never the page or an assistant turn.
       taskUserText: this._activeTaskBinding(messages.slice(0, index + 1)).text || '',
@@ -31013,6 +31096,42 @@ Rules: no prose intro, no conclusion, no "this screenshot shows...", no layout d
       || plan?.localized?.summary
       || plan?.summary
       || 'No plan was produced.';
+  }
+
+  async _promptPlannerClarification(tabId, question, pageUrl, onUpdate) {
+    const owner = this._clarificationUiAuthority(tabId);
+    const navigation = chrome.webNavigation?.onCommitted;
+    if (!owner || typeof onUpdate !== 'function' || !navigation?.addListener || !navigation.removeListener) return null;
+    const clarifyId = 'planner_' + secureRandomBase36Token(12);
+    const pending = this._pendingClarifications.get(tabId) || new Map();
+    this._pendingClarifications.set(tabId, pending);
+    let entry;
+    const response = new Promise(resolve => {
+      entry = { resolve, ts: Date.now(), settled: false, timer: null, onUpdate, plannerQuestion: true };
+      pending.set(clarifyId, entry);
+    });
+    let navigated = false;
+    const changed = frame => {
+      if (frame.tabId === tabId && frame.frameId === 0) {
+        navigated = true;
+        this._settleClarification(entry, { cancelled: true });
+      }
+    };
+    try {
+      navigation.addListener(changed);
+      onUpdate('clarify', { promptKind: 'clarify', clarifyId, question, options: [], requireExplicitAnswer: true, timeoutSec: 0 });
+      const reply = await response;
+      if (reply?.cancelled || reply?.source !== 'text' || !reply.answer?.trim()) return null;
+      const currentPage = await this._getTabUrlTitle(tabId);
+      const current = this._clarificationUiAuthority(tabId);
+      if (navigated || currentPage.tabUrl !== pageUrl || !current || !['task', 'taskSha', 'provider', 'providerSha', 'runId',
+          'abortState', 'generation', 'steering', 'revision'].every(key => owner[key] === current[key])) return null;
+      return reply.answer.trim();
+    } finally {
+      navigation.removeListener(changed);
+      pending.delete(clarifyId);
+      if (!pending.size && this._pendingClarifications.get(tabId) === pending) this._pendingClarifications.delete(tabId);
+    }
   }
 
   _plannerTerminalAssistantMessage(gate = {}, tabInfo = null, activeTaskText = '', activeTaskKey = '') {
@@ -31791,6 +31910,8 @@ Rules: no prose intro, no conclusion, no "this screenshot shows...", no layout d
       priorUserTask: followUpContext.priorUserTask,
       scratchpadFacts: followUpContext.scratchpadFacts,
       plannerClarification: followUpContext.plannerClarification,
+      answersPlannerQuestion: followUpContext.answersPlannerQuestion,
+      plannerReply: followUpContext.plannerReply,
       researchEscalationEnabled: this.researchEscalationEnabled,
       siteWorkflow: this._adapterWorkflowRoutingForUrl(tabUrl),
       strictSecretMode: this._strictCredentialRedactionActive(tabId),
@@ -32094,6 +32215,8 @@ Rules: no prose intro, no conclusion, no "this screenshot shows...", no layout d
       priorUserTask: followUpContext.priorUserTask,
       scratchpadFacts: followUpContext.scratchpadFacts,
       plannerClarification: followUpContext.plannerClarification,
+      answersPlannerQuestion: followUpContext.answersPlannerQuestion,
+      plannerReply: followUpContext.plannerReply,
       researchEscalationEnabled: this.researchEscalationEnabled,
       siteWorkflow: this._adapterWorkflowRoutingForUrl(tabUrl),
       planReview: this._plannerReviewPromptPolicy(tabId),
@@ -32341,6 +32464,9 @@ Rules: no prose intro, no conclusion, no "this screenshot shows...", no layout d
             const taskBinding = `plan_alignment_${secureRandomBase36Token(24)}`;
             const alignmentMessages = buildPlannerAlignmentMessages(followUpContext.authenticTaskText || this._plannerUserAuthoredText(enriched), plan, {
               taskBinding, historyDigest,
+              answersPlannerQuestion: followUpContext.answersPlannerQuestion,
+              answeredTask: followUpContext.answeredTask,
+              priorSubmissionRequested: followUpContext.plannerClarification?.requiresSubmission === true,
               priorUserTask: followUpContext.priorUserTask,
               scratchpadFacts: followUpContext.scratchpadFacts,
               independentTask: runOptions?.independentRun === true,
@@ -32423,7 +32549,10 @@ Rules: no prose intro, no conclusion, no "this screenshot shows...", no layout d
             if (candidateAttempt === 2) break;
             const alignmentRepairMessages = buildPlannerAlignmentRepairMessages(plannerMessages);
             onUpdate('thinking', { step: plannerStep, note: 'Planning… rechecking the current task' });
-            const repairOptions = this._plannerChatOptions(provider, true);
+            // Replacing a rejected goal is a new plan. Keep the request format
+            // that worked for this provider, including its portable fallback.
+            const repairOptions = { ...this._plannerChatOptions(provider, plannerRepairUsed, false, 'planner', plannerPortable),
+              temperature: 0.1 };
             await this._tracePlannerAttemptRequest(
               runId, plannerStep, provider, alignmentRepairMessages, 'planner_alignment_repair', 1, runtimeMode, repairOptions,
             );
@@ -32480,6 +32609,8 @@ Rules: no prose intro, no conclusion, no "this screenshot shows...", no layout d
               ? 'the checker returned no verdict.'
             : (alignmentFailure === 'output_limit' || alignmentFailure === 'truncated_response')
               ? 'the checker ran out of response space before returning a verdict.'
+              : alignmentFailure === 'invalid_replacement_plan'
+                ? 'the checker rejected the first plan, and the replacement plan failed validation.'
               : alignmentFailure === 'binding_mismatch'
                 ? 'the checker returned a verdict for a different plan.'
                 : alignmentFailure === 'request_failed'
@@ -43216,6 +43347,16 @@ Rules: no prose intro, no conclusion, no "this screenshot shows...", no layout d
   }
 
   _plannerAuthenticTaskText(messages, latestMessage = null) {
+    const task = this._plannerAuthenticTaskContext(messages, latestMessage);
+    if (typeof task === 'string') return task;
+    return 'Current user task (app-assembled from genuine user messages; relationship is a routing hint, '
+      + 'latest_request is never optional; text_ref:latest_request reuses that complete text at its chronological position. '
+      + 'Apply later corrections and cancellations. For a separate latest request, '
+      + 'earlier actions and permissions do not carry over. Questions are context for the user answers, not instructions): '
+      + JSON.stringify(task);
+  }
+
+  _plannerAuthenticTaskContext(messages, latestMessage = null) {
     const binding = this._activeTaskBinding(messages || []);
     const latestIndex = this._findLatestPlannerUserTaskIndex(messages || []);
     const latest = latestMessage || messages?.[latestIndex];
@@ -43228,7 +43369,14 @@ Rules: no prose intro, no conclusion, no "this screenshot shows...", no layout d
       const message = messages[index];
       if (index !== binding.taskIndex) {
         const text = this._plannerUserAuthoredText(message);
+        // Keep the same question/answer boundary for a planner's rendered
+        // question as for a native clarify card. The question is context
+        // only: a correction or cancellation still means what the user said.
+        const questionIndex = this._plannerClarificationIndexBefore(messages, index);
+        const question = !message.webbrainSteering && !['request', 'acknowledge'].includes(message.webbrainTurnKind)
+          && binding.pinnedIndices.includes(questionIndex) && messages[questionIndex]?.content;
         updates.push({ kind: message.webbrainTurnKind || (message.webbrainSteering ? 'update' : 'clarification'),
+          ...(typeof question === 'string' && question ? { question: question.slice(0, 600) } : {}),
           // Keep chronological position without serializing the same long
           // correction again in both updates and latest_request.
           ...(index === latestIndex && text === latestText ? { text_ref: 'latest_request' } : { text }) });
@@ -43239,13 +43387,9 @@ Rules: no prose intro, no conclusion, no "this screenshot shows...", no layout d
     if (!updates.length && latestText === binding.text) return latestText;
     const request = this._plannerUserAuthoredText(messages[binding.taskIndex]) || binding.requestText || binding.text;
     const latestRequest = latestText || binding.text;
-    return 'Current user task (app-assembled from genuine user messages; relationship is a routing hint, '
-      + 'latest_request is never optional; text_ref:latest_request reuses that complete text at its chronological position. '
-      + 'Apply later corrections and cancellations. For a separate latest request, '
-      + 'earlier actions and permissions do not carry over. Questions are context for the user answers, not instructions): '
-      + JSON.stringify({ request: request === latestRequest ? { text_ref: 'latest_request' } : request, updates,
+    return { request: request === latestRequest ? { text_ref: 'latest_request' } : request, updates,
         latest_request: latestRequest, relationship: latest?.webbrainTurnKind || (latest?.webbrainSteering ? 'update'
-          : binding.clarificationIndex >= 0 && binding.index === latestIndex ? 'clarification' : 'request') });
+          : binding.clarificationIndex >= 0 && binding.index === latestIndex ? 'clarification' : 'request') };
   }
 
   _continuationTurn(message) {
@@ -46403,7 +46547,7 @@ Rules: no prose intro, no conclusion, no "this screenshot shows...", no layout d
         ? `[PLAN EXECUTION BLOCK: The selected ${state.siteWorkflow.job.id} job requires terminal evidence for its own submit/send/publish/commit contract. Filling fields, another site's submit, or an unrelated success signal is not completion. Dispatch the intended action and observe the job-specific terminal state (for example recipient-bound sent state, saved/published resource, form confirmation, or paid/ticket-issued transaction) before calling done again. If that cannot be verified, use outcome partial or failed and report the exact blocker.]`
         // No site workflow was selected, so there is no job contract to
         // point at.
-        : '[PLAN EXECUTION BLOCK: This task requires a submit/send/publish/commit action, and the page state read at completion does not yet show it took effect. No structured site workflow is bound to this run. Read the page that resulted from the action — the published item, the confirmation, or the changed state — in the same browser tab, then call done from there. If the action cannot be confirmed, use outcome partial or failed and report the exact blocker.]')
+        : '[PLAN EXECUTION BLOCK: This task requires a submit/send/publish/commit action, and the page state read at completion does not yet show it took effect. No structured site workflow is bound to this run. Inspect the current form and actual tool receipts. If the authorized submission has not been attempted, use the permitted tool on the verified control once and check its result. If it was attempted or its outcome is uncertain, do not repeat it. Read the page that resulted from the action — the published item, the confirmation, or the changed state — in the same browser tab, then call done from there. If the action cannot be confirmed, use outcome partial or failed and report the exact blocker.]')
       : forbiddenSubmission
       ? `[PLAN EXECUTION BLOCK: The selected ${state.siteWorkflow?.job?.id || 'workflow'} job prepares the form and leaves it unsubmitted, but a submit action was dispatched. Do not submit again or try to undo it by submitting anything else. Call done with outcome partial or failed, state plainly that the form was submitted without authorization, and report what the page shows now.]`
       : missingJobEvidence
@@ -50925,6 +51069,7 @@ Rules: no prose intro, no conclusion, no "this screenshot shows...", no layout d
       }
       const clarificationMessages = this.conversations.get(tabId) || [];
       const clarificationOwner = clarificationMessages[this._findLatestPlannerUserTaskIndex(clarificationMessages)];
+      const questionState = this._pageFeedbackRuns?.get(tabId)?.modelState;
       const clarifyId = `clr_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 8)}`;
       // 0 = instant auto-select; >0 = wait N s; -1 = Off (wait forever).
       const timeoutSec = requireExplicitAnswer
@@ -51078,6 +51223,12 @@ Rules: no prose intro, no conclusion, no "this screenshot shows...", no layout d
             : clarifyReplyWithholdsCredentials(answer)
               ? 'This is a direct reply from the user. Treat it as authoritative for the question you asked; do not re-ask. They did not give the credentials or approve a source for them. Do not guess or try common or default credentials, do not submit the sign-in form empty, and do not look for another way in. Use only credentials the user has given literally, in this reply or their own messages; if what the task needs is missing, call done with outcome "partial" and say which credentials are missing.'
               : 'This is a direct reply from the user. Treat it as authoritative for the question you asked; do not re-ask. Continue the task with it: enter credentials exactly as the user gave them, or use the source this reply approves (for example a saved password, or a code from their mailbox). Never guess or try common or default credentials.';
+      }
+      const run = this._pageFeedbackRuns?.get(tabId), field = questionState?.actionBinding?.fieldRef;
+      if (source === 'text' && authorized && consequence === 'none' && !purpose && field
+          && questionState.runMode === 'act' && run?.modelState === questionState
+          && !run.events.size && this._pageFeedbackStateCurrent(tabId, run, questionState, run.url, { rootOnly: true })) {
+        note += ` If the user's original request is to fill the observed field, compare its label with the current page. Its last observed input ref_id was "${field}". If the current value needs changing, call set_field with the current input ref_id, the user's requested text, and submit:false. Re-read that field with get_accessibility_tree using its observed ref_id. If its value matches and the requested work is complete, call done with outcome success.`;
       }
       return {
         success: true,
@@ -61010,8 +61161,11 @@ Rules: no prose intro, no conclusion, no "this screenshot shows...", no layout d
     // What a hand-off restores before an action run replaces this turn.
     const autoModeTurnStart = autoModeRoute ? this._autoModeTurnSnapshot(tabId, messages) : null;
     // What a short turn does is read while the page context is gathered.
+    const readBarrierAtStart = mode === 'ask' && !selectionOnly && !standaloneChatRun && !this._isTinyAskRun(runOptions) && !attachments?.length
+      ? this._askReadBarrier(tabId) : null;
     const userTurnKind = this._userTurnKind(tabId, messages, userMessage, mode, runOptions,
       selectionOnly || standaloneChatRun || (mode === 'ask' && attachments?.length > 0));
+    if (readBarrierAtStart) runOptions = { ...runOptions, [ASK_READ_BARRIER]: readBarrierAtStart };
     userTurnKind.catch(() => {});
     const enriched = await this._enrichUserMessageWithCurrentPage(
       tabId, selectionOnly ? [] : messages, userMessage, costState, runOptions, onUpdate,
@@ -61382,7 +61536,7 @@ Rules: no prose intro, no conclusion, no "this screenshot shows...", no layout d
 
       // A whole-conversation answer can still be rejected for unread pages.
       // Keep those draft tokens out of the bubble until the terminal checks pass.
-      const deferReadScopeText = mode === 'ask' && !!this._readCompletenessBlock(requestContext?.tabId);
+      const deferReadScopeText = mode === 'ask' && (!!this._readCompletenessBlock(requestContext?.tabId) || !!await readBarrierAtStart);
       let firstDeltaMs = null;
       let textDeltaCount = 0;
       let textChars = 0;
@@ -62553,14 +62707,19 @@ Rules: no prose intro, no conclusion, no "this screenshot shows...", no layout d
         traceFailureCode = 'OUTPUT_LIMIT';
         traceTurnEndExtra = { ...traceTurnEndExtra, outputLimited: true, finishReason: modelOutputDiagnostics(result).finishReason };
       }
-      messages.push(this._withResponseItems({ role: 'assistant', content: finalResponse }, result.responseItems, result.reasoningContent, provider));
+      const unread = !outputLimited && mode === 'ask' && readBarrierAtStart
+        && await this._askAnswerLeavesContentUnread(tabId, readBarrierAtStart, this._latestTaskText(tabId), repairedFinalContent, runOptions.locale);
+      if (readBarrierAtStart && this._applyPendingSteering(tabId, messages, onUpdate)) continue;
+      if (unread?.notice) finalResponse = unread.notice;
+      messages.push(unread?.notice ? { role: 'assistant', content: finalResponse }
+        : this._withResponseItems({ role: 'assistant', content: finalResponse }, result.responseItems, result.reasoningContent, provider));
       onUpdate('text', { content: finalResponse, replace: true });
       if (outputLimited) {
         onUpdate('warning', { code: 'OUTPUT_LIMIT', message: outputLimitNotice(runOptions?.locale) });
         onUpdate('run_status', { status: 'partial', reason: 'output_limit', message: finalResponse });
-      } else if (this._completionOutcomeDowngraded(tabId)) {
+      } else if (unread || this._completionOutcomeDowngraded(tabId)) {
         _traceStatus = 'partial';
-        onUpdate('run_status', { status: 'partial', message: finalResponse });
+        onUpdate('run_status', { status: 'partial', ...(unread ? { reason: 'ask_unread_content' } : {}), message: finalResponse });
       }
       break;
     }
@@ -62873,8 +63032,11 @@ Rules: no prose intro, no conclusion, no "this screenshot shows...", no layout d
       : null;
 
     // What a short turn does is read while the page context is gathered.
+    const readBarrierAtStart = mode === 'ask' && !selectionOnly && !standaloneChatRun && !this._isTinyAskRun(runOptions)
+      ? this._askReadBarrier(tabId) : null;
     const userTurnKind = this._userTurnKind(tabId, messages, userMessage, mode, runOptions,
       selectionOnly || standaloneChatRun);
+    if (readBarrierAtStart) runOptions = { ...runOptions, [ASK_READ_BARRIER]: readBarrierAtStart };
     userTurnKind.catch(() => {});
     const enriched = await this._enrichUserMessageWithCurrentPage(
       tabId, selectionOnly ? [] : messages, userMessage, costState, runOptions, onUpdate,
@@ -63392,7 +63554,7 @@ Rules: no prose intro, no conclusion, no "this screenshot shows...", no layout d
           };
         }
         this._throwIfAborted(streamOpts.signal);
-        const deferReadScopeText = mode === 'ask' && !!this._readCompletenessBlock(tabId);
+        const deferReadScopeText = mode === 'ask' && (!!this._readCompletenessBlock(tabId) || !!await readBarrierAtStart);
         let streamAttempt = 0;
         const modelStream = fastResult ? this._jevToolStream(fastResult) : retryModelStream(async () => {
           streamAttempt++;
@@ -63987,7 +64149,7 @@ Rules: no prose intro, no conclusion, no "this screenshot shows...", no layout d
           fullText = repairedFullText;
           // Streaming deltas have already displayed the malformed escapes.
           // Replace the transient bubble once with the repaired terminal text.
-          onUpdate('text', { content: fullText, replace: true });
+          if (!deferReadScopeText) onUpdate('text', { content: fullText, replace: true });
         }
         if (costStopMessage) {
           if (!deferReadScopeText) onUpdate('text_delta', { content: `\n\n${costStopMessage}` });
@@ -64004,15 +64166,14 @@ Rules: no prose intro, no conclusion, no "this screenshot shows...", no layout d
         );
         if (attributedFullText !== fullText) {
           fullText = attributedFullText;
-          onUpdate('text', { content: fullText, replace: true });
+          if (!deferReadScopeText) onUpdate('text', { content: fullText, replace: true });
         }
         this._notePrematureCalculationFinal(tabId);
         const caveatedFullText = this._withCompletionCaveat(tabId, fullText);
         if (caveatedFullText !== fullText) {
           fullText = caveatedFullText;
-          onUpdate('text', { content: fullText, replace: true });
+          if (!deferReadScopeText) onUpdate('text', { content: fullText, replace: true });
         }
-        if (deferReadScopeText) onUpdate('text', { content: fullText, replace: true });
         const outputLimited = outputWasCutOff({ finishReason, outputTruncated });
         if (outputLimited) {
           fullText = outputLimitedAnswer(fullText, runOptions?.locale);
@@ -64022,12 +64183,18 @@ Rules: no prose intro, no conclusion, no "this screenshot shows...", no layout d
           onUpdate('warning', { code: 'OUTPUT_LIMIT', message: outputLimitNotice(runOptions?.locale) });
           onUpdate('run_status', { status: 'partial', reason: 'output_limit', message: fullText });
         }
-        messages.push(this._withResponseItems({ role: 'assistant', content: fullText }, responseItems, reasoningContent, provider));
+        const unread = !outputLimited && mode === 'ask' && readBarrierAtStart
+          && await this._askAnswerLeavesContentUnread(tabId, readBarrierAtStart, this._latestTaskText(tabId), fullText, runOptions.locale);
+        if (readBarrierAtStart && this._applyPendingSteering(tabId, messages, onUpdate)) continue;
+        if (unread?.notice) fullText = unread.notice;
+        if (deferReadScopeText) onUpdate('text', { content: fullText, replace: true });
+        messages.push(unread?.notice ? { role: 'assistant', content: fullText }
+          : this._withResponseItems({ role: 'assistant', content: fullText }, responseItems, reasoningContent, provider));
         this._persist(tabId);
         closeTraceStep({ ok: true });
         if (outputLimited) return finish(fullText, 'partial');
-        if (this._completionOutcomeDowngraded(tabId)) {
-          onUpdate('run_status', { status: 'partial', message: fullText });
+        if (unread || this._completionOutcomeDowngraded(tabId)) {
+          onUpdate('run_status', { status: 'partial', ...(unread ? { reason: 'ask_unread_content' } : {}), message: fullText });
           return finish(fullText, 'partial');
         }
         return finish(fullText);

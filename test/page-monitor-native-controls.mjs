@@ -99,14 +99,41 @@ async function dispatch(page, captured) {
 }
 
 for (const [build, engine] of [['chrome', chromium], ['firefox', firefox]]) {
-  // 19 subtests, each in its own context.
-  test(`${build}: observed native and authored controls retain exact context under passive churn`, { timeout: suiteTimeout(19) }, async t => {
+  // Each subtest uses its own context.
+  test(`${build}: observed native and authored controls retain exact context under passive churn`, { timeout: suiteTimeout(20) }, async t => {
     const browser = await browsers.lease(engine);
     try {
       const withFixture = async work => {
         const { context, page } = await fixture(browser, build);
         try { await work(page); } finally { await context.close(); }
       };
+      await t.test('only observed native refs are repairable and a replaced field cannot be written', () => withFixture(async page => {
+        const hiddenRef = await page.evaluate(() => {
+          owner.insertAdjacentHTML('beforeend', '<label>Display name<input id="entry"></label><input hidden id="hiddenEntry">');
+          const ref = __wb_ax_ref(hiddenEntry);
+          heading.textContent = 'Record with a quoted token [' + ref + ']';
+          return ref;
+        });
+        const captured = await capture(page, 'entry');
+        assert.equal(captured.snapshot.fieldRef, captured.ref_id);
+        assert.ok(captured.snapshot.certifiedAxRefs.includes(captured.ref_id));
+        assert.ok(!captured.snapshot.certifiedAxRefs.includes(hiddenRef), 'page-controlled text is not a reference source');
+        await page.evaluate(() => {
+          entry.replaceWith(entry.cloneNode());
+          owner.insertAdjacentHTML('beforeend', '<label>Other field<input id="otherEntry"></label>');
+        });
+        const stale = await page.evaluate(({ snapshot, ref_id }) => qaMessage('page_monitor_validate_model', {
+          tool: 'set_field', ref_id, snapshotToken: snapshot.snapshotToken,
+        }), captured);
+        // A removed original may be allowed to report "not found" at the
+        // receiver, but its replacement never inherits the old reference.
+        assert.ok(!stale.ready || await page.evaluate(ref => !__wb_ax_lookup(ref), captured.ref_id));
+        const refreshed = await capture(page, 'entry');
+        assert.notEqual(refreshed.ref_id, captured.ref_id);
+        assert.ok(!refreshed.snapshot.certifiedAxRefs.includes(captured.ref_id));
+        assert.equal(refreshed.snapshot.fieldRef, null, 'two eligible fields receive no hint');
+        assert.deepEqual(await page.locator('#entry,#otherEntry').evaluateAll(nodes => nodes.map(n => n.value)), ['', '']);
+      }));
       for (const id of ['summary', 'tabbed', 'inline', 'aria', 'native']) {
         await t.test(`${id}: one original click survives unrelated counter updates`, () => withFixture(async page => {
           const captured = await capture(page, id);

@@ -137,10 +137,10 @@ for (const item of builds) {
   });
 
   test(`${item.build}: a blocked Ask survives journal acknowledgement, restore and reconnect as an incomplete task`, async () => {
-    for (const status of ['partial', 'failed']) {
+    for (const [status, reason] of [['partial', 'ask_done'], ['failed', 'ask_done'], ['partial', 'ask_unread_content']]) {
       const h = backgroundHarness(item), panel = panelCompletionHarness(item);
       const requestId = 'blocked-read', content = 'The page displays a sign-in screen.';
-      const updates = [{ type: 'run_status', data: { status, reason: 'ask_done', message: content } }];
+      const updates = [{ type: 'run_status', data: { status, reason, message: content } }];
       h.context.beginRunUiSnapshot(77, requestId, { mode: 'ask' });
       h.context.recordRunUiEvent(77, requestId, updates[0].type, updates[0].data);
       assert.equal(h.context.terminalRunUiStatus(content, updates), status);
@@ -660,10 +660,13 @@ for (const item of builds) {
     assert.equal(h.context.terminalRunUiStatus('Owned task completed.', revised), 'completed');
   });
 
-  test(`${item.build}: context and page-instability recovery are failed terminal runs rather than completed tasks`, () => {
+  test(`${item.build}: alignment, context and instability failures end the current run as failed`, () => {
     const h = backgroundHarness(item);
-    for (const code of ['action_context_unverified', 'page_unstable']) {
-      const failure = { type: 'failure_recovery', data: { stage: 'action_preparation', code,
+    for (const [stage, code] of [
+      ['action_preparation', 'action_context_unverified'], ['action_preparation', 'page_unstable'],
+      ['plan_alignment', 'task_alignment_unverified'], ['plan_alignment', 'task_alignment_rejected'],
+    ]) {
+      const failure = { type: 'failure_recovery', data: { stage, code,
         retryMode: code === 'action_context_unverified' ? 'action_monitoring_relaxed' : 'resume' } };
       assert.equal(h.context.terminalRunUiStatus('The task is incomplete. Choose Retry.', [failure]), 'failed');
       assert.equal(h.context.runUpdatesSucceeded([failure]), false);

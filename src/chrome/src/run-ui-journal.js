@@ -420,7 +420,7 @@ export class RunUiJournal {
         ...(data.parallel === true ? { parallel: true } : {}),
       };
     }
-    if (type === 'run_status' && data?.reason === 'ask_done' && ['partial', 'failed'].includes(data.status)) {
+    if (type === 'run_status' && ['ask_done', 'ask_unread_content'].includes(data?.reason) && ['partial', 'failed'].includes(data.status)) {
       snapshot.askOutcome = data.status;
     }
     if (type === 'steering_applied') {
