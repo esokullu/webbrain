@@ -476,50 +476,6 @@ for (const build of ['chrome', 'firefox']) {
     });
   }
 
-  test(`${build}: vision missing focused editor recovery honors the receiver, intervention and retry fences`, async () => {
-    for (const scenario of ['missing', 'certified', 'no_snapshot', 'child', 'user', 'late_user']) {
-      const agent = setup(Agent), tab = nextTab++, messages = [];
-      await agent._claimRunEntry(tab, 'interactive');
-      try {
-        const top = bind(agent, tab), child = bind(agent, tab, 2, 'child-document', 'child-token');
-        await agent._capturePageFeedbackModelState(tab);
-        const run = agent._pageFeedbackRuns.get(tab);
-        if (scenario !== 'no_snapshot') run.modelState.actionBinding = {
-          runToken: run.token, documentToken: top.state.documentToken, snapshotToken: 'observed-focus',
-          focusedTargetAvailable: scenario === 'certified',
-        };
-        agent._visionRunState = () => ({ active: true });
-        let observations = 0, validations = 0;
-        agent._visionObserveNow = async () => {
-          observations++;
-          if (scenario === 'late_user') top.send({ kind: 'click', source: 'user' });
-        };
-        agent._validatePageFeedbackAction = async () => { validations++; return scenario === 'certified'; };
-        const responseToolCalls = [{ function: { name: 'type_text', arguments: '{"text":"draft"}' } }];
-        const rounds = scenario === 'missing' ? 5 : 1;
-        for (let i = 0; i < rounds; i++) {
-          const sender = scenario === 'child' ? child : top;
-          sender.send(scenario === 'user' ? { kind: 'input', source: 'user' } : { kind: 'dom', source: 'page', target: 'time' });
-          const superseded = await agent._applyPendingPageFeedback(tab, messages, () => {}, { responseToolCalls });
-          assert.equal(superseded, scenario !== 'certified', scenario);
-          if (!i) {
-            const prompt = messages.findLast(m => m.webbrainAppOwnedKind === 'page_feedback_recovery')?.content || '';
-            if (scenario === 'missing') {
-              assert.match(prompt, /no focused editor.*screenshot.*click_at.*confirm focus/i);
-              assert.doesNotMatch(prompt, /ref_id|type_ax/);
-            } else assert.doesNotMatch(prompt, /no focused editor/i, scenario);
-          }
-        }
-        assert.equal(validations, scenario === 'certified' ? 1 : 0, scenario);
-        assert.equal(observations, scenario === 'certified' ? 0 : rounds, scenario);
-        if (scenario === 'missing') {
-          assert.equal(run.passiveSupersessionStreak, 5);
-          assert.equal(run.recoveryResult.code, 'page_unstable');
-        }
-      } finally { agent._releaseRunEntry(tab); }
-    }
-  });
-
   test(`${build}: viewport resize invalidates coordinates and waits for geometry to settle`, async () => {
     const agent = setup(Agent), tab = nextTab++;
     await agent._claimRunEntry(tab, 'interactive');

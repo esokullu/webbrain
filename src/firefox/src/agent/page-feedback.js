@@ -2065,25 +2065,11 @@ export const pageFeedbackMethods = {
       const recovery = accountFeedbackSupersession(run, { passive: counted, stage,
         ...(honestUnverifiedContext ? { reason: 'target_context_unverified' } : {}),
         toolNames: responseToolCalls.map(call => call.function?.name) });
-      // A text-only proposal has no receiver to revalidate when the original
-      // snapshot did not certify focus. Explain the refusal without dispatching
-      // anything or resetting the normal bounded supersession budget.
-      const call = responseToolCalls.length === 1 ? responseToolCalls[0] : null;
-      const args = call?.function?.name === 'type_text' ? pageFeedbackCallArgs(call) : null;
-      const missingFocus = (recovery.streak === 1 || recovery.nudge) && args && Object.keys(args).length === 1
-        && typeof args.text === 'string' && args.text.length > 0 && state.actionBinding?.snapshotToken
-        && state.actionBinding.focusedTargetAvailable === false && sameDocument && this._pageFeedbackRuns.get(tabId) === run
-        && isPassivePageFeedback([...events, ...pending, ...finalPending]) && this._pageFeedbackStateCurrent(tabId, run, state, url);
-      if (missingFocus || recovery.nudge) {
+      if (recovery.nudge) {
         for (let index = messages.length - 1; index >= 0; index--) {
           if (messages[index]?.webbrainAppOwnedKind === 'page_feedback_recovery') messages.splice(index, 1);
         }
-        const guidance = missingFocus
-          ? '[BROWSER STATE: No focused editor was verified before this typing decision. No text was sent. '
-            + (visionRun ? 'Inspect the fresh screenshot. If you can identify the intended editor, use click_at inside its text entry area. Confirm focus on the next observation before typing.]'
-              : 'Inspect the fresh accessibility tree. If you can identify the intended editor, use type_ax with its current ref_id.]')
-          : recovery.message;
-        messages.push(this._ownedFeedbackMessage(run, guidance, 'page_feedback_recovery'));
+        messages.push(this._ownedFeedbackMessage(run, recovery.message, 'page_feedback_recovery'));
       }
       if (recovery.stop) run.recoveryResult = recovery;
     } else if (!counted) resetFeedbackSupersession(run);
