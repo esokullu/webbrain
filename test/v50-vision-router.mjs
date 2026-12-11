@@ -322,6 +322,8 @@ for (const build of ['chrome', 'firefox']) {
     vs.registerPatches([{ x: 105, y: 105, width: 120, height: 80, label: '0,0 120x80' }], null, { changedRatio: 0.05 });
     const evalsBeforeEmptyBox = evalCount;
     const origTargets = agent._visionLatestDecisionTargets;
+    agent._pageFeedbackRuns ??= new Map();
+    agent._pageFeedbackRuns.set(tabId, { modelState: { actionBinding: { snapshotToken: 'empty-editor-observation' } } });
     agent._visionLatestDecisionTargets = async () => ({
       candidates: somCandidates,
       meta: { hasModal: true, focusedKind: 'textbox', focusedEmpty: true, hasPasswordField: false, totalVisible: 1 },
@@ -330,6 +332,8 @@ for (const build of ['chrome', 'firefox']) {
     assert.equal(emptyBoxTurn, null);
     assert.equal(evalCount, evalsBeforeEmptyBox);
     assert.equal(verdicts.at(-1).reason, 'focused_empty_textbox');
+    assert.equal(agent._consumeStage2Escalation(tabId).focusSnapshotToken, 'empty-editor-observation');
+    agent._pageFeedbackRuns.delete(tabId);
     agent._visionLatestDecisionTargets = origTargets;
 
     // Passive/automatic page feedback without superseding handoff must NOT disable Stage-1 vision routing.

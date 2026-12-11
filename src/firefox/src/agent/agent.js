@@ -10485,9 +10485,26 @@ export class Agent extends LoopDetector {
       }
     }
     if (escalation?.stage2 === STAGE2_ESCALATIONS.LLM_COMPOSE_VALUES) {
-      hint = escalation.reason === 'focused_empty_textbox'
-        ? '[Stage-2 escalation (llm_compose_values): An empty text editor is already focused on the current page. Enter its intended text directly with type_text; if you need external URL content first, read it via fetch_url or research_url instead of navigating away from this draft.]'
-        : '[Stage-2 escalation (llm_compose_values): Compose and fill the requested field values directly on the current page; use fetch_url or research_url for external references instead of navigating away from an open draft.]';
+      if (escalation.reason === 'focused_empty_textbox') {
+        const run = this._pageFeedbackRuns?.get(tabId);
+        const state = run?.modelState;
+        const binding = state?.actionBinding;
+        const monitored = !!escalation.focusSnapshotToken || typeof binding?.focusedTargetAvailable === 'boolean';
+        const currentFocus = binding?.focusedTargetAvailable === true && !!binding.snapshotToken
+          && binding.snapshotToken === escalation.focusSnapshotToken && binding.runToken === run.token
+          && !!binding.documentToken && binding.documentToken === state.frames?.get(0)?.token
+          && this._pageFeedbackStateCurrent(tabId, run, state)
+          && !this._pageFeedbackSupersedesHandoff(tabId);
+        // A visual textbox cue describes what looks focused. Only this
+        // decision's bound receiver supports the monitored direct-typing hint.
+        if (hasTypingTool && tools.some(t => t?.function?.name === 'type_text') && (!monitored || currentFocus)) {
+          hint = '[Stage-2 escalation (llm_compose_values): An empty text editor is already focused on the current page. Enter its intended text directly with type_text; if you need external URL content first, read it via fetch_url or research_url instead of navigating away from this draft.]';
+        } else if (hasTypingTool) {
+          hint = '[Stage-2 escalation (llm_compose_values): Identify the intended editor in the current observation and target that editor explicitly with an available tool. If the target is ambiguous, obtain a fresh observation before typing.]';
+        }
+      } else {
+        hint = '[Stage-2 escalation (llm_compose_values): Compose and fill the requested field values directly on the current page; use fetch_url or research_url for external references instead of navigating away from an open draft.]';
+      }
       if (modifiableTools && Array.isArray(nextTools) && hasTypingTool) {
         const filtered = nextTools.filter(t => {
           const name = t?.function?.name;
@@ -10634,9 +10651,11 @@ export class Agent extends LoopDetector {
       }
 
       const protocol = capabilities.imageProtocol || 'image_url';
+      const focusSnapshotToken = this._pageFeedbackRuns?.get(tabId)?.modelState?.actionBinding?.snapshotToken;
       const fallback = (reason, stage2 = STAGE2_ESCALATIONS.LLM_COORDINATE_TARGET, meta = null) => {
         if (screenKey) session.lastVisionFallbackScreenKey = screenKey;
         session.lastEscalation = { stage2, reason };
+        if (reason === 'focused_empty_textbox' && focusSnapshotToken) session.lastEscalation.focusSnapshotToken = focusSnapshotToken;
         session.recordFallback();
         this.recordSystemOneVerdict(tabId, {
           phase: 'vision_fast_turn',
