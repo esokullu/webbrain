@@ -117,9 +117,37 @@ for (const build of ['chrome', 'firefox']) {
     agent.conversations.set(tab, [{ role: 'system', content: 'Only the current task is authoritative.' },
       { role: 'user', content: request, webbrainUserAuthoredText: request },
       { role: 'assistant', tool_calls: [{ id: 'external-read', function: { name: 'research_url', arguments: '{}' } }] },
-      { role: 'tool', tool_call_id: 'external-read', content: '{"success":true}' }]);
+      { role: 'tool', tool_call_id: 'external-read', content: agent._wrapUntrusted('research_url', '{"success":true,"body":"The setting is Compact."}') }]);
     agent._semanticDecision = () => assert.fail('No other-source result is sent for this assessment');
     assert.equal(await agent._askAnswerLeavesContentUnread(tab, { kind: 'http_403', documentToken: 'current' }, request, 'Here is what the source reports.'), false);
+  });
+
+  test(`${build}: an unavailable alternate read cannot clear the same protected document's outcome`, async () => {
+    const request = 'Read the protected profile settings.';
+    const barrier = { kind: 'http_403', documentToken: 'confirmed' };
+    for (const [receipt, incomplete] of [
+      [null, true],
+      [{ success: false, denied: true, error: 'Permission denied.' }, true],
+      [{ success: false, errorCode: 'FETCH_FAILED', error: 'Could not connect.' }, true],
+      [{ success: false, blocked: true, noDispatch: true, reason: 'blocked' }, true],
+      [{ success: false, status: 429, body: 'Partial source data.' }, false],
+      [{ success: false, denied: true, error: { partialData: 'Partial source data.' } }, false],
+      [{ status: 200, body: 'Source content.' }, false],
+      ['unparseable result', false],
+    ]) {
+      const tab = nextTab++, agent = makeAgent(Agent, () => assert.fail('No model reply was needed here'));
+      agent.conversations.set(tab, [{ role: 'system', content: 'Use the current request.' },
+        { role: 'user', content: request, webbrainUserAuthoredText: request },
+        { role: 'assistant', tool_calls: [{ id: 'external-read', function: { name: 'fetch_url', arguments: '{}' } }] },
+        ...(receipt === null ? [] : [{ role: 'tool', tool_call_id: 'external-read',
+          content: typeof receipt === 'string' ? receipt : agent._wrapUntrusted('fetch_url', JSON.stringify(receipt)) }])]);
+      let assessed = 0;
+      agent._semanticDecision = async () => { assessed++; return { choice: 'protected_read' }; };
+      agent._askReadBarrier = async () => barrier;
+      const result = await agent._askAnswerLeavesContentUnread(tab, barrier, request, 'The settings were unavailable.');
+      assert.equal(!!result, incomplete);
+      assert.equal(assessed, incomplete ? 1 : 0);
+    }
   });
 
   test(`${build}: timeout or no trustworthy verdict keeps the original Ask completion`, async () => {

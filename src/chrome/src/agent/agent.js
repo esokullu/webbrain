@@ -25906,7 +25906,26 @@ Rules: no prose intro, no conclusion, no "this screenshot shows...", no layout d
     const messages = this.conversations.get(tabId) || [];
     const current = messages.slice(messages.indexOf(this._latestTaskMessage(tabId)) + 1);
     const localReads = ['read_page', 'get_accessibility_tree', 'get_interactive_elements', 'inspect_viewport', 'get_window_info', 'done'];
-    if (current.some(m => m.tool_calls?.some(c => !localReads.includes(c.function?.name)))) return false;
+    const alternateCalls = new Set();
+    const failureMetadata = ['success', 'failed', 'denied', 'blocked', 'noDispatch', 'skipped', 'error', 'errorCode', 'code', 'reason', 'status', 'outcome'];
+    for (const message of current) {
+      if (message.role === 'assistant') {
+        for (const call of message.tool_calls || []) {
+          if (call.id && !localReads.includes(call.function?.name)) alternateCalls.add(call.id);
+        }
+      } else if (message.role === 'tool' && alternateCalls.has(message.tool_call_id)) {
+        // A proposed or denied fetch supplies no alternate source. Preserve
+        // answers backed by a payload, including data alongside an error.
+        try {
+          const receipt = JSON.parse(this._unwrapUntrusted(message.content));
+          const failed = receipt?.success === false || receipt?.failed === true || receipt?.denied === true
+            || receipt?.blocked === true || receipt?.noDispatch === true || receipt?.skipped === true
+            || ['failed', 'denied', 'blocked'].includes(receipt?.status);
+          if (!failed || receipt.success === true || Object.entries(receipt).some(([key, value]) =>
+            !failureMetadata.includes(key) || (value !== null && typeof value === 'object'))) return false;
+        } catch { return false; }
+      }
+    }
     // Read the user's intent independently of the generated answer. A
     // model promising to look behind a login screen cannot turn an
     // access-check question into a request to retrieve private content.
