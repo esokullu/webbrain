@@ -1267,10 +1267,12 @@ html[dir="rtl"] .permission-gate-input:checked + .permission-gate-switch::before
   background: none;
 }
 
-/* Decision-model backbone switch: a lightning bolt to the left of the "!"
-   permission switch. Outlined when off (the default), filled and accent-colored
-   when on. It only lights up for the managed WebBrain / WebBrain Compass
-   providers, so it is disabled and shows its hover popover otherwise. */
+/* Decision-model backbone switch: a narrow lightning bolt to the left of the
+   "!" permission switch. The bolt is drawn slimmer than the stock Lucide zap
+   (x 5-19, y 2.5-21.5 in its 24px box) so its visual weight matches the neighbouring
+   icons. Outlined when off (the default), filled and accent-colored when on.
+   It only lights up for the managed WebBrain / WebBrain Compass providers, so
+   it is disabled and shows its hover popover otherwise. */
 .decision-backbone-menu { position: relative; }
 
 #btn-decision-backbone {
