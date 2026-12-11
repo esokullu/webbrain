@@ -50699,6 +50699,20 @@ test('chrome sidepanel Escape abort honors slash autocomplete dismissal', () => 
   assert.notEqual(abortCall, -1, 'chrome: Escape abort shortcut missing');
   assert.equal(defaultPreventedGuard < abortCall, true, 'chrome: consumed slash-menu Escape should not reach abortRun');
   assert.equal(abortCall < recordingEscapeCall, true, 'chrome: agent-run Escape abort should take precedence over recording stop');
+  // Same review P1s as the Firefox handler: AltGr / IME / open pickers must not steal Escape or slash entry
+  assert.match(panel, /e\.altKey \|\| e\.getModifierState\?\.\('AltGraph'\)/, 'chrome: AltGr/Option chords must not trigger Ctrl shortcuts');
+  assert.match(panel, /if \(e\.isComposing\) return;/, 'chrome: IME Escape must not abort the active run');
+  assert.match(panel, /providerPickerMenu && !providerPickerMenu\.classList\.contains\('hidden'\)/, 'chrome: open provider picker Escape must not abort');
+  assert.match(panel, /languagePickerMenu && !languagePickerMenu\.classList\.contains\('hidden'\)/, 'chrome: open language picker Escape must not abort');
+  const composingGuard = panel.indexOf('if (e.isComposing) return;', globalHandlerStart);
+  const providerPickerGuard = panel.indexOf('if (providerPickerOpen) return;', globalHandlerStart);
+  const languagePickerGuard = panel.indexOf('if (languagePickerOpen) return;', globalHandlerStart);
+  const altGraphGuard = panel.indexOf("if (e.altKey || e.getModifierState?.('AltGraph')) return;", globalHandlerStart);
+  const focusShortcut = panel.indexOf("if (mod && e.key === '/')", globalHandlerStart);
+  assert.equal(composingGuard !== -1 && composingGuard < abortCall, true, 'chrome: IME guard must precede abortRun');
+  assert.equal(providerPickerGuard !== -1 && providerPickerGuard < abortCall, true, 'chrome: provider picker guard must precede abortRun');
+  assert.equal(languagePickerGuard !== -1 && languagePickerGuard < abortCall, true, 'chrome: language picker guard must precede abortRun');
+  assert.equal(altGraphGuard !== -1 && altGraphGuard < focusShortcut, true, 'chrome: AltGr guard must precede the Ctrl/Cmd shortcuts');
 });
 
 test('firefox sidepanel implements documented global keyboard shortcuts', () => {
@@ -77857,7 +77871,7 @@ test('_defaultConfigs: every entry carries an explicit category', () => {
 test('extended provider catalog is complete, mirrored, safe, and excluded-provider clean', async () => {
   const expectedIds = `
     api-route 302ai abacus abliteration aigrow aihubmix alibaba-coding-plan alibaba-coding-plan-cn
-    atlascloud azure-cognitive-services bailing baseten berget bitcoin-com-ai cerebras cheaperinference chutes clarifai
+    atlara atlascloud azure-cognitive-services bailing baseten berget bitcoin-com-ai cerebras cheaperinference chutes clarifai
     cloudgpu
     cloudferro-sherlock cohere cortecs dagon deepinfra digitalocean dinference drun
     evroc experientiallabs fastrouter freebuff2api friendli google-vertex google-vertex-anthropic heabsy helicone
@@ -77873,7 +77887,7 @@ test('extended provider catalog is complete, mirrored, safe, and excluded-provid
   `.trim().split(/\s+/);
   const excluded = ['github-models', 'github-copilot', 'gitlab', 'sap-ai-core'];
 
-  assert.equal(expectedIds.length, 121);
+  assert.equal(expectedIds.length, 122);
   assert.deepEqual(ProviderCatalogCh.ADDITIONAL_PROVIDER_IDS, expectedIds);
   assert.deepEqual(ProviderCatalogFx.ADDITIONAL_PROVIDER_IDS, expectedIds);
   assert.deepEqual(
@@ -77888,8 +77902,8 @@ test('extended provider catalog is complete, mirrored, safe, and excluded-provid
   ]) {
     const defaults = new PM()._defaultConfigs();
     // Includes the sidepanel-only WebBrain Compass XL runtime profile, which is
-    // deliberately omitted from the 156/155 Settings provider cards.
-    const expectedDefaultCount = label === 'chrome' ? 157 : 156;
+    // deliberately omitted from the 157/156 Settings provider cards.
+    const expectedDefaultCount = label === 'chrome' ? 158 : 157;
     assert.equal(
       Object.keys(defaults).length,
       expectedDefaultCount,

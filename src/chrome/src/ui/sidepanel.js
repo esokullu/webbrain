@@ -286,6 +286,7 @@ const pinCoachmarkDismissed = (async function initPinCoachmark() {
   const helpImproveChoice = document.getElementById('ob-help-improve');
   const helpImproveCheckbox = document.getElementById('ob-help-improve-checkbox');
   const newTabCheckbox = document.getElementById('ob-newtab-checkbox');
+  const selectionCheckbox = document.getElementById('ob-selection-checkbox');
   const localModels = document.getElementById('ob-local-models');
   const localModelList = document.getElementById('ob-local-model-list');
   const companionHint = document.getElementById('ob-companion-hint');
@@ -315,9 +316,11 @@ const pinCoachmarkDismissed = (async function initPinCoachmark() {
     scanGeneration += 1;
     chrome.storage.onChanged.removeListener(onProviderChange);
     // The new tab is opt-in: it is on only if the box was left ticked on the way out.
+    // The selection shortcut is on by default; unticking here turns it off from the start.
     await chrome.storage.local.set({
       onboardingComplete: true,
       ...(newTabCheckbox ? { newTabEnabled: newTabCheckbox.checked } : {}),
+      ...(selectionCheckbox ? { selectionShortcutEnabled: selectionCheckbox.checked } : {}),
     }).catch(() => {});
     overlay.classList.add('hidden');
   }
@@ -15744,6 +15747,8 @@ async function handleGlobalKeydown(e) {
   const isOtherFormField = e.target !== inputEl && (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT');
 
   if (e.key === 'Escape') {
+    // IME Escape cancels a composition candidate — never abort the run for that.
+    if (e.isComposing) return;
     // The popover's own Escape handler only fires while focus is inside it —
     // clicking the trigger leaves focus on a sibling. This listener is on the
     // capture phase either way, so without closing the popover here Escape
@@ -15772,6 +15777,12 @@ async function handleGlobalKeydown(e) {
       dismissSelectionAskAction();
       return;
     }
+    // Provider/language pickers close on Escape in bubble/target handlers; do not
+    // abort the active run while those listboxes are open.
+    const providerPickerOpen = !!providerPickerMenu && !providerPickerMenu.classList.contains('hidden');
+    if (providerPickerOpen) return;
+    const languagePickerOpen = !!languagePickerMenu && !languagePickerMenu.classList.contains('hidden');
+    if (languagePickerOpen) return;
     if (isProcessing) {
       e.preventDefault();
       abortRun();
@@ -15782,6 +15793,9 @@ async function handleGlobalKeydown(e) {
   }
 
   if (isOtherFormField) return;
+  // AltGr (Ctrl+Alt) and Option chords type international characters — never
+  // treat them as Ctrl/Cmd shortcuts.
+  if (e.altKey || e.getModifierState?.('AltGraph')) return;
 
   const mod = e.ctrlKey || e.metaKey;
 
