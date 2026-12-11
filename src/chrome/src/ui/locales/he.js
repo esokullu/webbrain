@@ -8,6 +8,17 @@ import { getApocalypseModeCopy } from './apocalypse-copy.mjs';
 import { getEmergencyBoxCopy } from './emergency-copy.mjs';
 
 export default {
+  "sp.guard_supervision.notice": "WebBrain נעצר לאחר שבדיקות הבטיחות חסמו פעולות כמה פעמים ברצף. אפשר לצמצם את מספר הבדיקות בהגדרות הפיקוח על הסוכן. לפני ניסיון נוסף כדאי לבדוק את התוצאה. השינויים יחולו מההרצה הבאה והרשאות האתרים יישארו בתוקף.",
+  "sp.guard_supervision.settings": "פתיחת הגדרות הפיקוח על הסוכן",
+  "sp.providers.compass_left": "נותרו {pct}% השבוע",
+  "sp.decision_backbone.button": "העדפת מודל ההחלטות כבויה",
+  "sp.decision_backbone.button_on": "העדפת מודל ההחלטות פעילה",
+  "sp.decision_backbone.unavailable": "ההגדרות הנוכחיות אינן מאפשרות להשתמש במודל ההחלטות לפעולות בדפדפן",
+  "sp.decision_backbone.popover_title": "העדפת מודל ההחלטות",
+  "sp.decision_backbone.popover_body": "בפעולות דפדפן נתמכות נעשה שימוש תחילה במודל ההחלטות. במקרים של חוסר ודאות המודל הראשי מטפל בפעולה. האפשרות זמינה עם Compass או לאחר הגדרת מודל החלטות לדפדפן.",
+  "st.providers.compass_usage": "מכסת Compass השבועית: נותרו {pct}%",
+  "st.providers.compass_resets": "מועד האיפוס: {time}",
+  "st.providers.compass_signup": "הרשמה להגדלת המכסה",
   "st.display.action_guards.label": "הפעלת בדיקות לפני פעולה",
   "st.display.action_guards.desc": "בדיקת הנמען ופעולות משמעותיות לפני הביצוע. כשהאפשרות כבויה, המודל מחליט אם לשלוח, לנסות שוב, למחוק או לפרסם. הרשאות האתר עדיין חלות. השינוי ייכנס לתוקף בהרצה הבאה.",
   'st.providers.title': 'שם הספק',

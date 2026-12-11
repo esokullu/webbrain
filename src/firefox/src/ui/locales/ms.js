@@ -8,6 +8,17 @@ import { getApocalypseModeCopy } from './apocalypse-copy.mjs';
 import { getEmergencyBoxCopy } from './emergency-copy.mjs';
 
 export default {
+  "sp.guard_supervision.notice": "WebBrain berhenti selepas semakan keselamatan menyekat tindakan beberapa kali berturut-turut. Anda boleh mengurangkan bilangan semakan dalam tetapan penyeliaan ejen. Semak hasilnya sebelum mencuba semula. Perubahan berkuat kuasa pada sesi seterusnya. Kebenaran laman masih terpakai.",
+  "sp.guard_supervision.settings": "Buka tetapan penyeliaan ejen",
+  "sp.providers.compass_left": "Baki minggu ini: {pct}%",
+  "sp.decision_backbone.button": "Keutamaan model keputusan dimatikan",
+  "sp.decision_backbone.button_on": "Keutamaan model keputusan dihidupkan",
+  "sp.decision_backbone.unavailable": "Model keputusan untuk langkah pelayar tidak tersedia dengan tetapan semasa",
+  "sp.decision_backbone.popover_title": "Keutamaan model keputusan",
+  "sp.decision_backbone.popover_body": "Gunakan model keputusan terlebih dahulu untuk langkah pelayar yang disokong. Model utama mengendalikan langkah yang tidak pasti. Tersedia dengan Compass atau selepas model keputusan untuk pelayar dikonfigurasikan.",
+  "st.providers.compass_usage": "Kuota mingguan Compass: baki {pct}%",
+  "st.providers.compass_resets": "Ditetapkan semula pada {time}",
+  "st.providers.compass_signup": "Daftar untuk menambah kuota",
   "st.display.action_guards.label": "Gunakan semakan tindakan",
   "st.display.action_guards.desc": "Menyemak penerima dan tindakan penting sebelum dilaksanakan. Jika dimatikan, model menentukan sama ada untuk menghantar, mencuba semula, memadam atau menerbitkan. Kebenaran laman masih berkuat kuasa. Berkuat kuasa pada tugas seterusnya.",
   'st.providers.title': 'Nama penyedia',

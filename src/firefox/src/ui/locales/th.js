@@ -8,6 +8,17 @@ import { getApocalypseModeCopy } from './apocalypse-copy.mjs';
 import { getEmergencyBoxCopy } from './emergency-copy.mjs';
 
 export default {
+  "sp.guard_supervision.notice": "WebBrain หยุดทำงานหลังจากการตรวจสอบความปลอดภัยบล็อกการดำเนินการหลายครั้งติดต่อกัน คุณลดจำนวนการตรวจสอบได้ในการตั้งค่าการกำกับดูแลเอเจนต์ โปรดตรวจสอบผลก่อนลองอีกครั้ง การเปลี่ยนแปลงจะมีผลในการทำงานครั้งถัดไป และสิทธิ์ของเว็บไซต์ยังคงมีผล",
+  "sp.guard_supervision.settings": "เปิดการตั้งค่าการกำกับดูแลเอเจนต์",
+  "sp.providers.compass_left": "สัปดาห์นี้เหลือ {pct}%",
+  "sp.decision_backbone.button": "ปิดการให้โมเดลตัดสินใจทำงานก่อน",
+  "sp.decision_backbone.button_on": "เปิดการให้โมเดลตัดสินใจทำงานก่อน",
+  "sp.decision_backbone.unavailable": "การตั้งค่าปัจจุบันไม่อนุญาตให้ใช้โมเดลตัดสินใจสำหรับขั้นตอนในเบราว์เซอร์",
+  "sp.decision_backbone.popover_title": "ให้โมเดลตัดสินใจทำงานก่อน",
+  "sp.decision_backbone.popover_body": "ใช้โมเดลตัดสินใจก่อนสำหรับขั้นตอนในเบราว์เซอร์ที่รองรับ โมเดลหลักจะจัดการขั้นตอนที่ยังไม่แน่ชัด ใช้งานได้กับ Compass หรือเมื่อกำหนดค่าโมเดลตัดสินใจสำหรับเบราว์เซอร์แล้ว",
+  "st.providers.compass_usage": "โควตา Compass รายสัปดาห์: เหลือ {pct}%",
+  "st.providers.compass_resets": "รีเซ็ตเมื่อ {time}",
+  "st.providers.compass_signup": "ลงทะเบียนเพื่อเพิ่มโควตา",
   "st.display.action_guards.label": "เปิดใช้การตรวจสอบการดำเนินการ",
   "st.display.action_guards.desc": "ตรวจสอบผู้รับและการดำเนินการสำคัญก่อนทำงาน เมื่อปิด โมเดลจะตัดสินใจว่าจะส่ง ลองอีกครั้ง ลบ หรือเผยแพร่ สิทธิ์ของเว็บไซต์ยังมีผล เริ่มใช้ในการทำงานครั้งถัดไป",
   'st.providers.title': 'ชื่อผู้ให้บริการ',

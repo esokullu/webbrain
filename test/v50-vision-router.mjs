@@ -253,6 +253,9 @@ for (const build of ['chrome', 'firefox']) {
 
     const adapted = await agent._visionLatestDecisionFrame(tabId, jev14Caps);
     assert.equal(adapted.mimeType, 'image/jpeg');
+    let unmarkedEncodes = 0;
+    const encodeRegion = agent._visionEncodeRegion;
+    agent._visionEncodeRegion = (...args) => { unmarkedEncodes++; return encodeRegion(...args); };
 
     const somCandidates = [
       { id: '1', kind: 'button', label: 'New Post', rect: { x: 256, y: 288, w: 128, h: 72 }, cx: 320, cy: 324 },
@@ -294,6 +297,7 @@ for (const build of ['chrome', 'firefox']) {
     assert.equal(verdicts.at(-1).somUsed, true);
     assert.equal(verdicts.at(-1).candidateId, '1');
     assert.equal(verdicts.at(-1).candidateCount, 1);
+    assert.equal(unmarkedEncodes, 0, 'the overlay encoder already produces the JPEG for Jev');
 
     // Same unchanged screenVersion must NOT repeat Stage-1 action without advancing frame.
     const repeatSameScreen = await agent._maybeV50VisionDecisionTurn(tabId, 'Click New Post', [], 'act', allowed, {}, null);

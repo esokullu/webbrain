@@ -5172,7 +5172,8 @@ test('matches Bluesky and exposes a mirrored publish-post workflow', () => {
   assert.equal(chromeAdapter?.notes, firefoxAdapter?.notes);
   assert.match(chromeAdapter?.notes || '', /download_public_media[\s\S]*HLS into one MP4 with audio/);
   assert.match(chromeAdapter?.notes || '', /complete text, mentions, link card, media, language, and account/i);
-  assert.match(chromeAdapter?.notes || '', /new bsky\.app\/profile\/<account>\/post\/<id> link/i);
+  assert.match(chromeAdapter.notes, /navigate directly to https:\/\/bsky\.app\/profile\/<handle>.*fresh fetch/i);
+  assert.match(chromeAdapter.notes, /single new post card under the intended handle.*complete reviewed text and any attached image/i);
   for (const [getAdapter, resolveWorkflow, adapters] of [
     [getActiveAdapter, resolveAdapterWorkflowJob, listAdapters],
     [getActiveAdapterFx, resolveAdapterWorkflowJobFx, listAdaptersFx],
@@ -28579,7 +28580,7 @@ test('getToolsForMode: `done` outcome is required in every supported Act and Dev
     ['chrome', getToolsForModeCh],
     ['firefox', getToolsForModeFx],
   ]) {
-    for (const [modeLabel, tools, shouldExposeOutcome] of [
+    for (const [modeLabel, tools, requiresOutcome] of [
       ['ask', getTools('ask'), false],
       ['ask strict', getTools('ask', { strictSecretMode: true }), false],
       ['act full', getTools('act'), true],
@@ -28597,12 +28598,12 @@ test('getToolsForMode: `done` outcome is required in every supported Act and Dev
       assert.ok(done, `[${label}] ${modeLabel}: done tool missing`);
       const params = done.function.parameters;
       assert.ok(params.required.includes('summary'), `[${label}] ${modeLabel}: summary should remain required`);
-      if (shouldExposeOutcome) {
+      if (requiresOutcome) {
         assert.deepEqual(params.properties.outcome.enum, ['success', 'partial', 'failed'], `[${label}] ${modeLabel}: done outcome enum drifted`);
         assert.match(params.properties.outcome.description, /success only/i, `[${label}] ${modeLabel}: done outcome should describe success semantics`);
         assert.ok(params.required.includes('outcome'), `[${label}] ${modeLabel}: outcome should be required`);
       } else {
-        assert.equal(params.properties.outcome, undefined, `[${label}] ${modeLabel}: done outcome should not be exposed`);
+        assert.deepEqual(params.properties.outcome.enum, ['partial', 'failed'], `[${label}] ${modeLabel}: optional Ask outcome should report only incomplete reads`);
         assert.equal(params.required.includes('outcome'), false, `[${label}] ${modeLabel}: outcome should not be required`);
       }
     }
@@ -28612,7 +28613,7 @@ test('getToolsForMode: `done` outcome is required in every supported Act and Dev
     ['chrome', SYSTEM_PROMPT_ASK_CH, SYSTEM_PROMPT_ACT_COMPACT_CH, SYSTEM_PROMPT_ACT_CH, SYSTEM_PROMPT_ACT_MID_CH],
     ['firefox', SYSTEM_PROMPT_ASK_FX, SYSTEM_PROMPT_ACT_COMPACT_FX, SYSTEM_PROMPT_ACT_FX, SYSTEM_PROMPT_ACT_MID_FX],
   ]) {
-    assert.doesNotMatch(askPrompt, /done\(\{summary,\s*outcome/i, `[${label}] ask prompt should not teach outcome`);
+    assert.match(askPrompt, /Answer ordinary chat directly/i, `[${label}] ordinary Ask should allow plain answers`);
     assert.match(compactPrompt, /done\(\{summary[\s\S]{0,80}outcome:"success"/i, `[${label}] compact prompt should teach structured success`);
     assert.match(compactPrompt, /outcome:"partial"/i, `[${label}] compact prompt should teach structured blockers`);
     assert.match(fullPrompt, /done\(\{summary,\s*outcome/i, `[${label}] full act prompt should teach outcome`);
@@ -45858,13 +45859,14 @@ test('homepage leads with the browser extension and offers WebBrain for websites
   }
   assert.match(template, /<section class="path path-browser" aria-label="\{\{t:home\.browser\.title\}\}">\s*<!-- Browser mockup/, 'web home: the browser card opens straight on the carousel tabs');
   assert.doesNotMatch(template, /home\.browser\.features|View on GitHub|hero\.cta\.github/, 'web home: no Features link and no GitHub hero action');
-  assert.match(english, /Chris Messina[\s\S]*?Robert Scoble[\s\S]*?Asif Razzaq/, 'web home: word on the web stays on the homepage');
+  const visibleHtml = english.replace(/<!--[\s\S]*?-->/g, '');
+  assert.match(visibleHtml, /class="voice-name">Chris Messina<\/span>[\s\S]*?class="voice-name">Robert Scoble<\/span>/, 'web home: published endorsements appear on the homepage');
   const nav = english.match(/<div class="nav-links">([\s\S]*?)<div class="language-picker"/);
   assert.ok(nav, 'web home: nav links missing');
   assert.deepEqual(
-    [...nav[1].matchAll(/<a [^>]*>([^<]+)<\/a>/g)].map((m) => m[1]),
-    ['Companion', 'Docs', 'Blog', 'Download'],
-    'web home: next to the Developers menu, the nav keeps Companion, Docs, Blog and Download',
+    [...nav[1].matchAll(/<a href="([^"]+)"[^>]*>([^<]+)<\/a>/g)].map((m) => [m[1], m[2]]),
+    [['/desktop/', 'Desktop'], ['/docs/', 'Docs'], ['/blog/', 'Blog'], ['#download', 'Download']],
+    'web home: the primary navigation links to Desktop, Docs, Blog and Download',
   );
   // Developers: For websites (while launched), Research, WebBrain Cloud and MCP.
   const devMenu = nav[1].match(/<details class="nav-dev" id="nav-dev">\s*<summary>Developers<svg[\s\S]*?<\/details>/);
@@ -45965,7 +45967,7 @@ test('homepage MCP section gives a prompt to paste into the coding agent', () =>
   assert.ok(mcp.length > 0, 'web home: MCP section missing');
   assert.match(mcp, /<code id="mcp-prompt-text">Read https:\/\/webbrain\.one\/docs\/mcp\/ and set up the WebBrain MCP server for me\.<\/code>/);
   assert.match(mcp, /<button class="mcp-copy-btn" type="button" id="mcp-copy" data-copied="Copied"/);
-  assert.match(mcp, /class="mcp-example">Use WebBrain to summarize the CI dashboard open in my browser\.<\/p>/);
+  assert.match(mcp, /<p class="mcp-agent-user">(?:<i aria-hidden="true"><\/i>)?Use WebBrain to summarize the CI dashboard open in my browser\.<\/p>/);
   assert.match(mcp, /href="\/docs\/mcp\/" class="btn btn-primary">Open the complete MCP guide<\/a>/);
   assert.doesNotMatch(template, /mcp-showcase|mcp-tool|mcp-rail/, 'web home: the architecture diagram and tool chips are gone');
   assert.match(turkish, /<code id="mcp-prompt-text">https:\/\/webbrain\.one\/docs\/mcp\/ adresini oku/, 'web home: the prompt is localized and keeps the guide URL');
@@ -47896,9 +47898,6 @@ test('/foreground is a run-scoped compatibility override in both local builds', 
     ), `${label}: compatibility mode should activate the run tab and focus its window`);
     assert.match(background, /if \(msg\.foreground\) await activateForegroundCompatibilityTab\(tabId\);[\s\S]*?\.\.\.\(msg\.foreground \? \{ foreground: true \} : \{\}\)/,
       `${label}: background dispatch should scope foreground behavior to the requested run`);
-    assert.match(background, /case 'continue':[\s\S]*?foreground: msg\.foreground === true,[\s\S]*?const runOptions = \{\s*\.\.\.\(msg\.foreground \? \{ foreground: true \} : \{\}\)[\s\S]*?agent\.continueProcessing\(tabId, publishUpdate, mode, runOptions\)/,
-      `${label}: background continuations should persist foreground mode and configure the agent`);
-
     for (const [caseName, nextCaseName] of [
       ['chat', 'chat_stream'],
       ['chat_stream', 'continue'],
@@ -47907,6 +47906,14 @@ test('/foreground is a run-scoped compatibility override in both local builds', 
       const start = background.indexOf(`case '${caseName}': {`);
       const end = background.indexOf(`case '${nextCaseName}': {`, start);
       const body = background.slice(start, end);
+      if (caseName === 'continue') {
+        assert.match(body, /foreground: msg\.foreground === true,/,
+          `${label}: the continuation journal should persist foreground mode`);
+        const options = body.match(/const runOptions = \{([\s\S]*?)\n        \};/);
+        assert.ok(options, `${label}: the continuation should build run options`);
+        assert.match(options[1], /\.\.\.\(msg\.foreground \? \{ foreground: true \} : \{\}\)/);
+        assert.match(body, /agent\.continueProcessing\(tabId, publishUpdate, mode, runOptions\)/);
+      }
       const tryIndex = body.indexOf('try {');
       const activationIndex = body.indexOf('await activateForegroundCompatibilityTab(tabId)');
       const finallyIndex = body.lastIndexOf('finally {');
@@ -49647,7 +49654,7 @@ test('sidepanel suppresses streamed raw tool-call text before rendering tool ste
     assert.match(panel, /async function flushRenderedTabChat\(\{ allowHidden = false \} = \{\}\)[\s\S]*?flushPendingStreamedAssistantMarkdownRenders\(\);[\s\S]*?const html = messagesEl\.innerHTML;[\s\S]*?return persistTabChat\(tabId, html, \{ allowHidden \}\);/, `${label}: tab switches and visibility handoffs should render a queued frame before serializing its last acknowledged stream chunk`);
     assert.doesNotMatch(panel, /const nextText = textEl\.textContent \+ data\.content;/, `${label}: rendered Markdown must never become the source for later deltas`);
     assert.match(panel, /function formatMarkdown\(text, options = \{\}\)[\s\S]*?const enhance = options\.enhance !== false;[\s\S]*?const highlighted = enhance \? highlightCode\(code, lang\) : escapeHtml\(code\);[\s\S]*?if \(enhance\) scheduleMathRender\(\);[\s\S]*?if \(enhance && codeBlocks\.length > 0\)/, `${label}: syntax highlighting and interactive Markdown enhancements should wait for the terminal render`);
-    assert.match(panel, /case 'run_complete':[\s\S]*?const streamedText = getStreamedAssistantText\(textEl\);[\s\S]*?const hasStreamedText = hasStreamedAssistantText\(textEl\);[\s\S]*?const visibleStreamedText = streamedText[\s\S]*?\|\| \(hasStreamedText \? textEl\?\.innerText \|\| textEl\?\.textContent \|\| '' : ''\);[\s\S]*?else if \(textEl && \(hasStreamedText\s*\|\| \(data\.status === 'completed' && textEl\.dataset\.responseIncomplete === 'true'\)\)\)[\s\S]*?const terminalContent = data\.status === 'stopped' \|\| data\.status === 'cancelled'[\s\S]*?\? visibleStreamedText[\s\S]*?renderAssistantTextUpdate\(currentAssistantEl, terminalContent, \{[\s\S]*?replace: terminalContent !== streamedText,[\s\S]*?else if \(textEl && !textEl\.textContent\.trim\(\)\)/, `${label}: restored/background streams and incomplete completed replies should receive one enhanced authoritative terminal render while stopped runs preserve visible partial text`);
+    assert.match(panel, /case 'run_complete':[\s\S]*?const streamedText = getStreamedAssistantText\(textEl\);[\s\S]*?const hasStreamedText = hasStreamedAssistantText\(textEl\);[\s\S]*?const visibleStreamedText = streamedText[\s\S]*?\|\| \(hasStreamedText \? textEl\?\.innerText \|\| textEl\?\.textContent \|\| '' : ''\);[\s\S]*?else if \(textEl && \(hasStreamedText\s*\|\| \(\(data\.status === 'completed' \|\| data\.askOutcome\) && textEl\.dataset\.responseIncomplete === 'true'\)\)\)[\s\S]*?const terminalContent = data\.status === 'stopped' \|\| data\.status === 'cancelled'[\s\S]*?\? visibleStreamedText[\s\S]*?renderAssistantTextUpdate\(currentAssistantEl, terminalContent, \{[\s\S]*?replace: terminalContent !== streamedText,[\s\S]*?else if \(textEl && !textEl\.textContent\.trim\(\)\)/, `${label}: restored streams, completed replies and explicit Ask outcomes should receive one authoritative terminal render while stopped runs preserve visible partial text`);
     const liveStreamBody = panel.slice(panel.indexOf("case 'text_delta':"), panel.indexOf("case 'response_retry':"));
     assert.doesNotMatch(liveStreamBody, /dataset\.streamedAssistantText\s*=/, `${label}: active stream chunks must not duplicate raw text into serialized attributes`);
     assert.match(panel, /function markResponseIncomplete\(assistantEl, \{ retrying = false \} = \{\}\)[\s\S]*?textEl\.dataset\.responseIncomplete = 'true';[\s\S]*?if \(partialText\) textEl\.dataset\.streamedAssistantText = partialText;/, `${label}: only an explicitly incomplete retained response should persist its raw partial text for restoration`);
@@ -52431,11 +52438,29 @@ test('settings warns on missing or short API keys and shows the Ollama localhost
       /const DUMMY_API_KEYS = new Set\(\['ollama', 'lm-studio'\]\);[\s\S]*?DUMMY_API_KEYS\.has\(rawApiKey\) \? '' : rawApiKey/,
       `${label}: seeded local sentinel keys should be treated as empty instead of invalid`,
     );
-    assert.match(
-      settings,
-      /function providerApiKeyWarning\(id, config\) \{[\s\S]*?data-key="apiKey"[\s\S]*?const keyIsOptional = providersData\[id\]\?\.category === 'local' && config\.requiresApiKey !== true;[\s\S]*?apiKey\.length < MIN_API_KEY_LENGTH[\s\S]*?aria-invalid[\s\S]*?st\.providers\.api_key_warning/,
-      `${label}: API-key warning should allow ordinary empty local auth while enforcing authenticated local proxies`,
-    );
+    const warningSource = settings.match(/^function providerApiKeyWarning\(id, config\) \{[\s\S]*?^\}/m)?.[0];
+    const loopbackSource = settings.match(/^function isLoopbackHostname\(hostname\) \{[\s\S]*?^\}/m)?.[0];
+    assert.ok(warningSource && loopbackSource, `${label}: API-key warning helpers missing`);
+    for (const [id, category, config, invalid] of [
+      ['ollama', 'local', { apiKey: 'ollama' }, false],
+      ['unsloth', 'local', { requiresApiKey: true }, true],
+      ['openllm', 'cloud', { baseUrl: 'http://127.0.0.1:3000' }, false],
+      ['openllm', 'cloud', { baseUrl: 'https://example.com' }, true],
+      ['openai', 'cloud', { apiKey: 'short' }, true],
+      ['openai', 'cloud', { apiKey: 'long-enough-test-key' }, false],
+    ]) {
+      const attributes = {};
+      const warning = vm.runInNewContext(`${loopbackSource}\n${warningSource}\nproviderApiKeyWarning(id, config)`, {
+        id, config, URL, providersData: { [id]: { category } }, providerDefinitionId: value => value,
+        MIN_API_KEY_LENGTH: 12, DUMMY_API_KEYS: new Set(['ollama', 'lm-studio']), t: key => key,
+        document: { querySelector(selector) {
+          assert.equal(selector, `input[data-provider="${id}"][data-key="apiKey"]`);
+          return { setAttribute: (key, value) => { attributes[key] = value; } };
+        } },
+      });
+      assert.equal(warning, invalid ? 'st.providers.api_key_warning' : '', `${label}: ${id} warning`);
+      assert.equal(attributes['aria-invalid'], String(invalid), `${label}: ${id} input validity`);
+    }
     assert.match(
       settings,
       /apiKeyWarning = providerApiKeyWarning\(id, config\);[\s\S]*?await sendToBackground\('update_provider'[\s\S]*?if \(apiKeyWarning\) \{[\s\S]*?setProviderTestResult\(id, 'warn', apiKeyWarning\)/,
@@ -54137,7 +54162,7 @@ test('agent propagates status-bearing terminal tool-batch returns to callers', (
     const source = fs.readFileSync(path.join(ROOT, rel), 'utf8');
     // A batch status, or the end status of a done downgraded to partial.
     const statuses = source.match(/const endStatus = batchResult\.status \|\| batchResult\.endStatus;/g) || [];
-    const emissions = source.match(/onUpdate\('run_status', \{ status: endStatus, message: batchResult\.value \}\);/g) || [];
+    const emissions = source.match(/onUpdate\('run_status', \{ status: endStatus, message: batchResult\.value(?=\s*[,}])/g) || [];
     assert.equal(statuses.length, 2, `${label}: streaming and non-streaming terminal returns must both read the run status`);
     assert.equal(emissions.length, 2, `${label}: streaming and non-streaming terminal returns must both propagate run status`);
   }
@@ -79509,7 +79534,8 @@ test('Unsloth Studio defaults and settings stay mirrored and conservative', () =
     assert.match(block, /CONTEXT_WINDOW_FIELD/);
     assert.match(block, /key: 'supportsVision'/);
     assert.match(block, /PROMPT_TIER_FIELD/);
-    assert.match(settings, /localModelProviders = \[[^\]]*'unsloth'/s);
+    assert.match(settings, /modelLoadingProviders = \[[^\]]*'unsloth'/s);
+    assert.match(settings, /canLoadModels = field\.key === 'model' && modelLoadingProviders\.includes\(definitionId\)/);
 
     const icons = fs.readFileSync(path.join(ROOT, prefix, 'src/ui/provider-icons.js'), 'utf8');
     assert.match(icons, /unsloth: 'unsloth\.svg'/);

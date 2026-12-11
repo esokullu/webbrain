@@ -491,6 +491,7 @@ function safeAction(tool, args = {}) {
   if (!['scroll_at', 'hover_at', 'drag_at'].includes(tool)) {
     for (const key of ['x', 'y']) if (Number.isFinite(args[key])) target[key] = args[key];
   }
+  if (tool === 'set_field' && args.submit === true) target.submit = true;
   if (tool === 'scroll') {
     if (typeof args.direction === 'string') target.direction = args.direction;
     if (typeof args.alsoWindow === 'boolean') target.alsoWindow = args.alsoWindow;

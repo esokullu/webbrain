@@ -6,6 +6,17 @@ import { getApocalypseModeCopy } from './apocalypse-copy.mjs';
 import { getEmergencyBoxCopy } from './emergency-copy.mjs';
 
 export default {
+  "sp.guard_supervision.notice": "নিরাপত্তা যাচাই পরপর কয়েকটি কাজ আটকে দেওয়ায় WebBrain থেমে গেছে। সেটিংসে এজেন্ট তদারকির অধীনে যাচাইয়ের সংখ্যা কমাতে পারেন। আবার চেষ্টা করার আগে ফলাফল দেখে নিন। পরিবর্তন পরের বার চালানো থেকে কার্যকর হবে। সাইটের অনুমতিগুলো আগের মতোই কার্যকর থাকবে।",
+  "sp.guard_supervision.settings": "এজেন্ট তদারকির সেটিংস খুলুন",
+  "sp.providers.compass_left": "এই সপ্তাহে {pct}% বাকি",
+  "sp.decision_backbone.button": "সিদ্ধান্ত মডেলকে অগ্রাধিকার দেওয়া বন্ধ",
+  "sp.decision_backbone.button_on": "সিদ্ধান্ত মডেলকে অগ্রাধিকার দেওয়া চালু",
+  "sp.decision_backbone.unavailable": "বর্তমান সেটিংসে ব্রাউজারের ধাপগুলোর জন্য সিদ্ধান্ত মডেল ব্যবহার করা যাচ্ছে না",
+  "sp.decision_backbone.popover_title": "সিদ্ধান্ত মডেলকে অগ্রাধিকার দিন",
+  "sp.decision_backbone.popover_body": "ব্রাউজারের সমর্থিত ধাপগুলোতে প্রথমে সিদ্ধান্ত মডেল ব্যবহৃত হয়। সিদ্ধান্ত অনিশ্চিত হলে মূল মডেল সেই ধাপটি সামলায়। Compass ব্যবহার করলে বা ব্রাউজারের জন্য সিদ্ধান্ত মডেল সেট আপ করলে এই সুবিধা পাওয়া যায়।",
+  "st.providers.compass_usage": "Compass-এর সাপ্তাহিক কোটা: {pct}% বাকি",
+  "st.providers.compass_resets": "কোটা নবায়নের সময়: {time}",
+  "st.providers.compass_signup": "বেশি কোটা পেতে নিবন্ধন করুন",
   "st.display.action_guards.label": "কাজের আগে যাচাই করুন",
   "st.display.action_guards.desc": "কাজের আগে প্রাপক ও গুরুত্বপূর্ণ পদক্ষেপ যাচাই করে। বন্ধ করলে পাঠানো, আবার চেষ্টা করা, মুছে ফেলা বা প্রকাশ করার সিদ্ধান্ত মডেল নেয়। সাইটের অনুমতি কার্যকর থাকে। পরবর্তী কাজ থেকে প্রযোজ্য।",
   'st.providers.title': 'প্রদানকারীর নাম',

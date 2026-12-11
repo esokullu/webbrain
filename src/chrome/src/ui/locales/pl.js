@@ -8,6 +8,17 @@ import { getApocalypseModeCopy } from './apocalypse-copy.mjs';
 import { getEmergencyBoxCopy } from './emergency-copy.mjs';
 
 export default {
+  "sp.guard_supervision.notice": "WebBrain zatrzymał działanie po wielokrotnym zablokowaniu czynności przez zabezpieczenia. W ustawieniach nadzoru nad agentem możesz zmniejszyć liczbę kontroli. Sprawdź wynik przed ponowną próbą. Zmiany obowiązują od następnego uruchomienia. Uprawnienia witryn nadal obowiązują.",
+  "sp.guard_supervision.settings": "Otwórz ustawienia nadzoru nad agentem",
+  "sp.providers.compass_left": "W tym tygodniu pozostało {pct}%",
+  "sp.decision_backbone.button": "Pierwszeństwo modelu decyzyjnego wyłączone",
+  "sp.decision_backbone.button_on": "Pierwszeństwo modelu decyzyjnego włączone",
+  "sp.decision_backbone.unavailable": "Bieżące ustawienia nie pozwalają na podejmowanie decyzji w przeglądarce",
+  "sp.decision_backbone.popover_title": "Pierwszeństwo modelu decyzyjnego",
+  "sp.decision_backbone.popover_body": "W obsługiwanych czynnościach przeglądarki najpierw używany jest model decyzyjny. W razie wątpliwości zadanie przejmuje model główny. Funkcja jest dostępna z usługą Compass lub po skonfigurowaniu modelu decyzyjnego dla przeglądarki.",
+  "st.providers.compass_usage": "Tygodniowy limit Compass: pozostało {pct}%",
+  "st.providers.compass_resets": "Odnowienie: {time}",
+  "st.providers.compass_signup": "Zarejestruj się, aby zwiększyć limit",
   "st.display.action_guards.label": "Stosuj kontrole działań",
   "st.display.action_guards.desc": "Sprawdza odbiorcę i istotne działania przed wykonaniem. Po wyłączeniu model decyduje o wysłaniu, ponowieniu, usunięciu lub publikacji. Uprawnienia witryny nadal obowiązują. Zmiana dotyczy następnego zadania.",
   'st.providers.title': 'Nazwa dostawcy',

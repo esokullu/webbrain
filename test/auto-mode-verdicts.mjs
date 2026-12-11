@@ -261,6 +261,16 @@ for (const build of BUILDS) {
     }
   });
 
+  test(`${build}: an empty length-limited routing reply gets one retry with the same evidence requirement`, async () => {
+    for (const [second, expected] of [[TR_REPLY, 'act'], [json('act', 'an unrelated request'), null], [{ content: '', finishReason: 'length' }, null]]) {
+      let attempts = 0;
+      const f = fixture(Agent, { semanticReply: () => ++attempts === 1 ? { content: '', finishReason: 'length' } : second });
+      const verdict = await f.agent._semanticDecision(f.tab, 'run_mode', question(TR_REQUEST), { provider: f.provider });
+      assert.equal(verdict.choice, expected);
+      assert.deepEqual(f.semanticCalls.map(c => c.maxTokens), [400, 1200]);
+    }
+  });
+
   test(`${build}: the diagnostics name the path, the model and why an answer did not count`, async () => {
     const decide = async (f, request, options = {}) => {
       const diagnostics = {};

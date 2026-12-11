@@ -16,6 +16,14 @@ export const DECISION_FEATURE_KEYS = Object.freeze({
   classifications: 'systemOneFastClassifications',
   browser: 'systemOneFastBrowser',
 });
+// Manual runs keep the composer's choice. A profile that explicitly enabled
+// browser decisions in Settings also opted in, unless the composer is off.
+export const BROWSER_DECISION_PREFERENCE_KEYS = ['v50DecisionBackbone', DECISION_MODE_KEY, 'systemOneEnabled', 'systemOneFastBrowser'];
+export function browserDecisionBackboneRequested(stored = {}) {
+  if (typeof stored.v50DecisionBackbone === 'boolean') return stored.v50DecisionBackbone;
+  return resolveDecisionMode(stored) === 'on' && stored.systemOneFastBrowser === true;
+}
+
 export const DECISION_FEATURES = Object.freeze([...Object.keys(DECISION_FEATURE_KEYS), 'semantic']);
 export const DECISION_SETTINGS_KEYS = [
   DECISION_MODE_KEY, 'systemOneEnabled', 'typesafeApiKey', 'decisionProvider', 'decisionModel',

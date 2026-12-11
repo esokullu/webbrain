@@ -8,6 +8,17 @@ import { getApocalypseModeCopy } from './apocalypse-copy.mjs';
 import { getEmergencyBoxCopy } from './emergency-copy.mjs';
 
 export default {
+  "sp.guard_supervision.notice": "WebBrain зупинився після того, як перевірки безпеки кілька разів заблокували дії. У налаштуваннях нагляду за агентом можна зменшити кількість перевірок. Перегляньте результат, перш ніж спробувати ще раз. Зміни діятимуть із наступного запуску. Дозволи сайтів залишаються чинними.",
+  "sp.guard_supervision.settings": "Відкрити налаштування нагляду за агентом",
+  "sp.providers.compass_left": "Цього тижня залишилося {pct} %",
+  "sp.decision_backbone.button": "Пріоритет моделі ухвалення рішень вимкнено",
+  "sp.decision_backbone.button_on": "Пріоритет моделі ухвалення рішень увімкнено",
+  "sp.decision_backbone.unavailable": "Поточні налаштування не дозволяють моделі ухвалювати рішення для браузера",
+  "sp.decision_backbone.popover_title": "Пріоритет моделі ухвалення рішень",
+  "sp.decision_backbone.popover_body": "Для підтримуваних дій у браузері спочатку використовується модель ухвалення рішень. У неоднозначних випадках керування переходить до основної моделі. Доступно з Compass або налаштованою моделлю ухвалення рішень для браузера.",
+  "st.providers.compass_usage": "Тижнева квота Compass: залишилося {pct} %",
+  "st.providers.compass_resets": "Оновлення: {time}",
+  "st.providers.compass_signup": "Зареєструватися, щоб збільшити квоту",
   "st.display.action_guards.label": "Перевіряти дії перед виконанням",
   "st.display.action_guards.desc": "Перевіряє отримувача та важливі дії перед виконанням. Якщо вимкнути, модель сама вирішує, коли надсилати, повторювати, видаляти чи публікувати. Дозволи сайту залишаються чинними. Зміна діє з наступного запуску.",
   'st.providers.title': 'Назва постачальника',

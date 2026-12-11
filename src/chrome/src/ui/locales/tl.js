@@ -8,6 +8,17 @@ import { getApocalypseModeCopy } from './apocalypse-copy.mjs';
 import { getEmergencyBoxCopy } from './emergency-copy.mjs';
 
 export default {
+  "sp.guard_supervision.notice": "Huminto ang WebBrain matapos harangin ng mga pagsusuring pangkaligtasan ang ilang magkakasunod na aksyon. Maaari mong bawasan ang mga pagsusuri sa mga setting ng pangangasiwa sa ahente. Suriin ang resulta bago subukang muli. Sa susunod na pagpapatakbo magkakabisa ang mga pagbabago. Mananatili ang mga pahintulot ng site.",
+  "sp.guard_supervision.settings": "Buksan ang mga setting ng pangangasiwa sa ahente",
+  "sp.providers.compass_left": "{pct}% ang natitira ngayong linggo",
+  "sp.decision_backbone.button": "Naka-off ang pag-una sa modelo ng pagpapasya",
+  "sp.decision_backbone.button_on": "Naka-on ang pag-una sa modelo ng pagpapasya",
+  "sp.decision_backbone.unavailable": "Hindi magagamit ang modelo ng pagpapasya para sa mga hakbang sa browser sa kasalukuyang mga setting",
+  "sp.decision_backbone.popover_title": "Unahin ang modelo ng pagpapasya",
+  "sp.decision_backbone.popover_body": "Para sa mga sinusuportahang hakbang sa browser, gamitin muna ang modelo ng pagpapasya. Ang pangunahing modelo ang hahawak sa mga hakbang na hindi tiyak. Magagamit ito sa Compass o kapag may nakatakdang modelo ng pagpapasya para sa browser.",
+  "st.providers.compass_usage": "Lingguhang quota sa Compass: {pct}% ang natitira",
+  "st.providers.compass_resets": "Magrereset sa {time}",
+  "st.providers.compass_signup": "Mag-sign up para sa mas malaking quota",
   "st.display.action_guards.label": "Suriin ang mga aksyon bago isagawa",
   "st.display.action_guards.desc": "Sinusuri ang tatanggap at mahahalagang aksyon bago isagawa. Kapag naka-off, ang modelo ang magpapasya kung magpapadala, susubok muli, magtatanggal, o maglalathala. May bisa pa rin ang mga pahintulot ng site. Magsisimula sa susunod na gawain.",
   'st.providers.title': 'Pangalan ng provider',

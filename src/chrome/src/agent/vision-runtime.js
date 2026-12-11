@@ -576,6 +576,13 @@ export function installVisionRuntime(AgentClass, { trace = null } = {}) {
     if (refusal) return { refusal };
     const background = ['backdrop', 'empty'].includes(point?.dialogBackground) ? point.dialogBackground : '';
     const control = visionClickedControl(point, { redaction: this.screenshotRedaction === true });
+    const menuMiss = button === 'left' && point?.outsideVisibleMenu === true && !control;
+    const documentHit = button === 'left' && point?.found && !control && !background
+      && ['html', 'body', 'main'].includes(String(point.tag || '').toLowerCase()) && (!point.role || point.role === 'main');
+    if (menuMiss || documentHit) {
+      const session = this._visionSessions?.get(tabId);
+      if (session) session.forceKeyframe = true;
+    }
     return {
       target: point?.found ? { tag: point.tag, ...(point.role ? { role: point.role } : {}),
         ...(background ? { dialogBackground: background } : {}) } : null,
@@ -584,6 +591,8 @@ export function installVisionRuntime(AgentClass, { trace = null } = {}) {
       // model is told the point is on no control, which a bare
       // {tag:'div', role:'dialog'} target did not make plain enough.
       ...(button === 'left' && background ? { note: visionDialogBackgroundNote(background) } : {}),
+      ...(documentHit ? { note: 'The pointer hit the page background. No control activation was verified. Inspect the fresh screen before another click.' } : {}),
+      ...(menuMiss ? { note: 'The pointer hit the page background outside an open menu. This click can dismiss the menu. It did not activate a menu item. Check the fresh screen. If you intended to use a menu action, reopen the menu, zoom in on the visible items, and use the zoom image ID for your next point.' } : {}),
     };
   };
 
@@ -1711,7 +1720,7 @@ export function installVisionRuntime(AgentClass, { trace = null } = {}) {
   };
 
   /** Returns the active epoch's latest live frame adapted for Stage-1 vision decisions (PNG/JPEG re-encode if needed). */
-  proto._visionLatestDecisionFrame = async function _visionLatestDecisionFrame(tabId, capabilities = null, { viewportOnly = false } = {}) {
+  proto._visionLatestDecisionFrame = async function _visionLatestDecisionFrame(tabId, capabilities = null, { viewportOnly = false, forOverlay = false } = {}) {
     const session = this._visionSessions?.get(tabId);
     if (!session || session.observationFailed === true) return null;
     const hasLiveKeyframe = !!session.keyframe && !!session.images?.has?.(session.keyframe.id);
@@ -1724,6 +1733,10 @@ export function installVisionRuntime(AgentClass, { trace = null } = {}) {
       ? session.latestDecisionFrame
       : (isLiveFrame(session.latestViewportDecisionFrame) ? session.latestViewportDecisionFrame : null);
     if (!frame) return null;
+    // The overlay encoder reads the canvas (or decodes the data URL) and
+    // produces its own JPEG. Encoding the unmarked viewport here wastes a
+    // full-frame compression and allocation on every Set-of-Mark decision.
+    if (forOverlay && frame.canvas) return frame;
     const needsPngOrJpeg = capabilities?.imageProtocol === 'typesafe_assets' || capabilities?.requirePngOrJpeg === true;
     if (frame.needsEncode || (needsPngOrJpeg && !/^data:image\/(?:png|jpe?g);base64,/i.test(String(frame.dataUrl || '')))) {
       if (!frame.canvas || typeof this._visionEncodeRegion !== 'function') return null;

@@ -328,6 +328,25 @@ export function visionDomProbe(request) {
       const point = points[index] || {};
       const background = dialogBackgroundOf(el, Number(point.x), Number(point.y));
       if (background) info.dialogBackground = background;
+      // A portal menu can disappear on an outside click. Its disappearance
+      // is not evidence that an item in it was activated.
+      if (index === 0 && req.describeControl === true && !background && el.ownerDocument === document) {
+        const menus = document.querySelectorAll('[role="menu"],.dropdown-menu');
+        for (const menu of menus) {
+          if (menu.contains(el) || !menu.querySelector('[role="menuitem"],.dropdown-menu__item')) continue;
+          if (menu.checkVisibility && !menu.checkVisibility({ opacityProperty: true, visibilityProperty: true })) continue;
+          const rect = menu.getBoundingClientRect();
+          const left = Math.max(0, rect.left), right = Math.min(innerWidth, rect.right);
+          const top = Math.max(0, rect.top), bottom = Math.min(innerHeight, rect.bottom);
+          if (right <= left || bottom <= top) continue;
+          if (point.x >= left && point.x <= right && point.y >= top && point.y <= bottom) continue;
+          const middle = document.elementFromPoint((left + right) / 2, (top + bottom) / 2);
+          if (middle && menu.contains(middle)) {
+            info.outsideVisibleMenu = true;
+            break;
+          }
+        }
+      }
     }
     if (typeof el.matches === 'function' && el.matches('input[type="number"]')) {
       const root = el.getRootNode ? el.getRootNode() : el.ownerDocument;

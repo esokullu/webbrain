@@ -179,7 +179,12 @@ for (const build of ['chrome', 'firefox']) {
         const name = JSON.parse(call.slice(0, call.indexOf(',')));
         return [fakeProbe(name, JSON.parse(call.slice(call.indexOf(',') + 1)))];
       } } };
-    globalThis.chrome = build === 'chrome' ? api : undefined;
+    // Installed Firefox exposes both APIs. Its chrome alias runs the probe but
+    // returns undefined unless the caller supplies a callback.
+    let callbackAliasCalls = 0;
+    globalThis.chrome = build === 'chrome' ? api : { ...api, scripting: {
+      executeScript() { callbackAliasCalls++; },
+    } };
     globalThis.browser = api;
     try {
       const { Agent } = await import(`../src/${build}/src/agent/agent.js`);
@@ -187,7 +192,8 @@ for (const build of ['chrome', 'firefox']) {
       agent._currentUrl = async () => pageUrl;
       const asked = stubPageTextReadings(agent, (kind, item) => (kind === 'control_effect' ? read(item.text) : null));
       const first = await agent._detectLikelySubmitAction(1, 'click', { selector: '#t' });
-      assert.equal(first.mutationKind, 'delete');
+      assert.equal(first?.mutationKind, 'delete', 'The promise API must return the detected mutation');
+      assert.equal(callbackAliasCalls, 0, 'Probe a control once per pass');
       assert.deepEqual(passes.map(item => item.pass), ['collect', 'final']);
       assert.deepEqual(passes[1].readings, { Törlés: 'delete_one' });
       assert.deepEqual(asked.map(item => [item.kind, item.text]), [['control_effect', 'Törlés']]);
@@ -203,7 +209,14 @@ for (const build of ['chrome', 'firefox']) {
       passes.length = 0;
       const unread = await blind._detectLikelySubmitAction(1, 'click', { selector: '#t' });
       assert.equal(unread.resolvedOrdinaryActivationTarget, true);
+      assert.notEqual(unread.isSubmit, true, 'An ordinary activation cannot establish a submit');
       assert.deepEqual(passes.map(item => item.pass), ['collect', 'final']);
+      if (build === 'firefox') {
+        delete globalThis.chrome.scripting;
+        delete api.scripting;
+        const legacy = await agent._detectLikelySubmitAction(1, 'click', { selector: '#t' });
+        assert.equal(legacy?.mutationKind, 'delete', 'Firefox tabs.executeScript remains supported');
+      }
     } finally {
       globalThis.chrome = original.chrome;
       globalThis.browser = original.browser;

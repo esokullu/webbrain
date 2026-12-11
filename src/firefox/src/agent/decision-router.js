@@ -57,6 +57,46 @@ function normalizePurpose(value) {
   return String(value || '').normalize('NFKC').trim().toLocaleLowerCase().replace(/\s+/g, ' ');
 }
 
+// These candidates let the judge inspect exact user literals on its first
+// request. Every clause must account for one field on the complete form.
+// Additional instructions, ambiguous prose or overlapping labels go to the
+// normal value preparer. An explicit no-submit suffix never adds an action.
+function explicitFormValues(task, fields) {
+  if (task !== boundedSystemOneText(redactSystemOneText(task), 4000)) return [];
+  const body = task.trim().replace(/(?:[.;,\n]|\s+and\s+)\s*(?:leave (?:this |the )?form unsubmitted|(?:do not|don't) submit(?: (?:this |the )?form)?|keep (?:this |the )?form open|formu gönderme)[.!]?$/iu, '');
+  const clauses = body.split(/[,;\n]\s*(?:(?:and|ve)\s+)?|\s+(?:and|ve)\s+/iu).map(c => c.trim());
+  if (clauses.length !== fields.length || clauses.some(c => !c)) return [];
+  const used = new Set();
+  const values = [];
+  for (const field of fields) {
+    const label = field.name.trim().replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    const target = `(?:(?:the|my)\\s+)?${label}(?:\\s+field)?`;
+    const verb = '(?:(?:please\\s+)?(?:put|enter|set|use|type|write|fill(?:\\s+in)?)\\s+)?';
+    const after = new RegExp(`^${verb}${target}(?:\\s*[:=]\\s*|\\s+(?:(?:with|to|is|as)\\s+)?)(.+)$`, 'iu');
+    const before = new RegExp(`^${verb}(.+)\\s+(?:in|into|for|as)\\s+${target}\\.?$`, 'iu');
+    const matches = clauses.map((c, index) => ({ index, raw: (after.exec(c) || before.exec(c))?.[1] }))
+      .filter(m => m.raw != null);
+    if (matches.length !== 1 || used.has(matches[0].index)) return [];
+    const { index, raw } = matches[0];
+    used.add(index);
+    const quoted = /^(?:"([^"\\]+)"|'([^'\\]+)')\.?$/u.exec(raw);
+    const text = quoted ? (quoted[1] ?? quoted[2]) : raw;
+    if (!text.trim() || text.length > 3000) return [];
+    if (!quoted && !isPlainFormLiteral(text)) return [];
+    values.push({ purpose: field.name, text });
+  }
+  return values;
+}
+
+function isPlainFormLiteral(text) {
+  if (!/^[\p{L}\p{N}][\p{L}\p{M}\p{N}._@+'’-]*(?: [\p{L}\p{N}][\p{L}\p{M}\p{N}._@+'’-]*){0,5}$/u.test(text)
+      || /\.(?:\s|$)/u.test(text)) return false;
+  const reference = /^(?:a|an|the|this|that|bir|bu|şu)\s/iu.test(text)
+    || /(?:^|\s)(?:my|your|our|their|today(?:['’]s)?|yesterday(?:['’]s)?|tomorrow(?:['’]s)?|now|current|existing|previous|prior|same|above|below|default|copy|generate|compose|summari[sz]e|write|benim|bugün|bugünkü|mevcut|önceki|aynı|oluştur|özetle)(?:\s|$)/iu.test(text);
+  const instruction = /(?:^|\s)(?:if|unless|when|only|otherwise|until|after|before|except|instead|provided|assuming|then|but|also|without|or|not|never|no|skip|leave|blank|empty|unchanged|don['’]t|do|should|would|must|maybe|submit|send|click|eğer|şayet|ancak|sadece|ise|olursa|sonra|ama|hariç|veya|boş|değil)(?:\s|$)/iu.test(text);
+  return !reference && !instruction;
+}
+
 // AX links can be relative, protocol-relative or query-only.
 function decisionLink(href, baseUrl) {
   if (!href) return '';
@@ -76,6 +116,7 @@ export function buildV50AxDecisionRequest({
   capabilities = null,
   recentActions = [],
   literalValues = [],
+  offerWholeForm = false,
 } = {}) {
   if (!snapshot || snapshot.hasSensitiveControls === true || !Array.isArray(snapshot.controls) || !snapshot.documentToken || !snapshot.structure) {
     return null;
@@ -89,6 +130,12 @@ export function buildV50AxDecisionRequest({
   const memoryLimit = legacyBudget ? 400 : 1500;
 
   const pageUrl = page.url || snapshot.pageUrl;
+  const fillFields = snapshot.controls.filter(c => !c.disabled && c.kinds?.includes('fill'));
+  const completeForm = offerWholeForm && !literalValues?.length && !snapshot.hasMore
+    && snapshot.controls.length === snapshot.totalControlsSeen && fillFields.length >= 2 && fillFields.length <= 10
+    && fillFields[0].form && fillFields.every(c => c.form === fillFields[0].form && c.name && !c.sensitive
+      && snapshot.controls.filter(other => normalizePurpose(other.name) === normalizePurpose(c.name)).length === 1);
+  const explicitValues = completeForm ? explicitFormValues(task, fillFields) : [];
   // The AX reader escapes quotes and may cut the excerpt inside a link.
   const excerpt = String(snapshot.textExcerpt || '').replace(
     /\bhref="((?:\\.|[^"\\\n])*)"?/g,
@@ -110,8 +157,9 @@ export function buildV50AxDecisionRequest({
       }
     }
 
+    const values = explicitValues.length && controls.length === snapshot.controls.length ? explicitValues : literalValues;
     boundedLiterals = controls.some(c => !c.disabled && c.kinds?.includes('fill'))
-      ? (Array.isArray(literalValues) ? literalValues : []).slice(0, 10).filter(v => typeof v?.text === 'string' && v.text.length <= 3000 && typeof v?.purpose === 'string')
+      ? (Array.isArray(values) ? values : []).slice(0, 10).filter(v => typeof v?.text === 'string' && v.text.length <= 3000 && typeof v?.purpose === 'string')
       : [];
 
     state = {
@@ -156,11 +204,18 @@ export function buildV50AxDecisionRequest({
   const fillTargets = targetsByKind('fill');
   const checkTargets = targetsByKind('check');
   const allTargets = { ...clickTargets, ...fillTargets, ...checkTargets };
+  // The same target question confirms the complete form independently of
+  // the judge's per-value mappings.
+  const wholeForm = explicitValues.length > 0 && controls.length === snapshot.controls.length;
 
   const actionCriteria = {
     ...(Object.keys(clickTargets).length ? { click_ax: 'Click a visible link, button, tab, or submit control.' } : {}),
-    ...(Object.keys(fillTargets).length ? { set_field: 'Fill one observed text field required by the task. Literal values can be prepared right after selection.' } : {}),
-    ...(Object.keys(fillTargets).length >= 2 ? { browser_batch: 'Fill multiple independent fields required by the task in one batch. Values can be prepared right after selection.' } : {}),
+    ...(Object.keys(fillTargets).length ? { set_field: wholeForm
+      ? 'Exactly one observed text field needs a new value now. Choose its target.'
+      : 'Fill one observed text field required by the task. Literal values can be prepared right after selection.' } : {}),
+    ...(Object.keys(fillTargets).length >= 2 ? { browser_batch: wholeForm
+      ? 'Two or more independent observed fields need values requested by the user. Fill them in one batch.'
+      : 'Fill multiple independent fields required by the task in one batch. Values can be prepared right after selection.' } : {}),
     ...(Object.keys(options).length ? { select_option: 'Choose an option in a native <select> element.' } : {}),
     ...(Object.keys(checkTargets).length ? { set_checked: 'Set a checkbox or switch state.' } : {}),
     scroll: 'Scroll viewport to reveal more page controls or content.',
@@ -176,7 +231,10 @@ export function buildV50AxDecisionRequest({
       actionCriteria,
     ),
     ...(Object.keys(allTargets).length ? {
-      target: choiceQ('If action targets a control (click_ax, set_field, set_checked), select its ref_id.', { ...NONE, ...allTargets }),
+      target: choiceQ(wholeForm
+        ? 'For a single control action select its ref_id. For browser_batch choose all_form_fields only if the user supplied a value for every enabled text field and requested filling them all independently now. For a subset, exceptions, dependent fields or uncertainty choose none.'
+        : 'If action targets a control (click_ax, set_field, set_checked), select its ref_id.',
+        { ...NONE, ...allTargets, ...(wholeForm ? { all_form_fields: 'Every enabled text field on this form is requested now.' } : {}) }),
     } : {}),
     ...(Object.keys(checkTargets).length ? {
       check_state: choiceQ('If action is set_checked, choose desired boolean state.', { checked: 'Checked', unchecked: 'Unchecked' }),
@@ -201,7 +259,9 @@ export function buildV50AxDecisionRequest({
 
   boundedLiterals.forEach((_v, i) => {
     questions[`value_${i}`] = choiceQ(
-      `Map literal state.values[${i}] to an independent fill control, or none.`,
+      wholeForm
+        ? `Map state.values[${i}] to its requested independent fill control. Choose none for an uncertain, excluded, dependent or already correct field. Confirm only an exact user-supplied literal. Choose none for a reference or a request to compose, look up or calculate a value.`
+        : `Map literal state.values[${i}] to an independent fill control, or none.`,
       { ...NONE, ...fillTargets },
     );
   });
@@ -212,8 +272,17 @@ export function buildV50AxDecisionRequest({
     controls,
     options,
     values: boundedLiterals,
+    wholeFormRefs: wholeForm ? fillFields.map(c => c.ref) : [],
     maxBytes,
   };
+}
+
+export function approvedExplicitForm(request, answers) {
+  return !!request.wholeFormRefs.length
+    && confidentChoice(answers?.action, V50_ACTION_THRESHOLD) === 'browser_batch'
+    && confidentChoice(answers?.target, V50_ACTION_THRESHOLD) === 'all_form_fields'
+    && request.wholeFormRefs.every((ref, i) =>
+      confidentChoice(answers?.[`value_${i}`], V50_ACTION_THRESHOLD) === ref);
 }
 
 function pickEscalation(answers, fallbackReason) {
@@ -320,6 +389,9 @@ export function decideV50AxStep({
   }
 
   if (pickAction === 'set_field' || pickAction === 'browser_batch') {
+    if (request?.wholeFormRefs?.length && !approvedExplicitForm(request, answers)) {
+      return escalate(STAGE2_ESCALATIONS.LLM_COMPOSE_VALUES, 'explicit_field_mapping_unconfirmed');
+    }
     const values = Array.isArray(request?.values) && request.values.length ? request.values : (Array.isArray(literalValues) ? literalValues : []);
     if (!values.length) {
       return escalate(STAGE2_ESCALATIONS.LLM_COMPOSE_VALUES, 'compose_field_value');
@@ -351,9 +423,7 @@ export function decideV50AxStep({
       if (!pickTarget || !mapped.has(pickTarget)) {
         return escalate(STAGE2_ESCALATIONS.LLM_COMPOSE_VALUES, 'missing_field_value');
       }
-      const primary = mapped.get(pickTarget);
-      const rest = [...mapped].filter(([ref]) => ref !== pickTarget).map(([, c]) => c);
-      return { kind: 'tools', calls: [primary, ...rest] };
+      return { kind: 'tools', calls: [mapped.get(pickTarget)] };
     }
 
     // browser_batch multi-fill requires >= 2 distinct mapped literal fields, batch allowance, and tier limit >= 2.
@@ -366,6 +436,7 @@ export function decideV50AxStep({
       return { kind: 'tools', calls: list };
     }
     if (list.length < 2) {
+      if (request?.wholeFormRefs?.length && list.length === 1) return { kind: 'tools', calls: list };
       return escalate(STAGE2_ESCALATIONS.LLM_COMPOSE_VALUES, 'insufficient_batch_fields');
     }
     const batchCalls = [];

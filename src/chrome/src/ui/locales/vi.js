@@ -6,6 +6,17 @@ import { getApocalypseModeCopy } from './apocalypse-copy.mjs';
 import { getEmergencyBoxCopy } from './emergency-copy.mjs';
 
 export default {
+  "sp.guard_supervision.notice": "WebBrain đã dừng sau nhiều lần các bước kiểm tra an toàn chặn thao tác. Bạn có thể giảm số lần kiểm tra trong phần giám sát tác nhân của Cài đặt. Hãy xem lại kết quả trước khi thử lại. Thay đổi có hiệu lực từ lần chạy tiếp theo. Quyền của trang web vẫn được áp dụng.",
+  "sp.guard_supervision.settings": "Mở cài đặt giám sát tác nhân",
+  "sp.providers.compass_left": "Tuần này còn {pct}%",
+  "sp.decision_backbone.button": "Ưu tiên mô hình ra quyết định đã tắt",
+  "sp.decision_backbone.button_on": "Ưu tiên mô hình ra quyết định đã bật",
+  "sp.decision_backbone.unavailable": "Cài đặt hiện tại không cho phép dùng mô hình ra quyết định cho các bước trên trình duyệt",
+  "sp.decision_backbone.popover_title": "Ưu tiên mô hình ra quyết định",
+  "sp.decision_backbone.popover_body": "Dùng mô hình ra quyết định trước cho các bước được hỗ trợ trên trình duyệt. Mô hình chính xử lý các bước chưa chắc chắn. Có thể dùng tính năng này với Compass hoặc sau khi cấu hình mô hình ra quyết định cho trình duyệt.",
+  "st.providers.compass_usage": "Hạn mức Compass hằng tuần: còn {pct}%",
+  "st.providers.compass_resets": "Đặt lại lúc {time}",
+  "st.providers.compass_signup": "Đăng ký để tăng hạn mức",
   "st.display.action_guards.label": "Áp dụng kiểm tra hành động",
   "st.display.action_guards.desc": "Kiểm tra người nhận và các hành động quan trọng trước khi thực hiện. Khi tắt, mô hình quyết định việc gửi, thử lại, xóa hoặc đăng. Quyền của trang web vẫn được áp dụng. Có hiệu lực từ lần chạy tiếp theo.",
   'st.providers.title': 'Tên nhà cung cấp',

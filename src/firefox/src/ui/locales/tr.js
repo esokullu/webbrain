@@ -8,6 +8,13 @@ import { getApocalypseModeCopy } from './apocalypse-copy.mjs';
 import { getEmergencyBoxCopy } from './emergency-copy.mjs';
 
 export default {
+  "sp.guard_supervision.notice": "Güvenlik denetimleri art arda birkaç işlemi engellediği için WebBrain durdu. Denetim sayısını Ayarlar’daki Ajan gözetimi bölümünden azaltabilirsiniz. Yeniden denemeden önce sonucu inceleyin. Değişiklikler bir sonraki çalıştırmada geçerli olur. Site izinleri geçerliliğini korur.",
+  "sp.guard_supervision.settings": "Ajan gözetimi ayarlarını aç",
+  "sp.decision_backbone.button": "Karar modeline öncelik ver – kapalı",
+  "sp.decision_backbone.button_on": "Karar modeline öncelik ver – açık",
+  "sp.decision_backbone.unavailable": "Geçerli ayarlarla tarayıcı adımları için karar modeli kullanılamıyor",
+  "sp.decision_backbone.popover_title": "Karar modeline öncelik ver",
+  "sp.decision_backbone.popover_body": "Desteklenen tarayıcı adımlarında önce karar modeli kullanılır. Kararın belirsiz olduğu adımları ana model üstlenir. Bu özellik Compass ile veya tarayıcı için bir karar modeli yapılandırıldığında kullanılabilir.",
   "st.display.action_guards.label": "Eylem denetimlerini uygula",
   "st.display.action_guards.desc": "İşlemden önce alıcıyı ve önemli eylemleri denetler. Kapatırsanız gönderme, yeniden deneme, silme ve yayımlama kararını model verir. Site izinleri geçerlidir. Sonraki görevde uygulanır.",
   'st.providers.title': 'Sağlayıcı adı',

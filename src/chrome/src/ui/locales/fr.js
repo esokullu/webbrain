@@ -8,6 +8,17 @@ import { getApocalypseModeCopy } from './apocalypse-copy.mjs';
 import { getEmergencyBoxCopy } from './emergency-copy.mjs';
 
 export default {
+  "sp.guard_supervision.notice": "WebBrain s’est arrêté après plusieurs refus des contrôles de sécurité. Dans les paramètres de supervision de l’agent, vous pouvez réduire le nombre de contrôles. Vérifiez le résultat avant de réessayer. Les changements prennent effet à la prochaine exécution. Les autorisations des sites restent en vigueur.",
+  "sp.guard_supervision.settings": "Ouvrir les paramètres de supervision de l’agent",
+  "sp.providers.compass_left": "Il reste {pct} % cette semaine",
+  "sp.decision_backbone.button": "Priorité au modèle de décision désactivée",
+  "sp.decision_backbone.button_on": "Priorité au modèle de décision activée",
+  "sp.decision_backbone.unavailable": "Les décisions de navigation sont indisponibles avec les paramètres actuels",
+  "sp.decision_backbone.popover_title": "Priorité au modèle de décision",
+  "sp.decision_backbone.popover_body": "Le modèle de décision intervient en premier pour les étapes de navigation prises en charge. Le modèle principal gère les étapes incertaines. Disponible avec Compass ou un modèle de décision configuré pour le navigateur.",
+  "st.providers.compass_usage": "Quota hebdomadaire Compass : il reste {pct} %",
+  "st.providers.compass_resets": "Réinitialisation à {time}",
+  "st.providers.compass_signup": "S’inscrire pour augmenter le quota",
   "st.display.action_guards.label": "Appliquer les contrôles des actions",
   "st.display.action_guards.desc": "Vérifie le destinataire et les actions importantes avant leur exécution. Si cette option est désactivée, le modèle décide quand envoyer, réessayer, supprimer ou publier. Les autorisations du site restent en vigueur. Prend effet à la prochaine exécution.",
   'st.providers.title': 'Nom du fournisseur',

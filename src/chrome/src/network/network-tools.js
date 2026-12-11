@@ -2559,6 +2559,10 @@ export async function researchUrl(url, opts = {}) {
           };
           timer = setTimeout(() => reject(new Error(`research_url timeout after ${timeoutMs}ms`)), timeoutMs);
           chrome.tabs.onUpdated.addListener(listener);
+          // The page can finish between tabs.create resolving and registration.
+          chrome.tabs.get(tabId).then(tab => {
+            if (tab?.status === 'complete' && tab.url && tab.url !== 'about:blank') resolve();
+          }, reject);
         }));
       } finally {
         clearTimeout(timer);

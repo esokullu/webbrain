@@ -8,6 +8,17 @@ import { getApocalypseModeCopy } from './apocalypse-copy.mjs';
 import { getEmergencyBoxCopy } from './emergency-copy.mjs';
 
 export default {
+  "sp.guard_supervision.notice": "WebBrain se ha detenido porque las comprobaciones de seguridad han rechazado varias acciones. En «Supervisión del agente», dentro de Ajustes, puedes reducir las comprobaciones. Revisa el resultado antes de volver a intentarlo. Los cambios se aplican a la siguiente ejecución. Los permisos del sitio siguen vigentes.",
+  "sp.guard_supervision.settings": "Abrir los ajustes de supervisión del agente",
+  "sp.providers.compass_left": "Queda un {pct} % esta semana",
+  "sp.decision_backbone.button": "Prioridad del modelo de decisión desactivada",
+  "sp.decision_backbone.button_on": "Prioridad del modelo de decisión activada",
+  "sp.decision_backbone.unavailable": "Las decisiones del navegador no están disponibles con los ajustes actuales",
+  "sp.decision_backbone.popover_title": "Prioridad del modelo de decisión",
+  "sp.decision_backbone.popover_body": "Usa primero el modelo de decisión para los pasos del navegador compatibles. El modelo principal se encarga de los pasos dudosos. Disponible con Compass o con un modelo de decisión configurado para el navegador.",
+  "st.providers.compass_usage": "Cupo semanal de Compass: queda un {pct} %",
+  "st.providers.compass_resets": "Se restablece {time}",
+  "st.providers.compass_signup": "Regístrate para ampliar el cupo",
   "st.display.action_guards.label": "Aplicar controles de acciones",
   "st.display.action_guards.desc": "Comprueba el destinatario y las acciones importantes antes de actuar. Si se desactiva, el modelo decide si envía, reintenta, elimina o publica. Los permisos del sitio siguen vigentes. Se aplica a la próxima ejecución.",
   'st.providers.title': 'Nombre del proveedor',

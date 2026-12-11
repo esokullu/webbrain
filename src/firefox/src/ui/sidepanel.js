@@ -1,3 +1,4 @@
+import { DECISION_SETTINGS_KEYS, browserDecisionBackboneRequested, decisionFeatureEnabled, resolveDecisionConfig } from '../agent/decision-config.js';
 import { historyRecoveryMetadata } from '../chat-history-recovery.js';
 import { renderPageFeedbackNote } from './page-feedback-ui.js';
 import { appendGeneratedMedia, restoreGeneratedMedia } from './generated-media-view.js';
@@ -1843,6 +1844,7 @@ function updatesContainStoreReviewFailure(updates) {
   return runUiUpdatesForCurrentTask(updates).some((u) => (
     u?.type === 'error' || u?.type === 'quota' ||
     (u?.type === 'run_status' && ['persistence_degraded', 'cancelled', 'stopped'].includes(u?.data?.status)) ||
+    (u?.type === 'run_status' && u?.data?.reason === 'ask_done' && ['partial', 'failed'].includes(u.data.status)) ||
     u?.type === 'attachment_rejected' ||
     u?.type === 'max_steps_reached' ||
     u?.error ||
@@ -2448,62 +2450,53 @@ composerModePickerReady = true;
 renderPermissionGateControl();
 renderComposerModePicker();
 
-// --- Decision-model backbone switch (the lightning bolt left of the "!") ---
-// V50 makes the decision model the backbone for each browser step, but it is
-// optional: when this is off the agent keeps the older, stable method even with
-// Compass. It is always off by default and can only be turned on while a managed
-// WebBrain / WebBrain Compass provider is selected. The choice is stored under
-// V50_DECISION_BACKBONE_KEY; background.js reads it into runOptions.v50AxRouter
-// for every chat, so an off switch forces the standard path.
+// The lightning switch follows the browser-decision feature selected in Settings.
 const V50_DECISION_BACKBONE_KEY = 'v50DecisionBackbone';
-const V50_DECISION_BACKBONE_PROVIDERS = ['webbrain_cloud', 'webbrain_cloud_max'];
+const decisionBackboneKeys = [...DECISION_SETTINGS_KEYS, V50_DECISION_BACKBONE_KEY, 'strictSecretMode'];
 const decisionBackboneBtn = document.getElementById('btn-decision-backbone');
-let decisionBackboneActive = false;
+let decisionBackboneRevision = 0;
 
-function decisionBackboneAvailable() {
-  return V50_DECISION_BACKBONE_PROVIDERS.includes(selectedProviderId);
-}
-
-function renderDecisionBackboneControl() {
+async function renderDecisionBackboneControl() {
   if (!decisionBackboneBtn) return;
-  const available = decisionBackboneAvailable();
-  // Leaving a managed provider drops the backbone back to the stable method.
-  if (!available && decisionBackboneActive) {
-    decisionBackboneActive = false;
-    void browser.storage.local.set({ [V50_DECISION_BACKBONE_KEY]: false }).catch(() => {});
-  }
-  decisionBackboneBtn.classList.toggle('is-active', decisionBackboneActive);
-  decisionBackboneBtn.setAttribute('aria-pressed', String(decisionBackboneActive));
+  const revision = ++decisionBackboneRevision;
+  decisionBackboneBtn.disabled = true;
+  const source = providerPickerSourceById.get(selectedProviderId) || selectedProviderId;
+  const managed = ['webbrain_cloud', 'webbrain_cloud_max'].includes(source);
+  let available = false;
+  let active = false;
+  try {
+    const stored = await browser.storage.local.get(decisionBackboneKeys);
+    // Auto's on-device checks do not include browser actions. Explicit On and
+    // managed Auto use the same browser capability resolver as the agent.
+    const config = resolveDecisionConfig(stored, managed ? {} : null, { feature: 'browser' });
+    available = !stored.strictSecretMode && decisionFeatureEnabled(config, 'browser')
+      && (config.local || navigator.onLine !== false);
+    active = available && browserDecisionBackboneRequested(stored);
+  } catch { /* Missing storage or an invalid endpoint leaves the switch disabled. */ }
+  if (revision !== decisionBackboneRevision) return;
+  decisionBackboneBtn.classList.toggle('is-active', active);
+  decisionBackboneBtn.setAttribute('aria-pressed', String(active));
   decisionBackboneBtn.disabled = !available;
-  const key = decisionBackboneActive ? 'sp.decision_backbone.button_on' : 'sp.decision_backbone.button';
-  const base = t(key);
+  const base = t(active ? 'sp.decision_backbone.button_on' : 'sp.decision_backbone.button');
   const label = available ? base : `${base} — ${t('sp.decision_backbone.unavailable')}`;
   decisionBackboneBtn.title = label;
   decisionBackboneBtn.setAttribute('aria-label', label);
 }
 
 decisionBackboneBtn?.addEventListener('click', async () => {
-  if (!decisionBackboneAvailable()) return;
-  decisionBackboneActive = !decisionBackboneActive;
-  try {
-    await browser.storage.local.set({ [V50_DECISION_BACKBONE_KEY]: decisionBackboneActive });
-  } catch {
-    decisionBackboneActive = !decisionBackboneActive;
-  }
-  renderDecisionBackboneControl();
-});
-
-browser.storage.local.get(V50_DECISION_BACKBONE_KEY).then((stored) => {
-  decisionBackboneActive = stored?.[V50_DECISION_BACKBONE_KEY] === true;
-  renderDecisionBackboneControl();
+  if (decisionBackboneBtn.disabled) return;
+  const active = decisionBackboneBtn.getAttribute('aria-pressed') !== 'true';
+  decisionBackboneBtn.disabled = true;
+  try { await browser.storage.local.set({ [V50_DECISION_BACKBONE_KEY]: active }); }
+  catch { /* Render the persisted choice if the write failed. */ }
+  await renderDecisionBackboneControl();
 });
 
 browser.storage.onChanged.addListener((changes, area) => {
-  if (area !== 'local' || !(V50_DECISION_BACKBONE_KEY in changes)) return;
-  decisionBackboneActive = changes[V50_DECISION_BACKBONE_KEY].newValue === true;
-  renderDecisionBackboneControl();
+  if (area === 'local' && decisionBackboneKeys.some(key => key in changes)) void renderDecisionBackboneControl();
 });
-
+window.addEventListener('online', renderDecisionBackboneControl);
+window.addEventListener('offline', renderDecisionBackboneControl);
 renderDecisionBackboneControl();
 
 // An automatically routed run that is acting in the visible tab.
@@ -6141,7 +6134,7 @@ async function restoreActiveRunState(tabId = currentTabId) {
 }
 
 function isTerminalRunUiStatus(status) {
-  return ['completed', 'stopped', 'failed', 'cancelled', 'clarification_required'].includes(String(status || ''));
+  return ['completed', 'partial', 'stopped', 'failed', 'cancelled', 'clarification_required'].includes(String(status || ''));
 }
 
 /**
@@ -6502,7 +6495,7 @@ async function applyActiveRunState(numericTabId, state, { shouldContinue = () =>
     const restoredAllowanceCardMissing = (!!parseCostAllowanceError(runUi?.finalContent)
       && !currentAssistantEl?.querySelector('.cost-allowance-error'))
       || (runUi?.quota?.code === 'webbrain_cloud_free_tier_exceeded' && !currentAssistantEl?.querySelector('.compass-quota'));
-    if (runUi && ['completed', 'stopped', 'failed', 'cancelled', 'clarification_required'].includes(runUi.status)
+    if (runUi && ['completed', 'partial', 'stopped', 'failed', 'cancelled', 'clarification_required'].includes(runUi.status)
         && (Number(currentAssistantEl?.dataset.lastRenderedSeq || 0) < Number(runUi.seq || 0)
           || restoredAllowanceCardMissing)) {
       handleAgentUpdateMessage({
@@ -6511,6 +6504,7 @@ async function applyActiveRunState(numericTabId, state, { shouldContinue = () =>
         restored: true,
         data: {
           status: runUi.status,
+          ...(runUi.askOutcome ? { askOutcome: runUi.askOutcome } : {}),
           finalContent: runUi.finalContent,
           quota: runUi.quota || null,
           submittedTurnDurable: state?.submittedTurnDurable === true,
@@ -10692,7 +10686,7 @@ async function sendMessage(extraChatParams = {}) {
         }
         addMessageCopyButton(assistantEl);
       } else if (textEl && (getStreamedAssistantText(textEl) === String(res.content)
-          || (textEl.dataset.responseIncomplete === 'true' && isSuccessfulAskCompletion(modeForSend, res)))) {
+          || (textEl.dataset.responseIncomplete === 'true' && (res.askOutcome || isSuccessfulAskCompletion(modeForSend, res))))) {
         renderAssistantTextUpdate(assistantEl, res.content);
       } else if (textEl && !textEl.textContent.trim()) {
         if (!renderCostAllowanceError(textEl, res.content, modeForSend, {
@@ -11431,7 +11425,7 @@ function handleAgentUpdateMessage(msg) {
           }
           addMessageCopyButton(currentAssistantEl);
         } else if (textEl && (hasStreamedText
-            || (data.status === 'completed' && textEl.dataset.responseIncomplete === 'true'))) {
+            || ((data.status === 'completed' || data.askOutcome) && textEl.dataset.responseIncomplete === 'true'))) {
           // Background/restored runs do not necessarily reach the local
           // sendRunWithReconnect response handler. Finalize their lightweight
           // live Markdown here, cancelling any queued frame and enabling the

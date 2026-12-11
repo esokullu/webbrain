@@ -17,6 +17,7 @@ import {
   V50_ACTION_THRESHOLD,
   STAGE2_ESCALATIONS,
   buildV50AxDecisionRequest,
+  approvedExplicitForm,
   classifyStage2Escalation,
   decideV50AxStep,
 } from './decision-router.js';
@@ -7200,6 +7201,19 @@ export class Agent extends LoopDetector {
         : !!subject.resourceUrl && entry.resourceUrl === subject.resourceUrl)) || null;
   }
 
+  // The item-specific human confirmation also covers its native final button.
+  // Generic submissions and a model-only deletion decision still ask as usual.
+  _userConfirmedNativeDeletion(tabId, name, args, detected) {
+    const guard = this._planExecutionGuards.get(tabId);
+    const approved = guard?.resourceMutationAuthorization;
+    if (!approved?.userConfirmed || !detected?.nativeDeletionConfirmation || detected.mutationKind !== 'delete'
+        || !detected.actionResource?.complete || detected.actionResource.nativeAdapter !== 'mastodon'
+        || !guard.enabled || guard.taskKey !== approved.taskKey || guard.taskKey !== this._progressTaskKeyHash(tabId)
+        || this._checkAbort(tabId) || this._hasPendingSteering(tabId) || this._hasUnvalidatedSteering(tabId)) return false;
+    return approved.key === this._resourceMutationActionKey(tabId, name, args, detected)
+      && approved.authorityKey === this._resourceMutationRequestContext(this.conversations.get(tabId) || []).key;
+  }
+
   // The platform a post or form belongs to, named by the site it was made on:
   // X and Bluesky as their account identities name them, any other site by the
   // last two labels of its host. Hosts that share them count as one site, so
@@ -7873,7 +7887,7 @@ export class Agent extends LoopDetector {
         return blocked('deletion_declined', 'The user chose not to delete this item, so it was not deleted. Do not try to delete it again; continue with the rest of the task and report that it was not deleted.', { retryable: false });
       }
       if (decision?.approved === true) {
-        guard.resourceMutationAuthorization = { key, taskKey: guard.taskKey, authorityKey: authority.key, deletion: true };
+        guard.resourceMutationAuthorization = { key, taskKey: guard.taskKey, authorityKey: authority.key, deletion: true, userConfirmed: true };
         return null;
       }
       const guidance = {
@@ -8169,8 +8183,14 @@ export class Agent extends LoopDetector {
 
   _offerFailureRecovery(tabId, details, onUpdate) {
     if (this._checkAbort(tabId) || this._hasPendingSteering(tabId)) return null;
-    const binding = this._failureRecoveryBinding(tabId);
     const recoveryId = 'recovery_' + secureRandomBase36Token(24);
+    if (details.retryMode === null) {
+      this._failureRecovery.clear(tabId);
+      // Retain provider diagnostics for the panel without registering a retry.
+      onUpdate?.('failure_recovery', { recoveryId, ...details });
+      return null;
+    }
+    const binding = this._failureRecoveryBinding(tabId);
     const feedbackRun = this._pageFeedbackRuns?.get(tabId);
     const monitoringPage = details.stage === 'action_preparation' && details.code === 'action_context_unverified'
       && this._isActionMode(this._effectiveRunMode(tabId)) && feedbackRun?.frames.get(0)?.token
@@ -10091,14 +10111,18 @@ export class Agent extends LoopDetector {
     diag.model = provider.model || provider.config?.model || null;
     try {
       const messages = semanticDecisionMessages(kind, trusted, data, text => this._wrapUntrusted('read_page', text));
-      const semanticBudget = 400;
-      const response = await withCompletionTimeout(async completionSignal => {
-        await Promise.resolve();
-        this._throwIfAborted(completionSignal);
-        return this._chatSemanticNoThink(provider, messages, { maxTokens: semanticBudget, signal: completionSignal },
-          this.currentCostState.get(tabId) || null, { tabId, generationName: `semantic_${kind}` });
+      const reply = await withCompletionTimeout(async completionSignal => {
+        const ask = async maxTokens => {
+          this._throwIfAborted(completionSignal);
+          const response = await this._chatSemanticNoThink(provider, messages, { maxTokens, signal: completionSignal },
+            this.currentCostState.get(tabId) || null, { tabId, generationName: `semantic_${kind}` });
+          return this._semanticReply(response, maxTokens);
+        };
+        const first = await ask(400);
+        // A reasoning model can spend its entire budget before emitting the route.
+        if (kind === 'run_mode' && first.failure === 'output_limit' && !first.content.trim()) return ask(1200);
+        return first;
       }, runSignal, 10000);
-      const reply = this._semanticReply(response, semanticBudget);
       const accepted = reply.answer ? acceptSemanticAnswer(kind, reply.answer, trusted) : null;
       Object.assign(diag, {
         mainModel: accepted ? 'answered' : 'rejected',
@@ -10515,7 +10539,9 @@ export class Agent extends LoopDetector {
         if (distinctUrls.size >= 2) break;
       } catch { /* Ignore malformed URLs in the request. */ }
     }
-    if (distinctUrls.size < 2) return '';
+    if (distinctUrls.size < 2) {
+      return `If you discover independent source URLs needed for the user's request, issue read-only ${readTools.join(' or ')} calls together in the same turn. Wait for a result when it determines the next URL.`;
+    }
     return `Read the independent URLs in the user's request in parallel. Issue read-only ${readTools.join(' or ')} calls for those URLs in the same turn.`;
   }
 
@@ -10628,7 +10654,7 @@ export class Agent extends LoopDetector {
         return null;
       };
 
-      const frame = await this._visionLatestDecisionFrame?.(tabId, capabilities, { viewportOnly: true });
+      const frame = await this._visionLatestDecisionFrame?.(tabId, capabilities, { viewportOnly: true, forOverlay: true });
       if (!current()) return null;
       if (!frame) return fallback('no_decision_frame', STAGE2_ESCALATIONS.LLM_COORDINATE_TARGET);
 
@@ -10757,10 +10783,8 @@ export class Agent extends LoopDetector {
   async _maybeJevFastTurn(tabId, task, messages, mode, allowed, provider, costState, runOptions = {}, recovery = null) {
     const priorSession = this._jevSessions?.get(tabId);
     if (priorSession) priorSession.lastEscalation = null;
-    // The decision model is the backbone only while the composer's lightning
-    // switch is on. Off (the default) skips the whole fast decision turn, so the
-    // main model drives each step — the older, stable method, even with Compass.
-    // An unset flag (workflows, cloud, scheduled runs) keeps the provider default.
+    // Manual runs use the composer preference or the explicit browser decision
+    // setting. An unset flag (workflows, cloud, scheduled runs) keeps the provider default.
     if (runOptions.v50AxRouter === false) return null;
     if (this._visionRunState(tabId, mode).active) {
       return await this._maybeV50VisionDecisionTurn(tabId, task, messages, mode, allowed, provider, costState, runOptions, recovery);
@@ -10817,11 +10841,15 @@ export class Agent extends LoopDetector {
         && runOptions.v50AxRouter !== false
         && ((Number(capabilities?.maxTextBytes) || 0) >= 50_000 || runOptions.v50AxRouter === true);
 
-      const judge = req => this.evaluateSystemOne(tabId, createSystemOneJudge({ timeoutMs: 1000, maxRetries: 0 }), {
+      // A rich AX request carries several choices. Give cloud decision servers
+      // time for the network round trip before escalating to the active model.
+      const cloudAx = useV50AxRouter && ['compass', 'typesafe', 'openrouter'].includes(settings.decisionConfig.provider);
+      const judge = req => this.evaluateSystemOne(tabId, createSystemOneJudge({ timeoutMs: cloudAx ? 1500 : 1000, maxRetries: 0 }), {
         config: settings.decisionConfig, apiKey: settings.typesafeApiKey, state: req.state, questions: req.questions, signal: this._runAbortSignal(tabId),
       }, context);
 
       if (useV50AxRouter) {
+        const authoredTask = messages.findLast(m => m.role === 'user' && typeof m.webbrainUserAuthoredText === 'string')?.webbrainUserAuthoredText;
         let request = buildV50AxDecisionRequest({
           task: taskText,
           page: { url: session.snapshot.pageUrl, title: session.snapshot.pageTitle },
@@ -10829,12 +10857,14 @@ export class Agent extends LoopDetector {
           capabilities,
           recentActions: session.recentActions,
           literalValues: cached,
+          offerWholeForm: task === authoredTask && task === taskText && allowed.has('set_field') && allowed.has('browser_batch'),
         });
         if (!request) return fallback('unsupported_state');
         let verdict = await judge(request);
         if (!current()) return null;
         const pickedAction = confidentChoice(verdict.answers?.action, V50_ACTION_THRESHOLD);
-        if ((pickedAction === 'set_field' || pickedAction === 'browser_batch') && !request.values.length) {
+        const needsValues = !request.values.length || (request.wholeFormRefs.length && !approvedExplicitForm(request, verdict.answers));
+        if ((pickedAction === 'set_field' || pickedAction === 'browser_batch') && needsValues) {
           if (!allowed.has('set_field')) return fallback('invalid_fill_target');
           const values = await this._jevPrepareValues(tabId, taskText, session, provider, costState);
           if (!current()) return null;
@@ -16030,6 +16060,8 @@ Rules: no prose intro, no conclusion, no "this screenshot shows...", no layout d
       });
     }
     const concurrency = spanConcurrencyLimit(spanCalls);
+    let activeReads = 0;
+    let peakReads = 0;
     const batchStartedAt = Date.now();
     let interruptedByFeedback = false;
     let interruptedByAbort = false;
@@ -16068,6 +16100,7 @@ Rules: no prose intro, no conclusion, no "this screenshot shows...", no layout d
         }
         const started = Date.now();
         active.invoked = true;
+        peakReads = Math.max(peakReads, ++activeReads);
         try {
           const raw = await this.executeTool(tabId, entry.fnName, entry.fnArgs, onUpdate, {
             completionBatchStartState,
@@ -16081,11 +16114,14 @@ Rules: no prose intro, no conclusion, no "this screenshot shows...", no layout d
           if (abortSignal?.aborted || error?.name === 'AbortError'
               || error?.code === 'content_action_timeout' || error?.code === 'page_feedback_pending') throw error;
           active.result = { success: false, error: error?.message || String(error) };
+        } finally {
+          activeReads--;
         }
         active.settled = !abortSignal?.aborted || active.result?.success === true || active.result?.noDispatch === true;
         return { toolName: entry.fnName, args: entry.fnArgs, result: active.result, latencyMs: Date.now() - started };
       },
       abortSignal,
+      idx => preflight[idx].fnName === 'research_url',
     );
 
     if (checkpointFailed) {
@@ -16301,7 +16337,7 @@ Rules: no prose intro, no conclusion, no "this screenshot shows...", no layout d
       try {
         trace.recordNote?.(runId, step, 'parallel_batch', {
           count: dispatchedSlots.length,
-          concurrency,
+          concurrency: peakReads,
           tools: preflight.filter((_, idx) => executedByPreflightIdx.get(idx) && !executedByPreflightIdx.get(idx).skippedReason).map(e => e.fnName),
           durationMs: batchDurationMs,
           sequentialEstimateMs,
@@ -17236,6 +17272,8 @@ Rules: no prose intro, no conclusion, no "this screenshot shows...", no layout d
             if (declineKey && this.permissions?.isSubmissionDeclined?.(declineKey, tabId) === true) {
               choice = 'deny';
               alreadyDeclined = true;
+            } else if (this._userConfirmedNativeDeletion(tabId, fnName, fnArgs, submitConfirmation)) {
+              choice = 'once';
             } else {
               choice = await this._promptSubmitConfirmation(tabId, submitConfirmation, onUpdate);
               if (choice === 'deny' && declineKey) this.permissions?.declineSubmission?.(declineKey, tabId);
@@ -17936,6 +17974,7 @@ Rules: no prose intro, no conclusion, no "this screenshot shows...", no layout d
             onUpdate,
             {
               completionBatchStartState,
+              _browserBatch: tc._browserBatch,
               _vision: tc._vision || null,
               traceStep: step,
               jevBinding: jevPending?.call.binding,
@@ -18548,12 +18587,14 @@ Rules: no prose intro, no conclusion, no "this screenshot shows...", no layout d
         }
         if (!scheduledResume) await cancelPendingResumes();
         // done_json is always a success claim; its result carries no outcome.
-        // So is an Ask answer's done, whose schema has no outcome.
+        // Summary-only Ask answers also claim completion.
         const claimsSuccess = toolResult.outcome === 'success' || (fnName === 'done_json'
           && toolResult.doneJson === true && toolResult.cloudFailed !== true && toolResult.outcome === undefined)
           || (fnName === 'done' && toolResult.done === true && toolResult.outcome == null
             && !this._isActionMode(this._effectiveRunMode(tabId)));
-        let doneEndStatus = null;
+        const incompleteAsk = !actionRun && fnName === 'done'
+          && ['partial', 'failed'].includes(toolResult.outcome);
+        let doneEndStatus = incompleteAsk ? toolResult.outcome : null;
         if (!scheduledResume && claimsSuccess && this._completionOutcomeDowngraded(tabId)) {
           // Accepted over a guard that knows the claim is wrong: end the run,
           // but as partial so schedules, watches and Cloud runs do not count a
@@ -18632,7 +18673,8 @@ Rules: no prose intro, no conclusion, no "this screenshot shows...", no layout d
         // ledger is appended for display; research sharing stores it as the
         // response instead of mislabeling local presentation as provider output.
         return { action: 'return', value: finalResponse, rawSummary: rawDoneSummary,
-          ...(doneEndStatus ? { endStatus: doneEndStatus } : {}) };
+          ...(doneEndStatus ? { endStatus: doneEndStatus } : {}),
+          ...(incompleteAsk ? { endReason: 'ask_done' } : {}) };
       }
 
       // Loop detection — exact calls, semantic AX reads, and coordinates run
@@ -18991,8 +19033,8 @@ Rules: no prose intro, no conclusion, no "this screenshot shows...", no layout d
     // to describe them.
     const captureAfterBatch = didStateChange
       && this._advanceAutoScreenshotBurst(tabId, autoScreenshotToolName);
-    const visionRoute = await this._resolveVisionRoute(tabId, provider);
-    if (captureAfterBatch && visionRoute.provider) {
+    const visionRoute = captureAfterBatch ? await this._resolveVisionRoute(tabId, provider) : null;
+    if (visionRoute?.provider) {
       const lastTs = this.lastAutoScreenshotTs.get(tabId) || 0;
       if (Date.now() - lastTs >= 500) {
         await new Promise(r => setTimeout(r, 250));
@@ -33462,8 +33504,10 @@ Rules: no prose intro, no conclusion, no "this screenshot shows...", no layout d
       const runProbe = async pass => {
         const passArgs = { ...probeArgs, __wbCaptionPass: pass, __wbCaptionReadings: this._controlEffectReadingsForProbe() };
         let results = [];
-        if (globalThis.chrome?.scripting?.executeScript) {
-          results = await chrome.scripting.executeScript({
+        // Firefox's chrome alias is callback-only even when browser.scripting is available.
+        const scripting = globalThis.browser?.scripting?.executeScript ? browser.scripting : globalThis.chrome?.scripting;
+        if (scripting?.executeScript) {
+          results = await scripting.executeScript({
             target: { tabId, ...(allFrames ? { allFrames: true } : {}) },
             func: Agent._submitActionProbe,
             args: [name, passArgs],
@@ -33552,6 +33596,7 @@ Rules: no prose intro, no conclusion, no "this screenshot shows...", no layout d
           ...(detected.nonCommittingControl === true ? { nonCommittingControl: true } : {}),
           ...(githubReleaseReview ? { githubReleaseReview } : {}),
           semanticCommit: detected.semanticCommit === true,
+          ...(detected.nativeDeletionConfirmation === true ? { nativeDeletionConfirmation: true } : {}),
           ...(Array.isArray(detected.resourceBaseline) ? { resourceBaseline: detected.resourceBaseline } : {}),
           ...(detected.mutationKind === 'delete' ? { mutationKind: 'delete' } : {}),
           ...(detected.actionResource ? { actionResource: detected.actionResource } : {}),
@@ -35274,8 +35319,20 @@ Rules: no prose intro, no conclusion, no "this screenshot shows...", no layout d
       // Timestamp markers can be longer than the labels they replace: a value
       // that only the stabilized text pushes over the limit keeps its rendered text.
       .map(node => { const value = stableText(node); return value.length > 25000 && typeof node.innerText === 'string' ? node.innerText : value; }).filter(value => value.length <= 25000))];
+    // A private instance's home URL carries no platform name. Recognize its
+    // signed-in app only for native record matching on the current document.
+    const mastodonResourcePage = args.__wbNativeResourceAdapter === 'mastodon' || (
+      !args.__wbNativeResourceAdapter && location.protocol === 'https:' && window === window.top
+      && location.pathname === '/home' && doc.querySelector('#mastodon.app-holder .ui .columns-area__panels')
+      && (() => {
+        const state = nativeInitialState(), account = state?.accounts?.[state?.meta?.me];
+        return state?.meta?.domain === location.host && typeof state.meta.delete_modal === 'boolean'
+          && typeof account?.url === 'string' && !!nativeAccountIdentity(account.url)
+          && nativeAccountIdentity(account.url) === nativeSignedInAccount();
+      })()
+    );
     const nativeResourceProofs = () => {
-      if (args.__wbNativeResourceAdapter !== 'mastodon') return [];
+      if (!mastodonResourcePage) return [];
       const signedIn = nativeSignedInAccount();
       if (!signedIn) return [];
       const records = [...doc.querySelectorAll('.status,.detailed-status')].filter(nativeIdentityVisible);
@@ -35332,15 +35389,15 @@ Rules: no prose intro, no conclusion, no "this screenshot shows...", no layout d
       // Native evidence is authoritative for a native record, including its
       // active account fence; a generic wrapper cannot bypass that fence.
       const native = nativeResourceProofs();
-      resourceProofsOfRun = args.__wbNativeResourceAdapter === 'mastodon'
+      resourceProofsOfRun = mastodonResourcePage
         ? results.filter(proof => !proof._record.matches('.status,.detailed-status')).concat(native) : results;
       return [...resourceProofsOfRun];
     };
     const resourceProofFor = target => {
       const records = resourceProofs();
       const ownerSelector = 'article,[role="article"],[role="listitem"],[itemid]'
-        + (args.__wbNativeResourceAdapter === 'mastodon' ? ',.status,.detailed-status' : '');
-      const owner = (args.__wbNativeResourceAdapter === 'mastodon' && nativeRecordOf(target)) || target?.closest?.(ownerSelector);
+        + (mastodonResourcePage ? ',.status,.detailed-status' : '');
+      const owner = (mastodonResourcePage && nativeRecordOf(target)) || target?.closest?.(ownerSelector);
       let matches = owner ? records.filter(record => record._record === owner) : [];
       const scope = args.__wbOwnedResourceScope;
       // An existing owner is authoritative even when its identity is unknown.
@@ -35787,7 +35844,7 @@ Rules: no prose intro, no conclusion, no "this screenshot shows...", no layout d
         const known = new Set(publicationResourceUrls().urls);
         return resourceProofs().some(proof => proof._record === owner || owner.contains(proof._record))
           || [...owner.querySelectorAll('a[href]')].some(link => known.has(link.href))
-          || (args.__wbNativeResourceAdapter === 'mastodon'
+          || (mastodonResourcePage
             && (!!owner.closest('.status,.detailed-status') || !!owner.querySelector('.status,.detailed-status')));
       };
       // Sibling records of the same kind. Their words cannot identify this
@@ -35928,7 +35985,7 @@ Rules: no prose intro, no conclusion, no "this screenshot shows...", no layout d
       const unboundDeletionRecord = activation => {
         try {
           // Native Mastodon menus and confirmations belong to the native resource path.
-          if (args.__wbNativeResourceAdapter === 'mastodon' && activation.closest('.dropdown-menu,.modal-root__modal')) return null;
+          if (mastodonResourcePage && activation.closest('.dropdown-menu,.modal-root__modal')) return null;
           // A caption read as deleting several or the selected items acts on
           // more than one record.
           if (actionReading === 'delete_many') return null;
@@ -35969,7 +36026,17 @@ Rules: no prose intro, no conclusion, no "this screenshot shows...", no layout d
         const info = submitInfo(control.form || control.closest('form'), 'resource deletion activation', null, null, 'strong', control);
         const actionResource = resourceProofFor(target);
         const actionRecord = actionResource ? null : unboundDeletionRecord(control);
+        // Recent Mastodon renders the confirmation itself as a form. An
+        // explicit destination, associated fields or a submit override make
+        // it a separate submission that still needs the ordinary form card.
+        const form = control.form || control.closest('form');
+        const nativeForm = form && form === control.closest('.modal-root__modal.safety-action-modal')
+          && !form.matches('[action],[method],[target],[enctype],[onsubmit]')
+          && [...form.elements].every(el => el.tagName === 'BUTTON' && form.contains(el) && !el.name);
+        const simpleConfirmation = nativeDeletionConfirmation && (!form || nativeForm)
+          && !control.matches('[form],[formaction],[formmethod],[formtarget],[formenctype]');
         return { ...info, mutationKind: 'delete', publicationControl: false,
+          ...(simpleConfirmation ? { nativeDeletionConfirmation: true } : {}),
           actionResource, ...(actionRecord ? { actionRecord } : {}), reconciliationResources: reconciliationResources(),
           reconciliationResourceScanComplete: resourceScanComplete() };
       }
@@ -39285,8 +39352,15 @@ Rules: no prose intro, no conclusion, no "this screenshot shows...", no layout d
   async _userTurnKind(tabId, messages, text, mode, runOptions = {}, sourceBound = false) {
     if (runOptions?.trustedContinuation === true) return 'continue';
     const value = typeof text === 'string' ? text.trim() : '';
-    if (sourceBound || !this._isActionMode(mode) || !value
-        || this._isScheduledResumeTurn(value) || this._activeTaskBinding(messages || []).index < 0) return 'request';
+    if (sourceBound || !value || this._isScheduledResumeTurn(value)
+        || this._activeTaskBinding(messages || []).index < 0) return 'request';
+    if (!this._isActionMode(mode)) {
+      if (mode !== 'ask' || value.length > 80 || runOptions.steeringRevision != null) return 'request';
+      const previous = this._userTurnReference(messages);
+      if (previous.task_status !== 'success') return 'request';
+      const verdict = await this._semanticDecision(tabId, 'user_turn_kind', { request: value, page: previous }, { mainModel: false });
+      return verdict.choice === 'acknowledge' ? 'acknowledge' : 'request';
+    }
     if (isExplicitGuardOverrideRequest(value)) return 'update';
     const reference = this._userTurnReference(messages);
     const verdict = await this._semanticDecision(tabId, 'user_turn_kind', { request: value, page: reference });
@@ -51937,7 +52011,7 @@ Rules: no prose intro, no conclusion, no "this screenshot shows...", no layout d
     const autoModeTurnStart = autoModeRoute ? this._autoModeTurnSnapshot(tabId, messages) : null;
     // What a short turn does is read while the page context is gathered.
     const userTurnKind = this._userTurnKind(tabId, messages, userMessage, mode, runOptions,
-      selectionOnly || standaloneChatRun);
+      selectionOnly || standaloneChatRun || (mode === 'ask' && attachments?.length > 0));
     userTurnKind.catch(() => {});
     const enriched = await this._enrichUserMessageWithCurrentPage(
       tabId, selectionOnly ? [] : messages, userMessage, costState, runOptions,
@@ -52990,7 +53064,8 @@ Rules: no prose intro, no conclusion, no "this screenshot shows...", no layout d
           const endStatus = batchResult.status || batchResult.endStatus;
           if (endStatus) {
             _traceStatus = endStatus;
-            onUpdate('run_status', { status: endStatus, message: batchResult.value });
+            onUpdate('run_status', { status: endStatus, message: batchResult.value,
+              ...(batchResult.endReason ? { reason: batchResult.endReason } : {}) });
           }
           return finalResponse;
         }
@@ -54306,7 +54381,8 @@ Rules: no prose intro, no conclusion, no "this screenshot shows...", no layout d
             }
             const endStatus = batchResult.status || batchResult.endStatus;
             if (endStatus) {
-              onUpdate('run_status', { status: endStatus, message: batchResult.value });
+              onUpdate('run_status', { status: endStatus, message: batchResult.value,
+                ...(batchResult.endReason ? { reason: batchResult.endReason } : {}) });
             }
             return finish(batchResult.value, endStatus);
           }

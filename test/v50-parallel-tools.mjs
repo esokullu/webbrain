@@ -95,6 +95,25 @@ for (const build of ['chrome', 'firefox']) {
     );
   });
 
+  test(`${build}: a queued fifth research tab leaves both spare lanes available for plain fetches`, async () => {
+    const calls = ['research_url', 'research_url', 'research_url', 'research_url', 'research_url', 'fetch_url', 'fetch_url']
+      .map(name => ({ function: { name } }));
+    let release;
+    const held = new Promise(resolve => { release = resolve; });
+    const started = [];
+    const work = mod.runWithConcurrency(calls, mod.spanConcurrencyLimit(calls), async (_call, index) => {
+      started.push(index);
+      await held;
+      return index;
+    }, null, call => call.function.name === 'research_url');
+    try {
+      assert.deepEqual(started, [0, 1, 2, 3, 5, 6]);
+    } finally {
+      release();
+    }
+    assert.deepEqual(await work, [0, 1, 2, 3, 4, 5, 6]);
+  });
+
   test(`${build}: buildResearchTriageRequest and applyResearchTriage classify sources safely`, async () => {
     const raw = [
       { toolName: 'fetch_url', args: { url: 'https://a.example' }, result: { success: true, title: 'Docs A', text: 'Answer to X' } },
@@ -380,14 +399,15 @@ for (const build of ['chrome', 'firefox']) {
 
     api.webRequest = { onResponseStarted: { addListener() {}, removeListener() {} } };
     api.tabs = {
-      get: async id => ({ id, url: 'https://93.184.216.34/page' }),
+      get: async id => ({ id, status: id % 2 === 0 ? 'complete' : 'loading', url: 'https://93.184.216.34/page' }),
       create: async props => {
         const id = nextTabId++;
         activeTabs += 1;
         peakTabs = Math.max(peakTabs, activeTabs);
-        setTimeout(() => {
-          for (const fn of listeners) fn(id, { status: 'complete' });
-        }, 15);
+        const finish = () => { for (const fn of listeners) fn(id, { status: 'complete' }); };
+        // Fast sources finish before tabs.create resolves; others take the event path.
+        if (id % 2 === 0) finish();
+        else setTimeout(finish, 15);
         return { id, url: props.url };
       },
       remove: async () => {
@@ -412,11 +432,45 @@ for (const build of ['chrome', 'firefox']) {
         net.researchUrl(`https://93.184.216.34/p${i}`, { timeout: 3000 }),
       ));
       assert.ok(peakTabs >= 2 && peakTabs <= 4, `expected 2..4 concurrent tabs, got ${peakTabs}`);
-      assert.equal(results.every(r => typeof r === 'object'), true);
+      assert.ok(results.every(result => result.success === true), JSON.stringify(results));
+      assert.equal(listeners.size, 0);
+      assert.equal(activeTabs, 0);
     } finally {
       api.tabs = origTabs;
       api.webRequest = origWebRequest;
       api.scripting = origScripting;
+    }
+  });
+
+  test(`${build}: stopping a held load-state check releases the research tab and its listener`, async () => {
+    const { researchUrl } = await import(`../src/${build}/src/network/network-tools.js`);
+    const api = build === 'chrome' ? globalThis.chrome : globalThis.browser;
+    const originalTabs = api.tabs;
+    const listeners = new Set();
+    const removed = [];
+    const url = 'https://93.184.216.34/source';
+    const abort = new AbortController();
+    let finishCheck;
+    api.tabs = {
+      create: async () => ({ id: 77, status: 'loading', url }),
+      get: () => new Promise(resolve => {
+        finishCheck = resolve;
+        queueMicrotask(() => abort.abort());
+      }),
+      onUpdated: {
+        addListener: listener => listeners.add(listener),
+        removeListener: listener => listeners.delete(listener),
+      },
+      remove: async id => { removed.push(id); },
+    };
+    try {
+      const result = await researchUrl(url, { abortSignal: abort.signal, timeout: 100 });
+      assert.equal(result.cancelled, true);
+      assert.equal(listeners.size, 0);
+      assert.deepEqual(removed, [77]);
+    } finally {
+      finishCheck?.({ status: 'complete', url });
+      api.tabs = originalTabs;
     }
   });
 

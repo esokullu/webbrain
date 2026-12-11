@@ -317,8 +317,13 @@ for (const build of ['chrome', 'firefox']) {
     assert.equal(agent._v50PrepareResearchPlan(task, route, tools, 'none'), '');
     assert.equal(agent._v50PrepareResearchPlan(task, route, tools, { type: 'function', function: { name: 'done' } }), '');
     assert.equal(agent._v50PrepareResearchPlan(task, { researchIntent: 'single_source' }, tools), '');
-    assert.equal(agent._v50PrepareResearchPlan('Check https://a.example/x only', route, tools), '');
-    assert.equal(agent._v50PrepareResearchPlan('Read https://a.example and https://a.example/#anchor', route, tools), '');
+    const discovered = /discover independent source URLs.*read-only fetch_url calls together/;
+    for (const seed of ['Compare the vendors linked in this directory.', 'Compare the vendors linked on https://a.example/x',
+      'Read https://a.example and https://a.example/#anchor']) {
+      const hint = agent._v50PrepareResearchPlan(seed, route, tools);
+      assert.match(hint, discovered);
+      assert.doesNotMatch(hint, /Read the independent URLs in the user's request/);
+    }
   });
 
   test(`${build}: _maybeJevFastTurn routes rich V50 snapshot through decision-router and records stage2 escalation`, async () => {
@@ -389,7 +394,217 @@ for (const build of ['chrome', 'firefox']) {
     const turnFill = await agent._maybeJevFastTurn(tabId, 'Fill Ada Lovelace', [], 'act', allowed, {}, null);
     assert.equal(prepCalls, 1, 'initial set_field must trigger _jevPrepareValues');
     assert.equal(turnFill.toolCalls[0].function.name, 'browser_batch');
+
+    const userTask = 'Please put Ada in the first name field and Lovelace in the last name field. Leave the form unsubmitted.';
+    const sessionAll = new fast.JevFastSession();
+    sessionAll.observe(makeSnapshot(4));
+    agent._jevSessions.set(tabId, sessionAll);
+    judgeRound = 0;
+    agent.evaluateSystemOne = async (_t, _j, req) => {
+      judgeRound++;
+      assert.ok(req.questions.target.criteria.all_form_fields);
+      assert.deepEqual(req.state.values.map(v => v.text), ['Ada', 'Lovelace']);
+      return { model: 'jev-1.14.0', answers: { action: sure('browser_batch'), target: sure('all_form_fields'),
+        value_0: sure('ref_1'), value_1: sure('ref_2') } };
+    };
+    const fastFill = await agent._maybeJevFastTurn(tabId, userTask,
+      [{ role: 'user', content: userTask, webbrainUserAuthoredText: userTask }], 'act', allowed, {}, null);
+    assert.equal(judgeRound, 1, 'the already scoped form does not need a second judge');
+    assert.equal(prepCalls, 1, 'no further value preparation for the explicitly confirmed form');
+    assert.deepEqual(JSON.parse(fastFill.toolCalls[0].function.arguments).actions, [
+      { name: 'set_field', input: { ref_id: 'ref_1', text: 'Ada', submit: false } },
+      { name: 'set_field', input: { ref_id: 'ref_2', text: 'Lovelace', submit: false } },
+    ]);
+
+    const retrySession = new fast.JevFastSession();
+    retrySession.observe(makeSnapshot(4));
+    agent._jevSessions.set(tabId, retrySession);
+    judgeRound = 0;
+    agent.evaluateSystemOne = async (_t, _j, req) => {
+      judgeRound++;
+      const raw = judgeRound === 1;
+      assert.equal(!!req.questions.target.criteria.all_form_fields, raw);
+      return { answers: { action: sure('browser_batch'), target: sure(raw ? 'all_form_fields' : 'none'),
+        value_0: sure(raw ? 'ref_2' : 'ref_1'), value_1: sure(raw ? 'ref_1' : 'ref_2') } };
+    };
+    const confirmed = await agent._maybeJevFastTurn(tabId, userTask,
+      [{ role: 'user', content: userTask, webbrainUserAuthoredText: userTask }], 'act', allowed, {}, null);
+    assert.equal(judgeRound, 2);
+    assert.equal(prepCalls, 2, 'a swapped initial mapping gets an independent preparation and a fresh judge');
+    assert.deepEqual(JSON.parse(confirmed.toolCalls[0].function.arguments),
+      JSON.parse(fastFill.toolCalls[0].function.arguments));
   });
+
+  test(`${build}: value preparation keeps the established judge instructions outside an explicit whole form`, () => {
+    const snapshot = makeSnapshot(4);
+    const prepared = [{ purpose: 'First Name', text: 'Ada' }, { purpose: 'Last Name', text: 'Lovelace' }];
+    const task = 'Please fill in the name fields with the requested values and leave the form open.';
+    for (const literalValues of [[], prepared]) {
+      const request = router.buildV50AxDecisionRequest({ task, snapshot, literalValues, offerWholeForm: true });
+      assert.deepEqual(request.wholeFormRefs, []);
+      assert.equal(request.questions.target.criteria.all_form_fields, undefined);
+      assert.equal(request.questions.action.criteria.set_field,
+        'Fill one observed text field required by the task. Literal values can be prepared right after selection.');
+      assert.equal(request.questions.action.criteria.browser_batch,
+        'Fill multiple independent fields required by the task in one batch. Values can be prepared right after selection.');
+      assert.equal(request.questions.target.instructions,
+        'If action targets a control (click_ax, set_field, set_checked), select its ref_id.');
+      if (literalValues.length) {
+        assert.equal(request.questions.value_0.instructions, 'Map literal state.values[0] to an independent fill control, or none.');
+      }
+    }
+    const ordinary = router.buildV50AxDecisionRequest({ task, snapshot, literalValues: prepared });
+    for (const uncertain of [sure('none'), sure('ref_2', 0.6)]) {
+      const answers = { action: sure('set_field'), target: sure('ref_1'), value_0: sure('ref_1'), value_1: uncertain };
+      const decision = router.decideV50AxStep({ request: ordinary, snapshot, answers });
+      assert.deepEqual(decision.calls.map(call => call.args.ref_id), ['ref_1']);
+      assert.notEqual(router.decideV50AxStep({
+        request: ordinary, snapshot, answers: { ...answers, target: sure('ref_2') },
+      }).kind, 'tools', 'a declined mapping cannot be selected through the single-target action');
+      assert.notEqual(router.decideV50AxStep({
+        request: ordinary, snapshot, answers: { ...answers, action: sure('browser_batch') },
+      }).kind, 'tools', 'one confident field cannot authorize a batch');
+    }
+    const invalidTarget = router.decideV50AxStep({
+      request: ordinary, snapshot, answers: { action: sure('browser_batch'), value_0: sure('ref_1'), value_1: sure('ref_3') },
+    });
+    assert.notEqual(invalidTarget.kind, 'tools', 'a separate button is never an eligible prepared fill target');
+
+    const extraControl = structuredClone(snapshot);
+    Object.assign(extraControl.controls[2], { name: 'Unrequested field', role: 'textbox', kinds: ['fill'] });
+    const extraRequest = router.buildV50AxDecisionRequest({ task, snapshot: extraControl, literalValues: prepared });
+    const wrongField = router.decideV50AxStep({
+      request: extraRequest, snapshot: extraControl,
+      answers: { action: sure('browser_batch'), value_0: sure('ref_1'), value_1: sure('ref_3') },
+    });
+    assert.equal(wrongField.reason, 'field_label_mismatch', 'a prepared value cannot be redirected to another writable field');
+
+    const direct = router.buildV50AxDecisionRequest({
+      task: 'First Name: Ada; Last Name: Lovelace', snapshot, offerWholeForm: true,
+    });
+    assert.equal(direct.wholeFormRefs.length, 2);
+    assert.ok(direct.questions.target.criteria.all_form_fields);
+    assert.match(direct.questions.value_0.instructions, /exact user-supplied literal/);
+  });
+
+
+  test(`${build}: whole-form approval requires exact current literals, distinct labels and agreement on scope`, () => {
+    const snapshot = makeSnapshot(4);
+    const task = 'Enter Ada for First Name, and Lovelace for Last Name. Leave the form unsubmitted.';
+    const request = (text, snap = snapshot, offer = true) => router.buildV50AxDecisionRequest({ task: text, snapshot: snap, offerWholeForm: offer });
+    const direct = request(task);
+    const all = { action: sure('browser_batch'), target: sure('all_form_fields'), value_0: sure('ref_1'), value_1: sure('ref_2') };
+    assert.deepEqual(direct.values, [{ purpose: 'First Name', text: 'Ada' }, { purpose: 'Last Name', text: 'Lovelace' }]);
+    assert.equal(router.approvedExplicitForm(direct, all), true);
+    assert.deepEqual(request('First Name: "Ada Maria", Last Name: "Lovelace".').values.map(v => v.text), ['Ada Maria', 'Lovelace']);
+    assert.deepEqual(request('First Name: "my current location"; Last Name: "today’s date"').values.map(v => v.text), ['my current location', 'today’s date']);
+    assert.deepEqual(request('First Name: ada@example.test; Last Name: Ada').values.map(v => v.text), ['ada@example.test', 'Ada']);
+    for (const uncertain of [
+      { ...all, value_0: sure('ref_2'), value_1: sure('ref_1') },
+      { ...all, value_0: sure('none') }, { ...all, value_0: sure('ref_1', 0.8) },
+      { ...all, target: sure('none') }, { ...all, target: sure('all_form_fields', 0.8) },
+      { ...all, action: sure('set_field') },
+    ]) {
+      assert.equal(router.approvedExplicitForm(direct, uncertain), false);
+      assert.equal(router.decideV50AxStep({ request: direct, answers: uncertain, snapshot }).kind, 'escalate');
+    }
+    for (const ambiguous of ['First Name Ada, First Name Grace, Last Name Lovelace',
+      'Do not set First Name to Ada, Last Name Lovelace', 'First Name Ada, Last Name unchanged',
+      'Only if approved, First Name Ada, Last Name Lovelace', 'First Name Ada if permitted, Last Name Lovelace',
+      'First Name Ada, Last Name Lovelace. Then submit', 'First Name Ada, Last Name Lovelace, click Continue',
+      'First Name: "Ada" or "Grace", Last Name: Lovelace', 'First Name: Ada',
+      'Fill the form with Ada and Lovelace.', 'First: Ada, Last Name: Lovelace',
+      'Use my current location for First Name, Lovelace for Last Name',
+      "Enter today's date for First Name, Lovelace for Last Name",
+      'Write a summary for First Name, Lovelace for Last Name',
+    ]) assert.deepEqual(request(ambiguous).wholeFormRefs, [], ambiguous);
+    assert.deepEqual(request(task, snapshot, false).wholeFormRefs, []);
+    assert.deepEqual(request(task, { ...snapshot, hasMore: true }).wholeFormRefs, []);
+    assert.deepEqual(request(task, { ...snapshot, totalControlsSeen: 65 }).wholeFormRefs, []);
+    assert.equal(request(task, { ...snapshot, hasSensitiveControls: true }), null);
+    const duplicate = structuredClone(snapshot);
+    duplicate.controls[1].name = duplicate.controls[0].name;
+    assert.deepEqual(request(task, duplicate).wholeFormRefs, []);
+    const mixed = structuredClone(snapshot);
+    mixed.controls[1].form = 'another-form';
+    assert.deepEqual(request(task, mixed).wholeFormRefs, []);
+    const values = [{ purpose: 'Last Name', text: 'Lovelace' }, { purpose: 'First Name', text: 'Ada' }];
+    const partial = structuredClone(snapshot);
+    partial.controls[0].value = 'Ada';
+    const remaining = router.decideV50AxStep({ request: request(task, partial), answers: all, snapshot: partial });
+    assert.deepEqual(remaining.calls.map(c => c.args.ref_id), ['ref_2'], 'an already correct field receives no extra write');
+    partial.controls[1].value = 'Lovelace';
+    const satisfied = router.decideV50AxStep({ request: request(task, partial), answers: all, snapshot: partial });
+    assert.notEqual(satisfied.kind, 'tools', 'an already correct form receives no writes');
+    const ordinary = router.buildV50AxDecisionRequest({ task, snapshot: partial, literalValues: values });
+    assert.notEqual(router.decideV50AxStep({ request: ordinary, snapshot: partial,
+      answers: { action: sure('browser_batch'), value_0: sure('ref_2'), value_1: sure('ref_1') } }).kind, 'tools');
+    const warm = literalValues => router.buildV50AxDecisionRequest({ task, snapshot, literalValues });
+    const one = router.decideV50AxStep({
+      request: warm(values), snapshot,
+      answers: { action: sure('set_field'), target: sure('ref_1'), value_0: sure('ref_2'), value_1: sure('ref_1') },
+    });
+    assert.deepEqual(one.calls.map(c => c.args.ref_id), ['ref_1']);
+  });
+
+  for (const [scenario, provider, rich, elapsed, outcome] of [
+    ['a healthy delayed Compass reply', 'compass', true, 1250, 'tools'],
+    ['a late Compass reply', 'compass', true, 1500, 'timeout'],
+    ['a cancelled cloud request', 'typesafe', true, 100, 'cancelled'],
+    ['a local rich request', 'local', true, 1000, 'timeout'],
+    ['a legacy cloud request', 'compass', false, 1000, 'timeout'],
+  ]) {
+    test(`${build}: AX decision deadline for ${scenario}`, async t => {
+      t.mock.timers.enable({ apis: ['setTimeout'] });
+      const agent = new Agent({ provider: { model: 'chat' } });
+      const config = cfgMod.resolveDecisionConfig({
+        decisionMode: 'on', decisionProvider: provider, typesafeApiKey: 'fixture',
+        decisionModel: 'jev-1.14.0', systemOneFastBrowser: true,
+      }, provider === 'compass' ? {} : null);
+      agent._jevSettings = async () => ({ decisionConfig: config });
+      agent.evaluateSystemOne = (_tab, judge, args) => judge.evaluate(args);
+      const session = new fast.JevFastSession();
+      const snapshot = makeSnapshot(4);
+      if (!rich) {
+        delete snapshot.pageTitle;
+        delete snapshot.links;
+        delete snapshot.scrollState;
+      }
+      session.observe(snapshot);
+      agent._jevSessions = new Map([[1, session]]);
+      const controller = new AbortController();
+      agent._runAbortSignal = () => controller.signal;
+
+      const sent = Promise.withResolvers();
+      const reply = Promise.withResolvers();
+      t.mock.method(globalThis, 'fetch', (_url, options) => {
+        sent.resolve(options);
+        return reply.promise;
+      });
+      const turn = agent._maybeJevFastTurn(1, 'Click Action 3', [], 'act',
+        new Set(['get_accessibility_tree', 'click_ax']), {}, null, { v50AxRouter: true });
+      const { signal, body } = await sent.promise;
+      t.mock.timers.tick(elapsed);
+      if (outcome === 'cancelled') controller.abort(new Error('Task cancelled'));
+      if (outcome === 'tools') {
+        assert.equal(signal.aborted, false);
+        const { model, questions } = JSON.parse(body);
+        const answers = Object.fromEntries(Object.entries(questions).map(([name, question]) => {
+          const choices = Object.keys(question.criteria);
+          const choice = name === 'action' ? 'click_ax' : name === 'target' ? 'ref_3' : choices[0];
+          return [name, { type: 'choice', choice, confidence: 1,
+            probabilities: Object.fromEntries(choices.map(key => [key, Number(key === choice)])) }];
+        }));
+        reply.resolve({ ok: true, json: async () => ({ model, answers, usage: { input_tokens: 20, output_tokens: 0 } }) });
+        assert.equal((await turn)?.toolCalls[0].function.name, 'click_ax');
+      } else {
+        assert.equal(signal.aborted, true);
+        assert.equal(await turn, null);
+        assert.equal(session.lastEscalation.reason, outcome);
+      }
+      assert.equal(globalThis.fetch.mock.callCount(), 1);
+    });
+  }
 
   test(`${build}: the lightning switch gates the decision-model backbone (runOptions.v50AxRouter)`, async () => {
     const buildAgent = () => {
@@ -538,7 +753,7 @@ for (const build of ['chrome', 'firefox']) {
     const parentId = jevTurn.toolCalls[0].id;
     const seenBindings = [];
     agent.executeTool = async (_tabId, name, args, _onUpdate, opts) => {
-      seenBindings.push({ name, ref: args.ref_id, jevBinding: opts?.jevBinding });
+      seenBindings.push({ name, ref: args.ref_id, jevBinding: opts?.jevBinding, batch: opts?._browserBatch });
       assert.equal(agent._jevPendingCalls.has(parentId), false, 'parent Jev pending entry must be cleared on expansion');
       return { success: true, verified: true, ref_id: args.ref_id };
     };
@@ -552,6 +767,7 @@ for (const build of ['chrome', 'firefox']) {
     );
     assert.equal(seenBindings.length, 6);
     for (let i = 0; i < 6; i++) {
+      assert.deepEqual(seenBindings[i].batch, { parentId, index: i, total: 6 }, 'the page monitor must receive the batch ownership for each write');
       assert.equal(seenBindings[i].ref, `ref_${i + 1}`);
       assert.equal(seenBindings[i].jevBinding?.ref, `ref_${i + 1}`, `child ${i} must receive its own jevBinding`);
       assert.equal(seenBindings[i].jevBinding?.signature, `sig_${i + 1}`);

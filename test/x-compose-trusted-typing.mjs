@@ -127,10 +127,14 @@ async function composeHost(page, tab, host) {
   await page.addScriptTag({ content: read('chrome', 'content/accessibility-tree.js') });
   await page.evaluate(() => {
     const original = chrome.runtime.sendMessage;
+    window.acknowledgedUserFeedback = new WeakSet();
     chrome.runtime.sendMessage = async message => {
       if (message.action === 'get_page_monitor_state') return await monitorStateFromHost(message.documentToken);
       const response = await original(message);
-      return message.action === 'page_feedback' ? await feedbackToHost(message.feedback) : response;
+      if (message.action !== 'page_feedback') return response;
+      const reply = await feedbackToHost(message.feedback);
+      if (message.feedback.source === 'user' && reply?.accepted) acknowledgedUserFeedback.add(message.feedback);
+      return reply;
     };
     window._fieldMeta = el => ({ tag: 'div', contentEditable: true, ariaLabel: el.getAttribute('aria-label') });
     window._editableTextValue = el => el.innerText.replace(/\n$/, '');
@@ -314,8 +318,11 @@ for (const timeline of [true, false]) {
 const pressEditorCentre = async page => {
   const rect = await page.evaluate(() => { const r = document.getElementById('editor').getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2 }; });
   await page.mouse.click(rect.x, rect.y);
-  await page.waitForFunction(() => window.bubbleShown > 0);
-  await page.waitForTimeout(300);
+  // Snapshot the earlier human click only once the page has reacted and the
+  // background has acknowledged its feedback, even on a busy browser.
+  await page.waitForFunction(() => window.bubbleShown > 0
+    && feedback.some(event => event.source === 'user' && event.kind === 'click')
+    && feedback.every(event => event.source !== 'user' || acknowledgedUserFeedback.has(event)));
 };
 const presses = state => state.commands.filter(item => item.method === 'Input.dispatchMouseEvent' && item.params.type === 'mousePressed');
 

@@ -6,6 +6,17 @@ import { getApocalypseModeCopy } from './apocalypse-copy.mjs';
 import { getEmergencyBoxCopy } from './emergency-copy.mjs';
 
 export default {
+  "sp.guard_supervision.notice": "सुरक्षा जाँचों ने लगातार कई कार्रवाइयाँ रोक दीं, इसलिए WebBrain रुक गया। सेटिंग में एजेंट निगरानी के तहत जाँचों की संख्या कम की जा सकती है। दोबारा कोशिश करने से पहले नतीजे की समीक्षा करें। बदलाव अगले रन से लागू होंगे। साइट की अनुमतियाँ लागू रहेंगी।",
+  "sp.guard_supervision.settings": "एजेंट निगरानी की सेटिंग खोलें",
+  "sp.providers.compass_left": "इस हफ़्ते {pct}% बचा है",
+  "sp.decision_backbone.button": "निर्णय मॉडल को प्राथमिकता देना बंद है",
+  "sp.decision_backbone.button_on": "निर्णय मॉडल को प्राथमिकता देना चालू है",
+  "sp.decision_backbone.unavailable": "मौजूदा सेटिंग में ब्राउज़र के चरणों के लिए निर्णय मॉडल उपलब्ध नहीं है",
+  "sp.decision_backbone.popover_title": "निर्णय मॉडल को प्राथमिकता दें",
+  "sp.decision_backbone.popover_body": "ब्राउज़र के समर्थित चरणों के लिए पहले निर्णय मॉडल का इस्तेमाल होता है। अनिश्चित चरणों को मुख्य मॉडल संभालता है। यह सुविधा Compass के साथ या ब्राउज़र के लिए निर्णय मॉडल कॉन्फ़िगर करने पर उपलब्ध है।",
+  "st.providers.compass_usage": "Compass का साप्ताहिक कोटा: {pct}% बचा है",
+  "st.providers.compass_resets": "रीसेट का समय: {time}",
+  "st.providers.compass_signup": "ज़्यादा कोटे के लिए साइन अप करें",
   "st.display.action_guards.label": "कार्रवाई की जाँच लागू करें",
   "st.display.action_guards.desc": "कार्रवाई से पहले प्राप्तकर्ता और महत्वपूर्ण कदमों की जाँच करता है। बंद करने पर मॉडल तय करता है कि भेजना, फिर से प्रयास करना, हटाना या प्रकाशित करना है। साइट की अनुमतियाँ लागू रहती हैं। अगली बार चलाने से प्रभावी होगा।",
   'st.providers.title': 'प्रदाता का नाम',
