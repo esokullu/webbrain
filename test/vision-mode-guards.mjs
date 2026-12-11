@@ -1133,6 +1133,12 @@ for (const build of ['chrome', 'firefox']) {
       assert.equal(missedMenu.dispatched, true);
       assert.match(missedMenu.note, /did not activate a menu item/);
       assert.equal((await click('right')).note, undefined);
+      for (const tag of ['html', 'body', 'main']) {
+        point = { found: true, tag, clickable: false, opaqueFrame: false };
+        const background = await click();
+        assert.equal(background.dispatched, true);
+        assert.match(background.note, /No control activation was verified/);
+      }
       point = { found: true, tag: 'button', clickable: true, control: 'button', opaqueFrame: false };
       const onButton = await click();
       assert.equal(onButton.success, true);
