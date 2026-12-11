@@ -576,6 +576,11 @@ export function installVisionRuntime(AgentClass, { trace = null } = {}) {
     if (refusal) return { refusal };
     const background = ['backdrop', 'empty'].includes(point?.dialogBackground) ? point.dialogBackground : '';
     const control = visionClickedControl(point, { redaction: this.screenshotRedaction === true });
+    const menuMiss = button === 'left' && point?.outsideVisibleMenu === true && !control;
+    if (menuMiss) {
+      const session = this._visionSessions?.get(tabId);
+      if (session) session.forceKeyframe = true;
+    }
     return {
       target: point?.found ? { tag: point.tag, ...(point.role ? { role: point.role } : {}),
         ...(background ? { dialogBackground: background } : {}) } : null,
@@ -584,6 +589,7 @@ export function installVisionRuntime(AgentClass, { trace = null } = {}) {
       // model is told the point is on no control, which a bare
       // {tag:'div', role:'dialog'} target did not make plain enough.
       ...(button === 'left' && background ? { note: visionDialogBackgroundNote(background) } : {}),
+      ...(menuMiss ? { note: 'The pointer hit the page background outside an open menu. This click can dismiss the menu. It did not activate a menu item. Check the fresh screen. If you intended to use a menu action, reopen the menu, zoom in on the visible items, and use the zoom image ID for your next point.' } : {}),
     };
   };
 

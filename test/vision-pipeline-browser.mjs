@@ -1407,6 +1407,12 @@ for (const [engineName, engine] of [['chromium', chromium], ['firefox', firefox]
         await page.setContent(`<!doctype html><style>body{margin:0}</style>
           <div style="position:fixed;inset:0;background:#eee">App</div>`);
         assert.equal((await one(50, 50)).dialogBackground, undefined, `${label}: no modal`);
+        await page.setContent('<main style="position:fixed;inset:0">Feed</main><div class="dropdown-menu" style="position:fixed;top:300px;left:794px;width:170px;background:white"><button class="dropdown-menu__item" style="width:100%;height:38px">Delete</button></div>');
+        const aimed = async (x, y) => (await page.evaluate(visionDomProbeExpression({ points: [{ x, y }], describeControl: true }))).points[0];
+        assert.equal((await aimed(855, 705)).outsideVisibleMenu, true, `${label}: missed the native popup`);
+        assert.equal((await aimed(855, 320)).outsideVisibleMenu, undefined, `${label}: clicked the menu item`);
+        await page.locator('.dropdown-menu').evaluate(menu => { menu.style.opacity = '0'; });
+        assert.equal((await aimed(855, 705)).outsideVisibleMenu, undefined, `${label}: invisible menu`);
         await page.setContent(`<!doctype html><style>body{margin:0}</style>
           <div role="dialog" aria-modal="true" style="position:fixed;inset:0;background:#0008;cursor:pointer"><div style="margin:200px auto;width:200px;height:100px;background:#fff;cursor:auto"></div></div>`);
         const closer = await one(20, 20);
