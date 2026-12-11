@@ -79099,10 +79099,12 @@ test('agent repairs only terminal content after raw tool-call and plan gates', (
       rawDoneGate >= 0 && rawDoneGate < doneTerminalRepair,
       `${label}: done summary repair must run after the raw plan-only gate`,
     );
+    const doneDisplayEnd = source.indexOf("if (payloadCaveat) onUpdate", doneTerminalRepair);
+    assert.ok(doneDisplayEnd > doneTerminalRepair);
     assert.match(
-      source.slice(doneTerminalRepair, doneTerminalRepair + 900),
-      /if \(repairedDoneSummary !== rawDoneSummary\) \{[\s\S]*?onUpdate\('text', \{ content: finalResponse, replace: true \}\);/,
-      `${label}: repaired done summaries should replace already-streamed terminal text`,
+      source.slice(doneTerminalRepair, doneDisplayEnd),
+      /if \(unreadAsk\?\.notice \|\| repairedDoneSummary !== rawDoneSummary\) \{[\s\S]*?onUpdate\('text', \{ content: finalResponse, replace: true \}\);/,
+      `${label}: factual blocked-read notices and repaired done summaries should replace terminal text`,
     );
 
     const rawStreamFallback = source.indexOf(
@@ -79120,10 +79122,12 @@ test('agent repairs only terminal content after raw tool-call and plan gates', (
       rawStreamFallback >= 0 && rawStreamFallback < streamPlanGate && streamPlanGate < streamTerminalRepair,
       `${label}: streaming repair must run after raw semantic gates`,
     );
+    const streamDisplayEnd = source.indexOf('if (costStopMessage)', streamTerminalRepair);
+    assert.ok(streamDisplayEnd > streamTerminalRepair);
     assert.match(
-      source,
-      /if \(repairedFullText !== fullText\) \{[\s\S]{0,400}onUpdate\('text', \{ content: fullText, replace: true \}\);/,
-      `${label}: malformed streamed deltas should be replaced once at completion`,
+      source.slice(streamTerminalRepair, streamDisplayEnd),
+      /if \(repairedFullText !== fullText\) \{[\s\S]*?if \(!deferReadScopeText\) onUpdate\('text', \{ content: fullText, replace: true \}\);/,
+      `${label}: repair may replace previously displayed deltas only when the stream is visible`,
     );
   }
 });

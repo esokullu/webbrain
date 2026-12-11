@@ -52553,6 +52553,7 @@ Rules: no prose intro, no conclusion, no "this screenshot shows...", no layout d
         return result;
       } catch (error) {
         error.webbrainOutputEmitted = emittedText;
+        const displayedPartial = emittedText && !deferReadScopeText;
         const fallbackSafe = this._shouldFallbackAskStream(error);
         recordAskStreaming({
           status: fallbackSafe ? 'fallback' : 'failed',
@@ -52562,14 +52563,14 @@ Rules: no prose intro, no conclusion, no "this screenshot shows...", no layout d
         });
         if (this._isCostAllowanceError(error)) throw error;
         if (!fallbackSafe) {
-          if (emittedText) onUpdate('text', { content: '', replace: true });
+          if (displayedPartial) onUpdate('text', { content: '', replace: true });
           throw error;
         }
         askStreamingDisabledForRun = true;
         // A transport interruption does not invalidate already delivered
         // prose. Keep it visibly incomplete while regenerating this same
         // source-grounded turn; explicit invalid-response resets still clear.
-        onUpdate('response_retry', { reason: 'stream_interrupted', retainPartial: emittedText });
+        onUpdate('response_retry', { reason: 'stream_interrupted', retainPartial: displayedPartial });
         onUpdate('warning', {
           code: 'ask_stream_fallback',
           message: 'Response streaming was interrupted; retrying this Ask turn without streaming.',
