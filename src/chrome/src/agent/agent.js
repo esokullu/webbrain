@@ -8662,12 +8662,14 @@ export class Agent extends LoopDetector {
 
   _offerFailureRecovery(tabId, details, onUpdate) {
     if (this._checkAbort(tabId) || this._hasPendingSteering(tabId)) return null;
+    const recoveryId = 'recovery_' + secureRandomBase36Token(24);
     if (details.retryMode === null) {
       this._failureRecovery.clear(tabId);
+      // Retain provider diagnostics for the panel without registering a retry.
+      onUpdate?.('failure_recovery', { recoveryId, ...details });
       return null;
     }
     const binding = this._failureRecoveryBinding(tabId);
-    const recoveryId = 'recovery_' + secureRandomBase36Token(24);
     const feedbackRun = this._pageFeedbackRuns?.get(tabId);
     const monitoringPage = details.stage === 'action_preparation' && details.code === 'action_context_unverified'
       && this._isActionMode(this._effectiveRunMode(tabId)) && feedbackRun?.frames.get(0)?.token

@@ -201,7 +201,13 @@ for (const browser of ['chrome', 'firefox']) {
       assert.match(details.message, /credit.*action may have completed/);
       assert.match(modelFailureRecovery(error, { earlierSubmission: { host: 'owned.example' } }).message, /earlier submission on owned\.example/);
       assert.ok(agent._offerFailureRecovery(tabId, generic));
-      assert.equal(agent._offerFailureRecovery(tabId, details, () => assert.fail('Unexpected retry offer')), null);
+      const updates = [];
+      assert.equal(agent._offerFailureRecovery(tabId, details, (type, data) => updates.push({ type, data })), null);
+      assert.equal(updates.length, 1);
+      assert.equal(updates[0].type, 'failure_recovery');
+      assert.equal(updates[0].data.retryMode, null);
+      assert.equal(updates[0].data.code, details.code);
+      assert.equal(agent.requestFailureRecovery(tabId, updates[0].data.recoveryId, 'retry', 'quota-retry').ok, false);
       assert.equal(agent._pendingFailureRecoveryForUi(tabId), null);
     }
     assert.equal(modelFailureRecovery({ httpStatus: 429, code: 'rate_limit_exceeded' }).retryMode, 'resume');
