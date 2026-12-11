@@ -1833,7 +1833,7 @@
     return op?.preparedBinding?.model === true ? actionFootprint(target, op.preparedBinding.readonlyPreparation,
       { keyboard: target === op.preparedBinding.target && keyboardBoundField(op), fieldEdge: op.preparedBinding.fieldEdgeOnly }) : preparedBinding(target);
   }
-  function inputContinuationValue(item, target) {
+  function inputContinuationValue(item, target, reflectedText = false) {
     if (item.node !== target) return item.value;
     const value = JSON.parse(item.value);
     if (value[11]) {
@@ -1842,13 +1842,14 @@
       // field. Names, default values, disabled/read-only state and recipients
       // remain part of the immutable context.
       for (const index of [1, 3, 4, 8, 9]) state[index] = null;
+      if (reflectedText && state[0] === value[12]) state[0] = null;
       value[11] = JSON.stringify(state);
     }
     value[12] = null;
     if (target.isContentEditable) { value[9] = null; value[13] = null; }
     return JSON.stringify(value);
   }
-  function inputContinuationBindingMatches(op, after) {
+  function inputContinuationBindingMatches(op, after, reflectedText = false) {
     const before = preparedBindingFor(op?.preparedBinding);
     if (before?.relaxed) return op?.dispatched && op.kind === 'input'
       && sameRelaxedBinding(before, after, true);
@@ -1859,7 +1860,7 @@
         const current = after[key][index];
         return item.node === current.node
           && item.clickHandler === current.clickHandler
-          && (key === 'nodes' ? inputContinuationValue(item, before.target) === inputContinuationValue(current, before.target) : item.value === current.value)
+          && (key === 'nodes' ? inputContinuationValue(item, before.target, reflectedText) === inputContinuationValue(current, before.target, reflectedText) : item.value === current.value)
           && (!item.files || (item.files.length === current.files?.length && item.files.every((file, fileIndex) => file === current.files[fileIndex])));
       }));
   }
@@ -1876,8 +1877,7 @@
     if (!op?.batchId || !modelSnapshotLive(snapshot) || snapshot.runToken !== runToken
         || op.batchId !== owner.batchId || op.modelBindingInvalid || op.preparedBinding?.relaxed || authorityChanged(op)
         || typeof params.batchInputText !== 'string') return false;
-    const current = operationBinding(op);
-    if (!inputContinuationBindingMatches(op, current)) return false;
+    if (op.preparedBinding?.model !== true) return false;
     const target = op.preparedBinding.target;
     // A password field is a text field here too: its typed value is checked
     // in this realm and never leaves it, so a login's username, password and
@@ -1885,9 +1885,17 @@
     if (target.tagName !== 'TEXTAREA' && !(target.tagName === 'INPUT'
         && !['file', 'hidden', 'checkbox', 'radio', 'button', 'submit', 'reset', 'image'].includes(target.type))) return false;
     const originalField = preparedBindingFor(op.preparedBinding).nodes.find(item => item.node === target);
-    const originalValue = originalField && JSON.parse(originalField.value)[12];
+    if (!originalField) return false;
+    const fieldState = JSON.parse(originalField.value);
+    const originalValue = fieldState[12];
     const expectedValue = params.batchInputClear === true ? params.batchInputText : originalValue + params.batchInputText;
-    if (typeof originalValue !== 'string' || target.value !== expectedValue
+    if (typeof originalValue !== 'string' || target.value !== expectedValue) return false;
+    // Some controlled text fields mirror the typed value into their value
+    // attribute. Seal that exact reflection only after verified readback.
+    const reflectedText = target.tagName === 'INPUT' && target.type === 'text'
+      && fieldState[11] && JSON.parse(fieldState[11])[0] === originalValue && target.getAttribute('value') === expectedValue;
+    const current = operationBinding(op);
+    if (!inputContinuationBindingMatches(op, current, reflectedText)
         || (op.batchFinalBinding && !samePreparedBinding(op.batchFinalBinding, current))) return false;
     // Carry only this verified input's own value into the original certificates.
     // Names, recipients, form identity, other controls and node identity stay
@@ -1907,6 +1915,7 @@
         const value = JSON.parse(item.value);
         if (!value[11] || !changedState) return item;
         const state = JSON.parse(value[11]);
+        if (reflectedText && state[0] === originalValue && value[12] === originalValue) state[0] = expectedValue;
         for (const index of [1, 3, 4, 8, 9]) state[index] = changedState[index];
         value[11] = JSON.stringify(state);
         value[12] = changedValue[12];
