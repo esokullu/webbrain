@@ -2531,6 +2531,17 @@
       hasRefs: !!page || !!window.__wbElementMap, focusTarget, userAt: lastUserAt, interventionRevision });
     for (const [key, snapshot] of modelSnapshots) if (!modelSnapshotLive(snapshot)) modelSnapshots.delete(key);
     while (modelSnapshots.size > 2) modelSnapshots.delete(modelSnapshots.keys().next().value);
+    if (page && params.includeAxBindings === true) {
+      // Only complete formatter-issued refs with original footprints may repair a proposal.
+      // These belong to this AX observation, never to the opaque snapshot certificate.
+      const certifiedAxRefs = [...new Set(observedRefs.filter(({ ref, end }) =>
+        end <= page.pageContent.length && targets.has(refs.get(ref))).map(({ ref }) => ref))];
+      const editableRefs = certifiedAxRefs.filter(ref => textEntryField(refs.get(ref)));
+      const onlyInput = editableRefs.length === 1 && refs.get(editableRefs[0]);
+      const fieldRef = onlyInput?.tagName === 'INPUT' && ['text', 'email', 'tel', 'date'].includes(onlyInput.type)
+        && !onlyInput.autocomplete && !onlyInput.form?.querySelector('input[type="password"]') ? editableRefs[0] : null;
+      page.axBindings = { certifiedAxRefs, fieldRef };
+    }
     return { ready: true, runToken, documentToken, snapshotToken, targetCount: targets.size, focusedTargetAvailable,
       ...(focusedEditor ? { focusedEditor } : {}),
       monitoringRelaxed: !!relaxedGrantToken && currentRelaxedGrant(relaxedGrantToken),
@@ -3334,6 +3345,9 @@
     if (source === 'user') interventionRevision++;
     if (source !== 'page' && source !== 'agent') uncertainRevision++;
     revision++; publishRevision();
+    // Once a user change is queued, unrelated page churn must not keep
+    // postponing its delivery to the background and the next observation.
+    if (pendingDOM?.source === 'user' && source !== 'user') return;
     clearTimeout(domTimer);
     // Coalescing keeps the strongest attribution in this window. A later
     // passive batch must not relabel an earlier user or unknown change.

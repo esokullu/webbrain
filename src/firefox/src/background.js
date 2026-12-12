@@ -2625,12 +2625,16 @@ function isPublicationAuditFailureUpdate(update) {
 }
 
 function isActionPreparationFailureUpdate(update) {
-  return update?.type === 'failure_recovery' && update?.data?.stage === 'action_preparation'
+  if (update?.type !== 'failure_recovery') return false;
+  if (update.data?.stage === 'plan_alignment') {
+    return ['task_alignment_unverified', 'task_alignment_rejected'].includes(update.data.code);
+  }
+  return update.data?.stage === 'action_preparation'
     && ['action_context_unverified', 'page_unstable'].includes(update?.data?.code);
 }
 
 function incompleteAskStatus(updates) {
-  return updates.findLast(update => update?.type === 'run_status' && update.data?.reason === 'ask_done'
+  return updates.findLast(update => update?.type === 'run_status' && ['ask_done', 'ask_unread_content'].includes(update.data?.reason)
     && ['partial', 'failed'].includes(update.data.status))?.data.status;
 }
 

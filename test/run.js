@@ -3064,10 +3064,13 @@ test('research escalation is opt-in, tier-complete when enabled, and absent othe
     const generalIndex = general.indexOf('id="toggle-research-escalation"');
     const toggleTag = settingsHtml.slice(settingsHtml.lastIndexOf('<input', toggleIndex), settingsHtml.indexOf('>', toggleIndex) + 1);
     assert.ok(generalIndex >= 0, `${label}: research escalation should be a General setting`);
-    // Only Chrome's new-tab switch (added with the opt-in new tab) follows it.
-    const afterResearch = general.slice(generalIndex)
-      .replace(/<div class="setting-row">\s*<div class="setting-info">\s*<div class="setting-label" data-i18n="st\.display\.newtab\.label"><\/div>[\s\S]*?id="toggle-newtab">[\s\S]*?<\/label>\s*<\/div>/, '');
-    assert.doesNotMatch(afterResearch, /class="setting-row"/, `${label}: another General setting appears after research escalation`);
+    const followingRows = general.slice(generalIndex).split('<div class="setting-row">').slice(1);
+    assert.equal(followingRows.length, 1, `${label}: only the new-tab setting should follow research escalation`);
+    const switchId = label === 'firefox' ? 'toggle-newtab-firefox' : 'toggle-newtab';
+    const newTab = followingRows[0].match(/<input\b[^>]*>/)?.[0];
+    assert.ok(newTab?.includes(`id="${switchId}"`), `${label}: missing the platform's new-tab switch`);
+    assert.equal(/\bdisabled\b/.test(newTab), label === 'firefox', `${label}: only Firefox manages this switch outside the extension`);
+    assert.equal(/\bchecked\b/.test(newTab), label === 'firefox', `${label}: Chrome's new-tab switch should initially be off`);
     assert.doesNotMatch(toggleTag, /\bchecked\b/, `${label}: research escalation toggle should render off by default`);
     assert.match(settingsJs, /researchEscalationToggle\.checked = stored\.researchEscalationEnabled === true/, `${label}: missing opt-in settings hydration`);
     assert.match(backgroundJs, /researchEscalationEnabled = stored\.researchEscalationEnabled === true/, `${label}: missing opt-in runtime hydration`);
@@ -46293,18 +46296,44 @@ test('hero scene arrow keys work while the hero is visible or focused', () => {
   );
 });
 
-test('sidepanel awaits onboarding completion persistence before hiding', () => {
+test('sidepanel awaits onboarding completion persistence before hiding', async () => {
   for (const [label, panelRel] of [
     ['chrome', 'src/chrome/src/ui/sidepanel.js'],
     ['firefox', 'src/firefox/src/ui/sidepanel.js'],
   ]) {
     const panel = fs.readFileSync(path.join(ROOT, panelRel), 'utf8');
-    assert.match(
-      panel,
-      // Chrome stores the new-tab choice in the same write.
-      /async function dismissOnboarding\(\) \{[\s\S]*?await (chrome|browser)\.storage\.local\.set\(\{\s*onboardingComplete: true(?:,\s*\.\.\.\(newTabCheckbox \? \{ newTabEnabled: newTabCheckbox\.checked \} : \{\}\),)?\s*\}\)\.catch\(\(\) => \{\}\);\s*overlay\.classList\.add\('hidden'\);/,
-      `${label}: onboarding completion should persist before the overlay is hidden`,
-    );
+    const dismiss = panel.match(/async function dismissOnboarding\(\) \{[\s\S]*?\n  \}/)?.[0];
+    assert.ok(dismiss, `${label}: missing onboarding dismissal handler`);
+    for (const checked of [true, false, undefined]) {
+      const writes = [];
+      const classes = [];
+      let finishWrite;
+      const write = new Promise(resolve => { finishWrite = resolve; });
+      const api = {
+        storage: {
+          local: { set(value) { writes.push({ ...value }); return write; } },
+          onChanged: { removeListener() {} },
+        },
+      };
+      const selectionCheckbox = checked === undefined ? null : { checked };
+      const newTabCheckbox = checked === undefined ? null : { checked: !checked };
+      const dismissal = vm.runInNewContext(`(${dismiss})()`, {
+        [label === 'chrome' ? 'chrome' : 'browser']: api,
+        dismissed: false, scanGeneration: 0, onProviderChange() {},
+        newTabCheckbox, selectionCheckbox,
+        overlay: { classList: { add(value) { classes.push(value); } } },
+      });
+      const expected = { onboardingComplete: true };
+      if (selectionCheckbox) {
+        expected.selectionShortcutEnabled = checked;
+        if (label === 'chrome') expected.newTabEnabled = newTabCheckbox.checked;
+      }
+      assert.deepEqual(writes, [expected], `${label}: the completion write should include the offered preferences`);
+      assert.deepEqual(classes, [], `${label}: onboarding hid before storage finished`);
+      finishWrite();
+      await dismissal;
+      assert.deepEqual(classes, ['hidden'], `${label}: onboarding should hide after storage finishes`);
+    }
     assert.match(
       panel,
       /changeLink\.addEventListener\('click', async \(event\) => \{[\s\S]*?await dismissOnboarding\(\);[\s\S]*?\}\);/,
@@ -79099,10 +79128,12 @@ test('agent repairs only terminal content after raw tool-call and plan gates', (
       rawDoneGate >= 0 && rawDoneGate < doneTerminalRepair,
       `${label}: done summary repair must run after the raw plan-only gate`,
     );
+    const doneDisplayEnd = source.indexOf("if (payloadCaveat) onUpdate", doneTerminalRepair);
+    assert.ok(doneDisplayEnd > doneTerminalRepair);
     assert.match(
-      source.slice(doneTerminalRepair, doneTerminalRepair + 900),
-      /if \(repairedDoneSummary !== rawDoneSummary\) \{[\s\S]*?onUpdate\('text', \{ content: finalResponse, replace: true \}\);/,
-      `${label}: repaired done summaries should replace already-streamed terminal text`,
+      source.slice(doneTerminalRepair, doneDisplayEnd),
+      /if \(unreadAsk\?\.notice \|\| repairedDoneSummary !== rawDoneSummary\) \{[\s\S]*?onUpdate\('text', \{ content: finalResponse, replace: true \}\);/,
+      `${label}: factual blocked-read notices and repaired done summaries should replace terminal text`,
     );
 
     const rawStreamFallback = source.indexOf(
@@ -79120,10 +79151,12 @@ test('agent repairs only terminal content after raw tool-call and plan gates', (
       rawStreamFallback >= 0 && rawStreamFallback < streamPlanGate && streamPlanGate < streamTerminalRepair,
       `${label}: streaming repair must run after raw semantic gates`,
     );
+    const streamDisplayEnd = source.indexOf('if (costStopMessage)', streamTerminalRepair);
+    assert.ok(streamDisplayEnd > streamTerminalRepair);
     assert.match(
-      source,
-      /if \(repairedFullText !== fullText\) \{[\s\S]{0,400}onUpdate\('text', \{ content: fullText, replace: true \}\);/,
-      `${label}: malformed streamed deltas should be replaced once at completion`,
+      source.slice(streamTerminalRepair, streamDisplayEnd),
+      /if \(repairedFullText !== fullText\) \{[\s\S]*?if \(!deferReadScopeText\) onUpdate\('text', \{ content: fullText, replace: true \}\);/,
+      `${label}: repair may replace previously displayed deltas only when the stream is visible`,
     );
   }
 });
@@ -122625,8 +122658,8 @@ test('agent activity effect is a General setting, portable, and read live by the
 
     const select = settingsPanelHtml(settingsHtml, 'display').match(/<select id="select-agent-indicator-style"[\s\S]*?<\/select>/)?.[0];
     assert.ok(select, `${label}: the effect choice belongs to Settings → General`);
-    assert.deepEqual([...select.matchAll(/<option value="([a-z]+)"/g)].map(match => match[1]),
-      ['random', 'circuit', 'aurora', 'scan', 'gears', 'classic'], `${label}: effect options changed`);
+    const effects = [...select.matchAll(/<option value="([a-z]+)"/g)].map(match => match[1]);
+    assert.deepEqual(effects, ['random', 'circuit', 'aurora', 'scan', 'gears', 'classic', 'off'], `${label}: effect options changed`);
     assert.match(settingsJs, new RegExp(`${runtimeApi}\\.storage\\.local\\.set\\(\\{ agentIndicatorStyle: style \\}\\)`), `${label}: the select must save agentIndicatorStyle`);
     assert.match(indicator, /const STYLE_STORAGE_KEY = 'agentIndicatorStyle';/, `${label}: the indicator reads another key`);
     assert.match(indicator, /const DEFAULT_STYLE = 'random';/, `${label}: random should be the default effect`);
@@ -122639,12 +122672,13 @@ test('agent activity effect is a General setting, portable, and read live by the
 
     assert.equal(configTransfer.DEFAULT_CONFIG_SETTINGS.agentIndicatorStyle, 'random', `${label}: portable default changed`);
     assert.ok(configTransfer.CONFIG_STORAGE_KEYS.includes('agentIndicatorStyle'), `${label}: config export/import omitted the effect`);
-    const exported = JSON.stringify(configTransfer.createConfigExport({ agentIndicatorStyle: 'gears' }));
-    assert.equal(configTransfer.parseConfigImport(exported).settings.agentIndicatorStyle, 'gears', `${label}: a chosen effect should survive export and import`);
-    const randomExport = JSON.stringify(configTransfer.createConfigExport({ agentIndicatorStyle: 'random' }));
-    assert.equal(configTransfer.parseConfigImport(randomExport).settings.agentIndicatorStyle, 'random', `${label}: random should survive export and import`);
-    const unknown = JSON.stringify({ ...JSON.parse(exported), settings: { ...JSON.parse(exported).settings, agentIndicatorStyle: 'sparkles' } });
-    assert.throws(() => configTransfer.parseConfigImport(unknown), /agentIndicatorStyle/, `${label}: an unknown effect should be rejected on import`);
+    for (const effect of effects) {
+      const exported = configTransfer.createConfigExport({ agentIndicatorStyle: effect });
+      assert.equal(configTransfer.parseConfigImport(JSON.stringify(exported)).settings.agentIndicatorStyle, effect, `${label}: ${effect} should survive export and import`);
+    }
+    const unknown = configTransfer.createConfigExport({});
+    unknown.settings.agentIndicatorStyle = 'sparkles';
+    assert.throws(() => configTransfer.parseConfigImport(JSON.stringify(unknown)), /agentIndicatorStyle/, `${label}: an unknown effect should be rejected on import`);
   }
 });
 

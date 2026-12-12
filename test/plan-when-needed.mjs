@@ -252,7 +252,7 @@ for (const build of BUILDS) {
     assert.doesNotMatch(prompt, /Also write localized summary/);
     assert.match(prompt, /memory is null when the task needs neither the scratchpad nor a progress ledger; null turns both off\./);
     assert.match(prompt, /list 2–8 concrete steps, each one short sentence/);
-    assert.match(prompt, /make summary the concise question to ask \(and localized\.summary too when localized is required\)/);
+    assert.match(prompt, /summary and any localized\.summary are the question/);
   });
 
   test(`${build}: the intent check writes no steps for execute work`, () => {

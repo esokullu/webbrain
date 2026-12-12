@@ -306,6 +306,36 @@ for (const build of ['chrome', 'firefox']) {
     assert.equal(agent._jevSessions.get(1).lastEscalation, null);
   });
 
+  test(`${build}: Stage-2 direct typing requires the same live focused receiver when monitoring is available`, () => {
+    const agent = newAgent();
+    const frame = { token: 'document', id: 'frame' };
+    const binding = { runToken: 'run', documentToken: 'document', snapshotToken: 'snapshot', focusedTargetAvailable: false };
+    const state = { token: 'run', url: 'https://example.com/', frames: new Map([[0, frame]]), steeringRevision: 0, actionBinding: binding };
+    const run = { token: 'run', url: state.url, frames: new Map(state.frames), modelState: state, events: new Map() };
+    agent._pageFeedbackRuns = new Map([[1, run]]);
+    const escalation = { stage2: STAGE2_ESCALATIONS.LLM_COMPOSE_VALUES, reason: 'focused_empty_textbox', focusSnapshotToken: 'snapshot' };
+    const hint = (tool = 'type_text', e = escalation) => agent._stage2EscalationGuidance(1, e, [toolDef(tool)], [], true).hint;
+    const explicitTarget = value => {
+      assert.match(value, /target that editor explicitly/);
+      assert.match(value, /fresh observation/);
+      assert.doesNotMatch(value, /already focused|directly with type_text/);
+    };
+    explicitTarget(hint());
+    binding.focusedTargetAvailable = true;
+    assert.match(hint(), /directly with type_text/);
+    explicitTarget(hint('type_ax'));
+    assert.equal(hint('done'), '');
+    explicitTarget(hint('type_text', { ...escalation, focusSnapshotToken: 'older-snapshot' }));
+    run.frames.set(0, { token: 'new-document', id: 'frame' });
+    explicitTarget(hint());
+    run.frames.set(0, frame);
+    run.events.set('click', { kind: 'click', source: 'user' });
+    explicitTarget(hint());
+    agent._pageFeedbackRuns.clear();
+    explicitTarget(hint());
+    assert.match(hint('type_text', { ...escalation, focusSnapshotToken: undefined }), /directly with type_text/);
+  });
+
   test(`${build}: a Stage-2 compose escalation is consumed once and narrows peripheral tools`, () => {
     const agent = newAgent();
     agent._jevSessions = new Map([[1, { lastEscalation: { stage2: STAGE2_ESCALATIONS.LLM_COMPOSE_VALUES, reason: 'focused_empty_textbox' } }]]);
