@@ -758,6 +758,29 @@ const COMPLETION_DOCUMENT_URL_TOOLS = new Set([
   'full_page_screenshot',
 ]);
 
+// Skill providers can nest results under arbitrary keys. A status, cursor or
+// transport flag alone is never evidence that the requested data was read.
+const ASK_READ_METADATA = new Set([
+  'success', 'failed', 'blocked', 'denied', 'nodispatch', 'skipped', 'status', 'statuscode',
+  'error', 'errorcode', 'code', 'reason', 'outcome', 'provider', 'skilltool', 'skillname', 'requestid',
+  'url', 'finalurl', 'meta', 'metadata', 'pagination', 'cursor', 'nextcursor', 'hasmore',
+  'truncated', 'texttruncated', 'originallength', 'offset', 'limit',
+]);
+
+function askReadHasText(value) {
+  return typeof value === 'string' && value.trim() !== '';
+}
+
+function askReadHasPayload(value, structured) {
+  if (Array.isArray(value)) return value.some(item => askReadHasPayload(item, structured));
+  if (value && typeof value === 'object') {
+    return Object.entries(value).some(([key, item]) =>
+      !ASK_READ_METADATA.has(key.replace(/[_-]/g, '').toLowerCase()) && askReadHasPayload(item, structured));
+  }
+  // Counts and settings can legitimately be zero or false in a skill result.
+  return askReadHasText(value) || (structured && (typeof value === 'boolean' || Number.isFinite(value)));
+}
+
 function normalizeDoneOutcome(value) {
   const outcome = String(value || '').trim().toLowerCase();
   return DONE_OUTCOMES.has(outcome) ? outcome : null;
@@ -25933,17 +25956,28 @@ Rules: no prose intro, no conclusion, no "this screenshot shows...", no layout d
     // registered skill tool counts too; its receipt still needs content.
     let skillToolNames = new Set();
     try { skillToolNames = new Set(this._skillToolRegistry().keys()); } catch { skillToolNames = new Set(); }
-    const alternateCalls = new Set();
-    const failureMetadata = ['success', 'failed', 'denied', 'blocked', 'noDispatch', 'skipped', 'error', 'errorCode', 'code', 'reason', 'status', 'outcome'];
+    const alternateCalls = new Map();
     const contentFields = ['text', 'body', 'json', 'content', 'answer', 'transcript', 'excerpt',
-      'pageContent', 'base64', 'data', 'matches', 'segments', 'pages', 'results'];
-    const hasContent = value => typeof value === 'string' ? value.trim() !== ''
-      : Array.isArray(value) ? value.some(hasContent)
-      : value !== null && typeof value === 'object' ? Object.values(value).some(hasContent) : false;
-    const receiptHasContent = receipt => {
+      'pageContent', 'base64', 'matches', 'segments', 'pages', 'results', 'partialData'];
+    const receiptHasContent = (name, receipt) => {
       if (!receipt || typeof receipt !== 'object' || Array.isArray(receipt)) return false;
-      const sources = [receipt, receipt.data].filter(source => source && typeof source === 'object');
-      return sources.some(source => contentFields.some(field => hasContent(source[field])));
+      if (name === OTP_EMAIL_TOOL_NAME) {
+        return askReadHasText(receipt.messageText) || (Array.isArray(receipt.candidates)
+          && receipt.candidates.some(candidate => askReadHasText(candidate?.preview)));
+      }
+      if (name === 'read_youtube_transcript') {
+        const data = receipt.data ?? receipt;
+        return askReadHasText(data.text) || askReadHasText(data.transcript) || (Array.isArray(data.segments)
+          && data.segments.some(segment => askReadHasText(segment?.text ?? segment)));
+      }
+      const skill = skillToolNames.has(name);
+      // An error may carry partial content. Its diagnostic message alone
+      // does not count as an alternate source.
+      return [receipt, receipt.error].some(source => source && typeof source === 'object' && (
+        contentFields.some(field => askReadHasPayload(source[field], false))
+        || askReadHasPayload(source.data, skill)
+        || (skill && askReadHasPayload(source.result, true))
+      ));
     };
     const hasExplicitUrl = call => {
       const raw = call.function?.arguments;
@@ -25960,20 +25994,14 @@ Rules: no prose intro, no conclusion, no "this screenshot shows...", no layout d
           // read_pdf / read_page_source read the current document unless an
           // explicit URL names another one.
           const explicitUrlRead = (name === 'read_pdf' || name === 'read_page_source') && hasExplicitUrl(call);
-          if (call.id && (alternateSourceTools.has(name) || skillToolNames.has(name) || explicitUrlRead)) alternateCalls.add(call.id);
+          if (call.id && (alternateSourceTools.has(name) || skillToolNames.has(name) || explicitUrlRead)) alternateCalls.set(call.id, name);
         }
       } else if (message.role === 'tool' && alternateCalls.has(message.tool_call_id)) {
         // A proposed or denied fetch supplies no alternate source. Preserve
         // answers backed by a payload, including data alongside an error.
         try {
           const receipt = JSON.parse(this._unwrapUntrusted(message.content));
-          const failed = receipt?.success === false || receipt?.failed === true || receipt?.denied === true
-            || receipt?.blocked === true || receipt?.noDispatch === true || receipt?.skipped === true
-            || ['failed', 'denied', 'blocked'].includes(receipt?.status);
-          const failedPayload = failed && receipt && typeof receipt === 'object'
-            && Object.entries(receipt).some(([key, value]) => failureMetadata.includes(key)
-              && (Array.isArray(value) || (value !== null && typeof value === 'object')) && hasContent(value));
-          if (receiptHasContent(receipt) || failedPayload) return false;
+          if (receiptHasContent(alternateCalls.get(message.tool_call_id), receipt)) return false;
         } catch { return false; }
       }
     }

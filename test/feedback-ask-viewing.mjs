@@ -131,6 +131,7 @@ for (const build of ['chrome', 'firefox']) {
       [{ success: false, errorCode: 'FETCH_FAILED', error: 'Could not connect.' }, true],
       [{ success: false, blocked: true, noDispatch: true, reason: 'blocked' }, true],
       [{ success: false, status: 429, body: 'Partial source data.' }, false],
+      [{ success: false, denied: true, error: { code: 'denied', message: 'Access denied.' } }, true],
       [{ success: false, denied: true, error: { partialData: 'Partial source data.' } }, false],
       [{ status: 200, body: 'Source content.' }, false],
       ['unparseable result', false],
@@ -186,25 +187,48 @@ for (const build of ['chrome', 'firefox']) {
       assert.equal(!!result, incomplete, `${name} ${JSON.stringify(receipt)}`);
       assert.equal(assessed, incomplete ? 1 : 0, `${name} assessment`);
     }
-    // A registered skill tool supplies its provider's data, but only with content.
-    for (const [receipt, incomplete] of [
-      [{ success: true, data: { text: 'Provider content.' } }, false],
-      [{ success: true, data: {} }, true],
-    ]) {
+  });
+
+  const skillRead = data => ({ success: true, status: 200, provider: 'example.com', skillTool: 'provider_read', data });
+  const emailRead = payload => ({ success: true, provider: 'gmail', service: 'Example', ...payload });
+  const emailTool = 'read_email_verification_message';
+  for (const [label, name, receipt, incomplete] of [
+    ['provider text', 'provider_read', skillRead({ text: 'Provider content.' }), false],
+    ['empty provider response', 'provider_read', skillRead({}), true],
+    ['pending provider status', 'provider_read', skillRead({ status: 'pending', results: [] }), true],
+    ['nested metadata only', 'provider_read', skillRead({ data: { status: 'pending', results: [{ text: '  ' }] } }), true],
+    ['provider flags only', 'provider_read', skillRead({ code: 202, request_id: 'r1', hasMore: false, truncated: true, results: [] }), true],
+    ['provider result envelope', 'provider_read', { success: true, observed: true, result: { version: '1.0' } }, false],
+    ['empty result envelope', 'provider_read', { success: true, observed: true, result: { status: 'pending' } }, true],
+    ['numeric answer', 'provider_read', skillRead({ unreadCount: 7 }), false],
+    ['zero answer', 'provider_read', skillRead({ unreadCount: 0 }), false],
+    ['false answer', 'provider_read', skillRead({ notificationsEnabled: false }), false],
+    ['message body', emailTool, emailRead({ stage: 'message', messageText: 'Example account notification' }), false],
+    ['blank message', emailTool, emailRead({ stage: 'message', messageText: '  ', originalLength: 2 }), true],
+    ['message preview', emailTool, emailRead({ stage: 'candidates', candidates: [{ message_ref: 'm1', preview: 'Example account' }] }), false],
+    ['empty candidate list', emailTool, emailRead({ stage: 'candidates', candidates: [] }), true],
+    ['candidate metadata only', emailTool, emailRead({ stage: 'candidates', candidates: [{ message_ref: 'm1', preview: ' ' }] }), true],
+    ['transcript metadata only', 'read_youtube_transcript', { success: true, data: { video_id: 'id', has_more_text: false, segments: [{ start: 0, text: '' }] } }, true],
+    ['transcript segment', 'read_youtube_transcript', { success: true, data: { segments: [{ start: 0, text: 'Opening line.' }] } }, false],
+  ]) {
+    test(`${build}: protected read with ${label} ${incomplete ? 'still needs assessment' : 'has alternate content'}`, async () => {
+      const request = 'Read the protected profile settings.';
+      const barrier = { kind: 'http_403', documentToken: 'confirmed' };
+      const args = name === emailTool ? { action: 'inspect', service: 'Example' } : {};
       const tab = nextTab++, agent = makeAgent(Agent, () => assert.fail('No model reply was needed here'));
       agent._skillToolRegistry = () => new Map([['provider_read', {}]]);
       agent.conversations.set(tab, [{ role: 'system', content: 'Use the current request.' },
         { role: 'user', content: request, webbrainUserAuthoredText: request },
-        { role: 'assistant', tool_calls: [{ id: 'read-1', function: { name: 'provider_read', arguments: '{}' } }] },
-        { role: 'tool', tool_call_id: 'read-1', content: agent._wrapUntrusted('provider_read', JSON.stringify(receipt)) }]);
+        { role: 'assistant', tool_calls: [{ id: 'read-1', function: { name, arguments: JSON.stringify(args) } }] },
+        { role: 'tool', tool_call_id: 'read-1', content: agent._wrapUntrusted(name, JSON.stringify(receipt)) }]);
       let assessed = 0;
       agent._semanticDecision = async () => { assessed++; return { choice: 'protected_read' }; };
       agent._askReadBarrier = async () => barrier;
       const result = await agent._askAnswerLeavesContentUnread(tab, barrier, request, 'The settings were unavailable.');
-      assert.equal(!!result, incomplete, `provider_read ${JSON.stringify(receipt)}`);
-      assert.equal(assessed, incomplete ? 1 : 0, 'provider_read assessment');
-    }
-  });
+      assert.equal(!!result, incomplete);
+      assert.equal(assessed, incomplete ? 1 : 0);
+    });
+  }
 
   test(`${build}: timeout or no trustworthy verdict keeps the original Ask completion`, async () => {
     const agent = makeAgent(Agent, () => assert.fail('No reply generation expected'));
