@@ -11928,7 +11928,34 @@
           let focusedBefore = document.activeElement;
           while (focusedBefore?.shadowRoot?.activeElement) focusedBefore = focusedBefore.shadowRoot.activeElement;
           focusedBefore = focusedBefore === el;
+          const fieldCentre = () => {
+            const rect = el.getBoundingClientRect();
+            // Whether a press at the field's centre reaches the field or its
+            // plain contents (pressable), and whether what is there instead is
+            // outside the field (centreCovered), as the formatting bubble X
+            // draws where its editor was clicked, rather than a control inside it.
+            const centreX = rect.left + rect.width / 2, centreY = rect.top + rect.height / 2;
+            let centreHit = document.elementFromPoint(centreX, centreY);
+            for (let depth = 0; depth < 24 && centreHit?.shadowRoot; depth++) {
+              const inner = centreHit.shadowRoot.elementFromPoint?.(centreX, centreY);
+              if (!inner || inner === centreHit) break;
+              centreHit = inner;
+            }
+            let pressable = false, insideField = false, crossedActivator = false;
+            for (let node = centreHit, depth = 0; node && depth < 256; node = node.parentElement || node.getRootNode?.().host, depth++) {
+              if (node === el) { insideField = true; pressable = !crossedActivator; break; }
+              if (node.matches?.('button,a[href],input,textarea,select,summary,[onclick],[tabindex],[role="button"],[role="link"],[role="checkbox"],[role="radio"],[role="switch"],[role="tab"],[role="menuitem"]')) crossedActivator = true;
+            }
+            return { rect, pressable, insideField };
+          };
           _withTypingPreparation('scroll', el, () => { try { el.scrollIntoView({ block: 'center', inline: 'center' }); } catch {} });
+          // Preparation must not give an obscured editor the focus that
+          // would make a later attempt eligible for keyboard-only input.
+          if (msg.params.checkPressTarget && el.isContentEditable && !focusedBefore && !fieldCentre().pressable) {
+            return { success: false, dispatched: false, noDispatch: true,
+              preparationVeto: { predicate: 'target_hit_changed' },
+              error: 'The editor does not have focus and a press would miss it. Re-observe before typing.' };
+          }
           _withTypingPreparation('focus', el, () => { try { el.focus({ preventScroll: true }); } catch {} });
           window.__wbPageMonitor?.beforeLocalDispatch({ preparation: true, kind: 'focus', target: el });
           if (el.isContentEditable) {
@@ -11951,23 +11978,7 @@
           const isCombobox = role === 'combobox'
             || (!el.isContentEditable && (!!(el.getAttribute && el.getAttribute('aria-autocomplete'))
               || (el.getAttribute && el.getAttribute('aria-expanded') === 'true')));
-          const rect = el.getBoundingClientRect();
-          // Whether a press at the field's centre reaches the field or its
-          // plain contents (pressable), and whether what is there instead is
-          // outside the field (centreCovered), as the formatting bubble X
-          // draws where its editor was clicked, rather than a control inside it.
-          const centreX = rect.left + rect.width / 2, centreY = rect.top + rect.height / 2;
-          let centreHit = document.elementFromPoint(centreX, centreY);
-          for (let depth = 0; depth < 24 && centreHit?.shadowRoot; depth++) {
-            const inner = centreHit.shadowRoot.elementFromPoint?.(centreX, centreY);
-            if (!inner || inner === centreHit) break;
-            centreHit = inner;
-          }
-          let pressable = false, insideField = false, crossedActivator = false;
-          for (let node = centreHit, depth = 0; node && depth < 256; node = node.parentElement || node.getRootNode?.().host, depth++) {
-            if (node === el) { insideField = true; pressable = !crossedActivator; break; }
-            if (node.matches?.('button,a[href],input,textarea,select,summary,[onclick],[tabindex],[role="button"],[role="link"],[role="checkbox"],[role="radio"],[role="switch"],[role="tab"],[role="menuitem"]')) crossedActivator = true;
-          }
+          const { rect, pressable, insideField } = fieldCentre();
           return {
             success: true,
             ref_id,

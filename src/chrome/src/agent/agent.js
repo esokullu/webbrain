@@ -59610,30 +59610,38 @@ Rules: no prose intro, no conclusion, no "this screenshot shows...", no layout d
       let prepared = await sendContent({
         target: 'content',
         action: 'ax_prepare_field_for_trusted_type',
-        params: { ref_id: args.ref_id, selectionMode: contentEditableSelectionMode, ...monitoringPreparation() },
+        params: { ref_id: args.ref_id, selectionMode: contentEditableSelectionMode,
+          checkPressTarget: frameId === 0, ...monitoringPreparation() },
       });
       this._throwIfAborted(abortSignal);
       if (!prepared?.success) {
         return {
           ...failed,
           ...preparationDiagnostic(prepared),
+          ...(prepared?.noDispatch === true && prepared.preparationVeto?.predicate === 'target_hit_changed'
+            ? { dispatched: false, noDispatch: true, recoveryRequired: 'fresh_tree' } : {}),
           ...(prepared?.pageFeedbackPending ? { pageFeedbackPending: true, recoveryRequired: 'fresh_tree' } : {}),
           error: `${response.error || 'Field verification failed'} Trusted retry could not focus the current ref: ${prepared?.error || 'unknown preparation failure'}`,
         };
       }
 
-      await cdpClient.attach(tabId);
-      this._throwIfAborted(abortSignal);
       // Child-frame rectangles are frame-relative. Focus/selection are already
       // bound to the exact editor there; do not click them as top-frame points.
       // Nor is an editor pressed that already had the focus while something
       // outside it covers its centre (X's formatting bubble after an earlier
       // click): that press would reach the cover, and the focused editor
       // needs none. The page monitor lets such an editor take text only when
-      // it had the focus when the model chose it. Any other editor is pressed
-      // as before, and the monitor refuses a press whose receiver is not the
-      // editor itself (a control inside it, or a cover).
+      // it had the focus when the model chose it.
       const coveredWhileFocused = prepared.pressable === false && prepared.centreCovered === true && prepared.focusedBefore === true;
+      // Focus handlers can change the hit target. A quiet page may have no
+      // pending feedback to stop a press on a cover or an embedded button.
+      if (frameId === 0 && prepared.contentEditable && prepared.pressable === false && !coveredWhileFocused) {
+        return { ...failed, dispatched: false, noDispatch: true, recoveryRequired: 'fresh_tree',
+          preparationVeto: { predicate: 'target_hit_changed' },
+          error: 'A press would miss the editor. Re-observe before typing.' };
+      }
+      await cdpClient.attach(tabId);
+      this._throwIfAborted(abortSignal);
       // On an explicit relaxed retry the same focused, pressable field is
       // already selected for keyboard input. An extra mouse press collapses
       // that selection and turns its preparation into a separate page action.

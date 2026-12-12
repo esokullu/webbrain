@@ -370,20 +370,50 @@ test('Chrome type_ax writes X\'s composer while the bubble of an earlier click s
   }, { beforeDecision: pressEditorCentre });
 });
 
-test('Chrome an editor covered by the bubble after focus left it is not typed into', async () => {
-  await withComposer(91_005, async ({ host, page, refs, state }) => {
-    const result = await host.executeTool(91_005, 'type_ax', { ref_id: refs.editor, text: POST, clear: true });
+// A quiet page can have no pending feedback to veto a press on the bubble.
+for (const timeline of [true, false]) {
+  test(`Chrome an editor covered by the bubble after focus left it is not typed into (${timeline ? 'live' : 'quiet'} timeline)`, async () => {
+    const tab = timeline ? 91_005 : 91_008;
+    await withComposer(tab, async ({ host, page, refs, state }) => {
+      assert.equal(await bubbleCoversEditor(page), true);
+      assert.equal(await page.evaluate(() => document.activeElement?.id), 'reply-scope');
+      const result = await host.executeTool(tab, 'type_ax', { ref_id: refs.editor, text: POST, clear: true });
+      assert.equal(result.success, false, JSON.stringify({ result, preparations: state.preparations }));
+      assert.equal(result.dispatched, false, JSON.stringify(result));
+      if (!timeline) assert.equal(result.recoveryRequired, 'fresh_tree', JSON.stringify(result));
+      assert.equal(insertions(state).length, 0);
+      assert.equal(presses(state).length, 0);
+      assert.equal(await page.evaluate(() => window.bubblePressed || 0), 0);
+      assert.equal(await editorText(page), '');
+      assert.equal(await page.evaluate(() => document.activeElement?.id), 'reply-scope');
+    }, { timeline, beforeDecision: async page => {
+      await pressEditorCentre(page);
+      await page.evaluate(() => document.getElementById('reply-scope').focus());
+    } });
+  });
+}
+
+test('Chrome refuses a press target covered by a focus handler before the first trusted click', async () => {
+  await withComposer(91_009, async ({ host, page, refs, state }) => {
+    assert.equal(await bubbleCoversEditor(page), false);
+    const result = await host.executeTool(91_009, 'type_ax', { ref_id: refs.editor, text: POST, clear: true });
+    assert.equal(await bubbleCoversEditor(page), true);
     assert.equal(result.success, false, JSON.stringify(result));
-    assert.equal(result.dispatched, false, JSON.stringify(result));
-    assert.equal(insertions(state).length, 0);
+    assert.equal(result.dispatched, false);
     assert.equal(presses(state).length, 0);
-    assert.equal(await page.evaluate(() => window.bubblePressed || 0), 0);
+    assert.equal(insertions(state).length, 0);
     assert.equal(await editorText(page), '');
-  }, { beforeDecision: async page => {
-    await pressEditorCentre(page);
-    // Focus leaves the editor; the bubble stays over it.
-    await page.evaluate(() => document.getElementById('reply-scope').focus());
-  } });
+  }, { timeline: false, beforeDecision: page => page.evaluate(() => {
+    const editor = document.getElementById('editor');
+    editor.addEventListener('focus', () => {
+      const rect = editor.getBoundingClientRect();
+      const cover = document.createElement('button');
+      cover.id = 'format-bubble';
+      cover.style.left = (rect.left + rect.width / 2 - 36) + 'px';
+      cover.style.top = (rect.top + rect.height / 2 - 17) + 'px';
+      document.body.append(cover);
+    }, { once: true });
+  }) });
 });
 
 for (const [name, change] of [
