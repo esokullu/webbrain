@@ -33,6 +33,7 @@ const { registerSchemes, handleProtocol } = require('./protocol');
 const { resolveInput } = require('./url');
 const { urlsFromArgs } = require('./open-arguments');
 const identity = require('./identity');
+const { installWallet } = require('./wallet/install');
 const { Adblock } = require('./adblock');
 const { HttpsOnlyPolicy } = require('./https-only');
 const { TabSleepManager } = require('./tab-sleep');
@@ -108,6 +109,7 @@ const ctx = {
   httpsOnly: null,
   extensions: null,
   crx: null,
+  wallet: null,
   downloads: null,
   companion: null,
   updates: null,
@@ -202,6 +204,11 @@ const ctx = {
   },
   refreshAllWindows() {
     this.windows.forEach((w) => w.scheduleState());
+  },
+  toggleWallet(w) {
+    if (!w || w.incognito) return;
+    if (w.walletOpen) w.closeWallet();
+    else w.openWallet();
   },
   markAgentActivity(w, tab, { agentName = 'WebBrain', mutating = false } = {}) {
     if (!tab) return;
@@ -310,6 +317,7 @@ const ctx = {
   },
   quit() {
     this.quitting = true;
+    this.wallet?.lock?.();
     this.sessionStore?.flush(this.windows);
     app.quit();
   },
@@ -398,6 +406,7 @@ async function start() {
   ses.registerPreloadScript({ id: 'murshid-commands', type: 'frame', filePath: path.join(__dirname, 'commands-preload.js') });
 
   ctx.crx = new CrxBridge(ctx);
+  ctx.wallet = installWallet(ctx);
   ctx.omnibox = new Omnibox(ctx);
   ctx.downloads = new Downloads(ctx);
   ctx.downloads.on('update', () => ctx.refreshAllWindows());
@@ -430,6 +439,7 @@ async function start() {
   ctx.updates.on('change', () => ctx.refreshAllWindows());
   autoUpdater.on('before-quit-for-update', () => {
     ctx.quitting = true;
+    ctx.wallet?.lock?.();
     ctx.settings?.flush();
     ctx.history?.flush();
     ctx.sessionStore?.flush(ctx.windows);
@@ -644,6 +654,7 @@ function installUiIpc() {
           'switch-layout': () => c.switchLayout(w),
           'toggle-sidebar': () => c.toggleSidebar(w),
           'toggle-webbrain': () => c.webBrain(w),
+          'toggle-wallet': () => c.wallet(w),
           'open-webbrain': () => { if (!w.visiblePanelKey) c.webBrain(w); },
           settings: () => c.settings(w),
           updates: () => c.updates(w),
@@ -882,6 +893,9 @@ function installUiIpc() {
       case 'home': return ctx.commands.run.home(w);
       case 'webBrain':
         ctx.crx.togglePanelForActiveTab(w);
+        return null;
+      case 'wallet':
+        ctx.toggleWallet(w);
         return null;
       case 'adblockSite':
         ctx.toggleAdblock(tab);

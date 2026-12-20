@@ -77,6 +77,7 @@ function installAppMenu(ctx) {
         item('mac.toggleSidebar', 'Cmd+\\', c.toggleSidebar),
         item('mac.switchLayout', undefined, c.switchLayout),
         item('mac.webBrainPanel', 'Alt+Shift+W', c.webBrain),
+        item('mac.walletPanel', undefined, c.wallet),
         { type: 'separator' },
         item('mac.fullscreen', 'Ctrl+Cmd+F', c.fullscreen),
         item('mac.viewSource', 'Cmd+Alt+U', c.viewSource),
@@ -147,7 +148,10 @@ function popupMainMenu(ctx, w, { x, y }) {
     { label: t('menu.newIncognito'), accelerator: `${mod}+Shift+N`, click: () => c.newIncognito() },
     { label: t('menu.reopenTab'), accelerator: `${mod}+Shift+T`, click: () => c.reopenTab(w) },
     { type: 'separator' },
-    ...(!w.incognito ? [{ label: t('menu.webBrainPanel'), accelerator: 'Alt+Shift+W', click: () => c.webBrain(w) }] : []),
+    ...(!w.incognito ? [
+      { label: t('menu.webBrainPanel'), accelerator: 'Alt+Shift+W', click: () => c.webBrain(w) },
+      { label: t('menu.wallet'), click: () => c.wallet(w) },
+    ] : []),
     {
       label: t(companion.running ? 'menu.companionRunning' : companion.found ? 'menu.companionStart' : 'menu.companionGet'),
       click: () => ctx.companion.openPanel(w),

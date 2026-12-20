@@ -37,6 +37,10 @@ Murshid is a Chromium browser, built on Electron, with WebBrain built in:
   `@`, `?`, `/ask`, or `/act` (and see a floating Agent Toast with one-click
   **Stop** whenever an agent mutates a page).
 - **WebBrain's new tab page preinstalled**, and switched on for new profiles.
+- **Self-custodial wallet.** The toolbar's Wallet button (in non-incognito
+  windows) opens a local Bitcoin and Ethereum wallet in the side panel from one
+  recovery phrase, with `window.ethereum` sign-in and transaction approvals.
+  See [The wallet](#the-wallet).
 - **WebBrain Companion, embedded.** The installers ship the companion
   (`../webbrain-systray`) inside Murshid: one install, no separate download.
   Murshid starts it in the background (`--background`, no panel) when it is not
@@ -258,6 +262,84 @@ profile (handy for testing first-run behaviour); `MURSHID_DEBUG=1` mirrors the
 extension worker's console to the terminal. Extension warnings and errors are
 always written to `<profile>/logs/extensions.log`.
 
+## The wallet
+
+The Wallet button next to WebBrain opens Murshid's self-custodial wallet in the
+side panel (unavailable in Private windows), replacing WebBrain's panel while
+it is open.
+
+- **One recovery phrase, two kinds of address.** A new wallet is 12 BIP39
+  words from the system's secure random source; an existing 12 or 24 word
+  phrase can be restored. It gives one Bitcoin address (BIP84, `bc1q…`) and one
+  Ethereum address (BIP44, `m/44'/60'/0'/0/0`, the same as MetaMask) used on
+  Ethereum, Arbitrum One, OP Mainnet, Base, Polygon and the Sepolia test
+  network. Native coins only: no tokens, swaps, bridges or hardware wallets.
+- **Receive, balance, send.** Three columns, side by side when the panel is
+  wide and stacked when it is narrow. A transfer is built first and shown with
+  its fee, and signed only after *Send now*. Mixed-case Ethereum addresses are
+  checked against their EIP-55 checksum. Bitcoin spends only confirmed coins,
+  opts in to replace-by-fee and sends change back to the same address; *Send
+  all* sends everything but the fee.
+- **Kept on this computer.** The phrase is stored only encrypted, in
+  `<profile>/murshid-wallet.json`: scrypt (N=2¹⁷, r=8, p=1) turns the password
+  into an AES-256-GCM key. Keys are derived on unlock and live only in the
+  main process; the wallet page never sees them. The wallet locks after 30
+  minutes without use (checked by wall clock as well as timer), when the OS
+  screen locks or suspends, and when Murshid quits.
+- **Websites.** While a wallet exists, top-level `http(s)` pages in normal
+  windows get `window.ethereum` (EIP-1193, also announced through EIP-6963). A
+  site sees the Ethereum address only after the user connects it, and only
+  while the wallet is unlocked. Connecting, `personal_sign`,
+  `eth_signTypedData_v4`, `eth_sendTransaction` and network switches wait in
+  the panel for approval, which opens by itself; the approve button stays off
+  for 900 ms so a request cannot land under a click meant for something else.
+  The panel flags sign-in messages (EIP-4361) for another domain, permits,
+  marketplace orders/delegations, unlimited token approvals, token transfers,
+  opaque contract calls and transactions expected to fail. `eth_sign` is
+  refused; read-only calls go to the network's node. Connected sites are listed
+  under *More*.
+- **AI agent isolation.** Neither WebBrain nor the local MCP server can read
+  wallet keys, access `murshid://wallet/`, or approve wallet requests; only a
+  click in Murshid's side panel can confirm them. Never paste your recovery
+  phrase or wallet password into WebBrain or any AI chat.
+- **Network & privacy.** Balances, fees and broadcasts use public endpoints
+  with no account (mempool.space and Blockstream for Bitcoin; PublicNode and
+  each chain's own RPC for the rest), through a cookieless session of their
+  own. Those third-party services see the wallet's addresses, broadcasted
+  transactions, and your computer's IP address.
+
+### Wallet disclaimer & limitation of liability
+
+Murshid Wallet is **self-custodial (non-custodial), open-source software**
+licensed under the GPL-3.0-or-later and provided **"AS IS", without warranty of
+any kind**, express or implied.
+
+- **No custody, fees, or recovery.** Neither Murshid nor WebBrain (nor their
+  authors or contributors) holds your funds, collects transaction fees,
+  intermediates transfers, or has access to your recovery phrase, password, or
+  private keys. Lost recovery phrases or passwords **cannot be recovered**, and
+  confirmed blockchain transactions **cannot be cancelled, reversed, or
+  refunded**.
+- **Unaudited software — use at your own risk.** The wallet code has not
+  undergone an independent third-party security audit. Do not store large
+  amounts or funds you cannot afford to lose; test with small amounts first.
+- **Third-party risks & user responsibility.** To the maximum extent permitted
+  by applicable law, the authors and contributors are not liable for any loss
+  of funds or damages arising from software defects, user error (such as
+  sending to the wrong address, wrong network, or sending unsupported tokens or
+  inscriptions), compromised devices, malicious websites or smart contracts, or
+  third-party RPC/explorer outages. You are solely responsible for securing
+  your recovery phrase and device, verifying every signature and transaction,
+  and complying with all applicable laws and tax obligations in your
+  jurisdiction. Nothing in Murshid constitutes financial, investment, legal, or
+  tax advice.
+
+The code is in `app/wallet/` (`store.js` the wallet, `provider.js` what sites
+may ask, `install.js` the IPC, `provider-preload.js` `window.ethereum`) and
+`app/pages/wallet.*` (the panel). `npm test` covers the keys, encryption,
+transfers and site requests; `npm run test:wallet` drives the panel and a
+local test page in Electron with a fresh profile.
+
 ## How WebBrain runs inside Electron
 
 Electron supports only part of the Chrome extension API.
@@ -312,12 +394,13 @@ app/
   crx/                extension API bridge (sidePanel, debugger, tabGroups, ...)
   mcp/                opt-in local socket/pipe JSON-RPC MCP server & stdio bridge
   ui/                 browser chrome (index.html), popup.html, peek.html, toast.html
-  pages/              murshid://newtab, settings, boost, easel, about, error, updates
+  pages/              murshid://newtab, settings, boost, easel, about, error, updates, wallet
   commands.js         shortcuts + PAGE_YIELDABLE page-first key routing
   commands-preload.js frame preload for Shift+Click Peek, yieldable keys & dirty forms
   menu.js             app menu, ⋮ menu, tab/group/site context menus
   downloads.js        download tracking shared by the toolbar and chrome.downloads
   companion.js        find/start WebBrain Companion & quota pill summary
+  wallet/             self-custodial BTC/EVM wallet: vault, networks, window.ethereum
   permissions.js      inline non-blocking permission queue & per-origin store
   identity.js         user agent, client hints, HTTPS-Only & MCP network hooks
   adblock/            Standard/Strict/custom filter lists, engine & multi-session IPC
@@ -509,6 +592,9 @@ endpoint. The counts appear on the Murshid tab of `api.webbrain.one/stats`.
 ## Licence
 
 GPL-3.0-or-later, like WebBrain. electron-chrome-extensions is MIT.
+
+The wallet dependencies (`viem`, `@scure/bip39`, `@scure/bip32`,
+`@scure/btc-signer`) are MIT, and `@paulmillr/qr` is MIT OR Apache-2.0.
 
 Ghostery's adblocker packages (`@ghostery/adblocker`,
 `@ghostery/adblocker-electron-preload` and the `@ghostery/*` and `@remusao/*`

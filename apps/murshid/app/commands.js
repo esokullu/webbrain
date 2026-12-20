@@ -66,6 +66,7 @@ function createCommands(ctx) {
     print: (w) => tabOf(w)?.wc.print(),
     fullscreen: (w) => w && w.win.setFullScreen(!w.win.isFullScreen()),
     webBrain: (w) => w && !w.incognito && ctx.crx.togglePanelForActiveTab(w),
+    wallet: (w) => w && !w.incognito && ctx.toggleWallet(w),
     webBrainCommand: (w, name) => !w?.incognito && ctx.sendExtensionCommand(w, name),
     toggleSidebar: (w) => {
       if (ctx.settings?.get?.('layoutMode') !== 'arc') return;

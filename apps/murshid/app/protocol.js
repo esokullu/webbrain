@@ -1,7 +1,7 @@
 'use strict';
 
-// murshid:// — Murshid's own pages (newtab fallback, settings, about, error)
-// and assets. Served from app/pages and assets/, nothing else.
+// murshid:// — Murshid's own pages (newtab fallback, settings, about, error,
+// wallet) and assets. Served from app/pages and assets/, nothing else.
 
 const { net, protocol } = require('electron');
 const fs = require('node:fs');
@@ -16,6 +16,7 @@ const PAGES = {
   about: 'about.html',
   updates: 'updates.html',
   error: 'error.html',
+  wallet: 'wallet.html',
   boost: 'boost.html',
   easel: 'easel.html',
 };
@@ -52,14 +53,17 @@ function handleProtocol(ses, { incognito = false } = {}) {
     if (!file || !fs.existsSync(file) || !fs.statSync(file).isFile()) {
       return new Response('Not found', { status: 404, headers: { 'content-type': 'text/plain' } });
     }
-    // These editors use the regular profile. Keep direct visits in Private.
-    if (incognito && ['boost.html', 'easel.html'].includes(path.basename(file))) {
+    // These pages use the regular profile. Keep direct visits out of Private.
+    if (incognito && ['boost.html', 'easel.html', 'wallet.html'].includes(path.basename(file))) {
       return Response.redirect('murshid://newtab/');
     }
     // Pages are templates: they arrive in the interface language (app/i18n.js).
     if (file.startsWith(pagesDir) && file.endsWith('.html')) {
       const html = i18n.renderTemplate(fs.readFileSync(file, 'utf8'));
-      return new Response(html, { headers: { 'content-type': 'text/html; charset=utf-8' } });
+      // Murshid's pages are never shown inside another page (no clickjacking).
+      return new Response(html, {
+        headers: { 'content-type': 'text/html; charset=utf-8', 'content-security-policy': "frame-ancestors 'none'", 'x-frame-options': 'DENY' },
+      });
     }
     return net.fetch(pathToFileURL(file).href);
   });

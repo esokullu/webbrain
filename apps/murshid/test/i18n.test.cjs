@@ -110,7 +110,7 @@ test('strings, numbers and percentages follow the language', () => {
 });
 
 test('murshid:// pages are filled in for every language, escaped and with direction', () => {
-  const pages = ['settings', 'about', 'error', 'newtab'];
+  const pages = ['settings', 'about', 'error', 'newtab', 'wallet'];
   for (const code of i18n.SUPPORTED) {
     for (const page of pages) {
       const html = i18n.renderTemplate(fs.readFileSync(path.join(APP, 'pages', `${page}.html`), 'utf8'), code);

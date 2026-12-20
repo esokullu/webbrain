@@ -23,6 +23,9 @@ const PANEL_MAX_FRACTION = 0.6;
 const SIDEBAR_MIN = 200;
 const SIDEBAR_MAX_FRACTION = 0.4;
 const PAGE_MIN_WITH_PANELS = 200;
+// The wallet shares the side panel with WebBrain. While it is open it is shown
+// instead, for every tab of the window; closing it brings back what was there.
+const WALLET_PANEL = Object.freeze({ key: 'wallet', url: 'murshid://wallet/', kind: 'wallet' });
 
 const THEME = {
   dark: { strip: '#140f0d', symbol: '#f1e6d0' },
@@ -59,6 +62,7 @@ class MurshidWindow {
     this.htmlFullscreen = false;
     this.panelViews = new Map(); // key -> { view, url }
     this.visiblePanelKey = null;
+    this.walletOpen = false;
     this.closedTabs = [];
     this.stateTimer = null;
     this.uiReady = false;
@@ -500,7 +504,7 @@ class MurshidWindow {
       this.hidePanel();
       return;
     }
-    const want = this.ctx.crx?.panelFor(this) || null; // { key, url } | null
+    const want = (this.walletOpen ? WALLET_PANEL : null) || this.ctx.crx?.panelFor(this) || null; // { key, url } | null
     if (!want) {
       this.hidePanel();
       return;
@@ -519,14 +523,25 @@ class MurshidWindow {
       view.setBackgroundColor(nativeTheme.shouldUseDarkColors ? '#1d1714' : '#fbf7ef');
       view.webContents.on('before-input-event', (event, input) => this.ctx.commands.handleInput(event, input, this));
       view.webContents.on('context-menu', (_event, params) => this.ctx.contextMenu(null, params, view.webContents));
-      view.webContents.setWindowOpenHandler(({ url }) => {
-        this.addTab({ url, active: true });
-        return { action: 'deny' };
-      });
+      if (want.key === WALLET_PANEL.key) {
+        // Keep the wallet panel pinned to murshid://wallet/ even if a link or file is dropped on it.
+        view.webContents.on('will-navigate', (event, url) => {
+          if (!String(url || '').startsWith(WALLET_PANEL.url)) event.preventDefault();
+        });
+        view.webContents.setWindowOpenHandler(({ url }) => {
+          if (/^https:\/\//i.test(String(url || ''))) this.addTab({ url, active: true });
+          return { action: 'deny' };
+        });
+      } else {
+        view.webContents.setWindowOpenHandler(({ url }) => {
+          this.addTab({ url, active: true });
+          return { action: 'deny' };
+        });
+      }
       view.webContents.on('page-title-updated', () => this.scheduleState());
       entry = { view, url: null, key: want.key };
       this.panelViews.set(want.key, entry);
-      this.ctx.crx?.trackPanelContents(view.webContents, this, want);
+      if (want.extId) this.ctx.crx?.trackPanelContents(view.webContents, this, want);
     }
     if (entry.url !== want.url) {
       entry.url = want.url;
@@ -567,6 +582,21 @@ class MurshidWindow {
   panelContents() {
     const entry = this.visiblePanelKey && this.panelViews.get(this.visiblePanelKey);
     return entry ? entry.view.webContents : null;
+  }
+
+  openWallet() {
+    if (this.incognito || this.walletOpen) return;
+    if (this.peek?.open) this.peek.close();
+    if (this.htmlFullscreen) this.setHtmlFullscreen(false);
+    this.walletOpen = true;
+    this.syncPanel();
+  }
+
+  closeWallet() {
+    if (!this.walletOpen) return;
+    this.walletOpen = false;
+    this.destroyPanel(WALLET_PANEL.key);
+    this.syncPanel();
   }
 
   resizePanel(clientX) {
@@ -612,8 +642,10 @@ class MurshidWindow {
     if (this.win.isDestroyed() || !this.uiReady) return;
     const newTabUrls = this.ctx.newTabUrls();
     const panelEntry = !this.incognito && this.visiblePanelKey && this.panelViews.get(this.visiblePanelKey);
+    const panelKind = this.visiblePanelKey === WALLET_PANEL.key ? 'wallet' : 'webbrain';
     let panelTitle = 'WebBrain';
     try { panelTitle = panelEntry?.view.webContents.getTitle() || 'WebBrain'; } catch {}
+    if (panelKind === 'wallet') panelTitle = i18n.t('wallet.title');
     const isArc = !this.appMode && this.ctx.settings?.get?.('layoutMode') === 'arc';
     const curPerm = this.currentPermission
       ? { kind: this.currentPermission.kind, ...this.currentPermission.prompt }
@@ -641,8 +673,9 @@ class MurshidWindow {
         const s = tab.state();
         return { ...s, displayUrl: displayUrl(s.url, newTabUrls) };
       }),
-      panel: this.panelGeometry ? { ...this.panelGeometry, title: /^chrome-extension:/.test(panelTitle) ? 'WebBrain' : panelTitle } : null,
+      panel: this.panelGeometry ? { ...this.panelGeometry, kind: panelKind, title: /^chrome-extension:/.test(panelTitle) ? 'WebBrain' : panelTitle } : null,
       webBrain: this.incognito ? { loaded: false, version: null, icon: null } : this.ctx.webBrainInfo(),
+      wallet: this.incognito ? null : { pending: this.ctx.wallet?.pendingCount() || 0 },
       downloads: this.ctx.downloads?.summary() || null,
       updates: this.ctx.updates?.snapshot() || null,
       adblock: this.ctx.adblockSite?.(this.activeTab) || null,
