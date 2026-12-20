@@ -1,0 +1,159 @@
+{
+  "languages": {
+    "en": "en-US",
+    "hi": "hi-IN",
+    "es": "es-ES",
+    "fr": "fr-FR",
+    "tr": "tr-TR",
+    "zh": "zh-CN",
+    "ru": "ru-RU",
+    "uk": "uk-UA",
+    "ar": "ar",
+    "ja": "ja-JP",
+    "ko": "ko-KR",
+    "id": "id-ID",
+    "th": "th-TH",
+    "ms": "ms-MY",
+    "tl": "fil-PH",
+    "he": "he-IL",
+    "pt": "pt-BR",
+    "vi": "vi-VN",
+    "bn": "bn-BD",
+    "fa": "fa-IR",
+    "nl": "nl-NL",
+    "de": "de-DE",
+    "pl": "pl-PL"
+  },
+  "demos": [
+    {
+      "slug": "summarize-python-packages",
+      "source": "https://pypi.org/project/requests/2.34.2/",
+      "id": 733,
+      "beats": [
+        0,
+        6.6,
+        13.2,
+        21.28,
+        30.0
+      ],
+      "sha256": "c1654bf924479e865d6b55d1d0af666ee7e6d980928c8480957b45e7914fd9ca"
+    },
+    {
+      "slug": "make-flashcards-from-wikipedia",
+      "source": "https://en.wikipedia.org/wiki/Photosynthesis",
+      "id": 734,
+      "beats": [
+        0,
+        6.6,
+        13.2,
+        21.28,
+        30.0
+      ],
+      "sha256": "cf5d1c78ef44b15f24508dd825ebed3e681fac0922ea192014dabfc5b43375db"
+    },
+    {
+      "slug": "summarize-court-opinions",
+      "source": "https://supreme.justia.com/cases/federal/us/347/483/",
+      "id": 735,
+      "beats": [
+        0,
+        6.4,
+        13.0,
+        21.6,
+        30.0
+      ],
+      "sha256": "e820d2954b0d043c4a083b31223bac361b951f4e85341669b3c49d4924cee6f8"
+    },
+    {
+      "slug": "read-sec-filings",
+      "source": "https://www.sec.gov/Archives/edgar/data/320193/000032019324000123/aapl-20240928.htm",
+      "id": 736,
+      "beats": [
+        0,
+        6.6,
+        12.6,
+        21.4,
+        30.0
+      ],
+      "sha256": "6f122fe5dd58fbba7f537a89d62c1053f7beffb526ca72712adee930e8648130"
+    },
+    {
+      "slug": "summarize-pubchem-compounds",
+      "source": "https://pubchem.ncbi.nlm.nih.gov/compound/2519",
+      "id": 737,
+      "beats": [
+        0,
+        6.6,
+        13.2,
+        21.28,
+        30.0
+      ],
+      "sha256": "38a45ca04df5223bb9933a4e3774ca79bf4d014f6777420aa6af6597b7e075b3"
+    },
+    {
+      "slug": "read-patent-claims",
+      "source": "https://patents.google.com/patent/US3005282A/en",
+      "id": 738,
+      "beats": [
+        0,
+        6.6,
+        13.2,
+        21.28,
+        30.0
+      ],
+      "sha256": "46bdd87802a43f40207913ef8638063db41eb69941038319dfb1f9875b21f775"
+    },
+    {
+      "slug": "extract-job-requirements",
+      "source": "https://job-boards.greenhouse.io/vercel/jobs/6137958004",
+      "id": 739,
+      "beats": [
+        0,
+        6.6,
+        13.2,
+        21.28,
+        30.0
+      ],
+      "sha256": "a6666945a8884a0f2dd47699586c52f562fce161340ff66dc62a7edf39ba8f9d"
+    },
+    {
+      "slug": "summarize-property-listings",
+      "source": "https://www.rightmove.co.uk/properties/96295503",
+      "id": 740,
+      "beats": [
+        0,
+        6.6,
+        13.2,
+        22.2,
+        30.0
+      ],
+      "sha256": "78a4bcbc62db1c2945e95e3181a0dfb9b543c021ef43348c2d6633981f29d22b"
+    },
+    {
+      "slug": "trace-news-sources",
+      "source": "https://www.theguardian.com/science/2022/sep/21/neptune-and-its-rings-shown-in-striking-new-light-by-webb-telescope",
+      "id": 741,
+      "beats": [
+        0,
+        7.0,
+        12.4,
+        21.5,
+        30.0
+      ],
+      "sha256": "eab16362a4175ca642ab13bf93022ca46e641ef3ccd8cf8c9931b347b565d85c"
+    },
+    {
+      "slug": "check-hotel-cancellation-rules",
+      "source": "https://www.travelodge.co.uk/about/booking-terms-conditions/",
+      "id": 742,
+      "beats": [
+        0,
+        6.6,
+        13.2,
+        21.28,
+        30.0
+      ],
+      "sha256": "7c693bfb4a816a8a74630ec8f31eb6fa87763ae61d89bdf40ec0bb13ee94476e"
+    }
+  ]
+}

@@ -37,7 +37,7 @@
   <meta name="twitter:card" content="summary_large_image">
   <link rel="icon" href="/favicon.png">
   <script>try{document.documentElement.dataset.theme=localStorage.getItem('webbrain-theme')||'dark'}catch(_){}</script>
-  <link rel="stylesheet" href="/docs/assets/docs.css?v=20261106">
+  <link rel="stylesheet" href="/docs/assets/docs.css?v=20261213">
   <!-- Site footer styles: start -->
   <style>
     .wb-footer {
@@ -69,6 +69,35 @@
     .wb-footer-copy { margin: 0; }
     .wb-footer-copy a { color: var(--wb-footer-text); font-weight: 650; text-decoration: none; }
     .wb-footer-links { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 18px; }
+    /* "Use cases" drop-up: a footer link that opens the list of use-case pages. */
+    .wb-footer-usecases { position: relative; }
+    .wb-footer-usecases > summary {
+      list-style: none; cursor: pointer; color: var(--wb-footer-dim); font-weight: 600;
+      display: inline-flex; align-items: center; gap: 6px;
+    }
+    .wb-footer-usecases > summary::-webkit-details-marker { display: none; }
+    .wb-footer-usecases > summary:hover { color: var(--wb-footer-text); }
+    .wb-footer-usecases-caret { font-size: 10px; opacity: 0.7; }
+    .wb-footer-usecases[open] .wb-footer-usecases-caret { transform: rotate(180deg); }
+    .wb-footer-usecases-list {
+      position: absolute; bottom: calc(100% + 8px); inset-inline-start: 0; z-index: 20;
+      display: grid; width: 324px; max-height: 60vh; overflow-y: auto;
+      padding: 6px; border: 1px solid var(--wb-footer-line); border-radius: 12px;
+      background: var(--wb-footer-bg, var(--bg-card, #111827)); box-shadow: 0 10px 30px rgba(0,0,0,0.28);
+    }
+    /* Pages that define neither --wb-footer-bg nor --bg-card (e.g. the light
+       Desktop chooser) still need a light drop-up behind light-mode text. */
+    :root[data-theme="light"] .wb-footer-usecases-list {
+      background: var(--wb-footer-bg, var(--bg-card, #ffffff));
+    }
+    .wb-footer .wb-footer-usecases-list a {
+      padding: 7px 10px; border-radius: 7px; color: var(--wb-footer-text); font-size: 13px;
+    }
+    .wb-footer-usecases-list a:hover { background: var(--wb-footer-line); }
+    @media (max-width: 640px) {
+      .wb-footer-usecases[open] { flex-basis: 100%; }
+      .wb-footer-usecases-list { position: static; margin-top: 8px; width: auto; }
+    }
     .wb-footer-social { display: flex; align-items: center; gap: 8px; }
     .wb-footer-links a { color: var(--wb-footer-dim); font-weight: 600; text-decoration: none; }
     .wb-footer a:hover { color: var(--wb-footer-text); text-decoration: none; }
@@ -159,7 +188,7 @@
       "name": "WebBrain을 완전히 오프라인에서 사용할 수 있나요?",
       "acceptedAnswer": {
         "@type": "Answer",
-        "text": "예. WebBrain의 기본 프로바이더는 llama.cpp이며, 컴퓨터에서 로컬 AI 모델을 실행합니다. API 키도 필요 없고, AI에 인터넷도 필요 없으며, 데이터가 머신을 떠나지 않습니다. GGUF 모델을 받고 llama-server를 실행하면, 완전히 비공개인 AI 브라우저 에이전트가 됩니다. OpenAI 호환 엔드포인트가 있는 Ollama도 사용할 수 있습니다."
+        "text": "WebBrain은 기본적으로 호스팅 서비스인 Compass를 사용합니다. AI 추론을 오프라인으로 실행하려면 llama.cpp 또는 Ollama로 로컬 모델을 설정하세요. 기기에서만 처리하려면 활성화한 이미지 분석이나 의사 결정 기능에도 로컬 모델을 사용하세요."
       }
     },
     {
@@ -175,7 +204,7 @@
       "name": "WebBrain은 어떤 AI 모델을 지원하나요?",
       "acceptedAnswer": {
         "@type": "Answer",
-        "text": "WebBrain은 네 가지 프로바이더 유형을 지원합니다: llama.cpp (모든 로컬 GGUF 모델), OpenAI (GPT-4o, GPT-4 등), Claude (네이티브 API를 통한 Claude Opus, Sonnet, Haiku), 그리고 OpenRouter (여러 프로바이더의 100개 이상 모델 접근). OpenAI 호환 API 엔드포인트는 무엇이든 작동하므로, Together AI, Groq, Mistral 같은 서비스나 OpenAI 호환 인터페이스를 가진 로컬 서버도 사용할 수 있습니다."
+        "text": "WebBrain은 Compass, llama.cpp 또는 Ollama로 실행하는 로컬 모델, OpenAI와 Anthropic 같은 클라우드 제공업체, OpenRouter 같은 라우터를 지원합니다. OpenAI 호환 사용자 지정 엔드포인트에도 연결할 수 있습니다."
       }
     },
     {
@@ -279,7 +308,7 @@
       "name": "LM Studio에서도 사용할 수 있나요?",
       "acceptedAnswer": {
         "@type": "Answer",
-        "text": "예. WebBrain의 읽기 전용 네트워크 도구 — fetch_url과 research_url — 는 LM Studio의 독립 플러그인으로도 제공되며 webbrain/web-tools에서 받을 수 있습니다. lms clone webbrain/web-tools로 설치하고 LM Studio의 아무 채팅에서나 켜면, 도구 호출이 가능한 모든 모델이 브라우저 확장을 설치하지 않고도 이 두 도구를 호출할 수 있습니다. 순수 Node, 헤드리스 브라우저 없음. 소스: lmstudio-plugin/."
+        "text": "예. WebBrain의 읽기 전용 네트워크 도구 — fetch_url과 research_url — 는 LM Studio의 독립 플러그인으로도 제공되며 webbrain/web-tools에서 받을 수 있습니다. lms clone webbrain/web-tools로 설치하고 LM Studio의 아무 채팅에서나 켜면, 도구 호출이 가능한 모든 모델이 브라우저 확장을 설치하지 않고도 이 두 도구를 호출할 수 있습니다. 순수 Node, 헤드리스 브라우저 없음. 소스: integrations/lmstudio-plugin/."
       }
     },
     {
@@ -303,7 +332,7 @@
       "name": "프로필 자동 입력은 어떻게 작동하나요? 안전한가요?",
       "acceptedAnswer": {
         "@type": "Answer",
-        "text": "프로필 자동 입력은 설정 → 메모리에 있는 선택 기능입니다. 짧은 자기소개 — 이름, 업무 이메일, 회사, 저위험 가입용 일회용 비밀번호 — 를 입력하고 켜면, WebBrain이 그 텍스트를 에이전트의 시스템 프롬프트에 덧붙여 매번 묻지 않고도 가입 양식을 채울 수 있게 합니다. 텍스트는 브라우저 로컬 저장소에 평문으로 저장됩니다. WebBrain 프로젝트로는 전송되지 않지만, 설정한 LLM 프로바이더에게는 매 턴 시스템 프롬프트의 일부로 전송됩니다. 기본은 꺼짐입니다. 여기에 중요한 계정(Google, Apple, iCloud, 은행, 회사 SSO, 주 이메일) 비밀번호는 절대로 넣지 마세요. 이런 계정은 2FA를 사용해야 하고, 애초에 에이전트에게 넘길 일이 없어야 합니다. 의도된 사용 사례는 뉴스레터 가입과 무료 체험에서 재사용하는 일회용 비밀번호입니다."
+        "text": "이름이나 업무용 이메일과 같은 선택적 프로필 정보로 양식을 채울 수 있습니다. 기본적으로 꺼져 있습니다. 켜면 프로필 텍스트가 암호화되지 않은 채 브라우저에 저장되고 선택한 모델 제공업체의 요청에 문맥으로 포함됩니다. 호스팅된 WebBrain Compass를 선택하는 경우도 포함됩니다. 실제 비밀번호나 재사용한 비밀번호, 기타 비밀 정보를 입력하지 마세요. 선택적 클라우드 동기화는 업로드 전에 프로필을 암호화하며 모델 요청과 별개입니다."
       }
     },
     {
@@ -367,6 +396,41 @@
   </script>
   <style>
     [hidden] { display: none !important; }
+    /* Theme toggle button: sun/moon swap — on toggle the outgoing glyph
+       sinks down and fades out while the incoming one rises into place. */
+    [data-theme-toggle] { position: relative; overflow: hidden; }
+    [data-theme-toggle] .icon-sun,
+    [data-theme-toggle] .icon-moon {
+      position: absolute; top: 50%; left: 50%; line-height: 1;
+      transition: transform 0.35s ease, opacity 0.35s ease;
+    }
+    [data-theme-toggle] .icon-sun { transform: translate(-50%, -50%); opacity: 1; }
+    [data-theme-toggle] .icon-moon { transform: translate(-50%, calc(-50% + 18px)); opacity: 0; }
+    :root[data-theme="light"] [data-theme-toggle] .icon-sun { transform: translate(-50%, calc(-50% + 18px)); opacity: 0; }
+    :root[data-theme="light"] [data-theme-toggle] .icon-moon { transform: translate(-50%, -50%); opacity: 1; }
+    /* Real rise and set, always left to right: the incoming glyph rises from
+       bottom-left, over the top, into the center while the outgoing one
+       leaves center, over the top, and sets at bottom-right. */
+    [data-theme-toggle] .icon-rise-in { animation: icon-rise-in 0.45s ease forwards; }
+    [data-theme-toggle] .icon-set-out { animation: icon-set-out 0.45s ease forwards; }
+    @keyframes icon-rise-in {
+      0% { transform: translate(calc(-50% - 11px), calc(-50% + 12px)); opacity: 0; }
+      45% { opacity: 1; }
+      55% { transform: translate(calc(-50% - 4px), calc(-50% - 9px)); }
+      100% { transform: translate(-50%, -50%); opacity: 1; }
+    }
+    @keyframes icon-set-out {
+      0% { transform: translate(-50%, -50%); opacity: 1; }
+      45% { opacity: 1; }
+      55% { transform: translate(calc(-50% + 4px), calc(-50% - 9px)); }
+      100% { transform: translate(calc(-50% + 11px), calc(-50% + 12px)); opacity: 0; }
+    }
+    @media (prefers-reduced-motion: reduce) {
+      [data-theme-toggle] .icon-sun, [data-theme-toggle] .icon-moon { transition: none; }
+      [data-theme-toggle] .icon-rise-in, [data-theme-toggle] .icon-set-out { animation: none; }
+      [data-theme-toggle] .icon-moon,
+      :root[data-theme="light"] [data-theme-toggle] .icon-sun { transform: translate(-50%, -50%); }
+    }
     .visually-hidden {
       position: absolute !important;
       width: 1px;
@@ -378,7 +442,7 @@
       white-space: nowrap;
       border: 0;
     }
-    .faq-shell { grid-template-columns: 238px minmax(0, 820px); justify-content: center; }
+    .faq-shell { grid-template-columns: 224px minmax(0, 820px); justify-content: center; }
     .faq-language {
       position: relative;
       display: inline-flex;
@@ -407,39 +471,72 @@
       color: var(--faint);
       pointer-events: none;
     }
+    /* WebBrain-vs-frameworks comparison table inside the FAQ answer. */
+    .faq-compare { margin-top: 18px; }
+    .faq-compare-heading { margin: 0 0 12px; font-size: 1rem; font-weight: 700; color: var(--ink); }
+    .compare-table-wrap { overflow-x: auto; }
+    .compare-table {
+      width: 100%;
+      border-collapse: collapse;
+      background: var(--panel);
+      border: 1px solid var(--line);
+      border-radius: 10px;
+      overflow: hidden;
+      font-size: 13px;
+    }
+    .compare-table th,
+    .compare-table td {
+      padding: 10px 12px;
+      text-align: start;
+      border-bottom: 1px solid var(--line);
+      vertical-align: top;
+      color: var(--muted);
+    }
+    .compare-table thead th {
+      font-size: 12px;
+      font-weight: 600;
+      color: var(--faint);
+      text-transform: uppercase;
+      letter-spacing: 0.5px;
+      background: color-mix(in srgb, var(--panel) 70%, var(--line));
+    }
+    .compare-table thead th.highlight { color: var(--accent); }
+    .compare-table td.highlight { color: var(--ink); font-weight: 600; }
+    .compare-table tbody tr:last-child th,
+    .compare-table tbody tr:last-child td { border-bottom: 0; }
     .sidebar-link-note {
       float: inline-end;
       color: var(--faint);
       font-family: "SFMono-Regular", Consolas, monospace;
       font-size: 10px;
     }
-    .faq-hero { padding-bottom: 30px; }
+    .faq-hero { padding-bottom: 22px; }
     .faq-search {
       position: relative;
       display: block;
       max-width: 640px;
-      margin-top: 26px;
+      margin-top: 18px;
     }
     .faq-search svg {
       position: absolute;
-      inset-inline-start: 18px;
-      top: 17px;
-      width: 19px;
-      height: 19px;
+      inset-inline-start: 14px;
+      top: 13px;
+      width: 16px;
+      height: 16px;
       color: var(--signal);
       pointer-events: none;
     }
     .faq-search input {
       width: 100%;
-      height: 54px;
-      padding: 0 46px;
+      height: 44px;
+      padding: 0 42px;
       border: 1px solid var(--line-strong);
-      border-radius: 14px;
+      border-radius: 10px;
       background: linear-gradient(145deg, var(--panel), var(--panel-2));
-      box-shadow: 0 14px 44px rgba(0, 0, 0, 0.16);
+      box-shadow: 0 10px 32px rgba(0, 0, 0, 0.14);
       color: var(--ink);
       font: inherit;
-      font-size: 15px;
+      font-size: 14px;
       outline: none;
     }
     .faq-search input:focus {
@@ -449,29 +546,29 @@
     .faq-search input::placeholder { color: var(--faint); }
     .faq-search kbd {
       position: absolute;
-      inset-inline-end: 14px;
-      top: 15px;
+      inset-inline-end: 10px;
+      top: 12px;
       color: var(--faint);
       pointer-events: none;
     }
     .faq-empty {
-      margin: 34px 0;
-      padding: 18px 20px;
+      margin: 24px 0;
+      padding: 14px 16px;
       border: 1px dashed var(--line-strong);
       border-radius: var(--radius-sm);
       color: var(--muted);
       text-align: center;
     }
-    .faq-topic { padding: 38px 0 2px; scroll-margin-top: calc(var(--header-h) + 22px); }
+    .faq-topic { padding: 26px 0 2px; scroll-margin-top: calc(var(--header-h) + 16px); }
     .faq-topic + .faq-topic { border-top: 1px solid var(--line); }
     .faq-topic-header {
       display: flex;
       align-items: center;
       justify-content: space-between;
-      gap: 18px;
-      margin-bottom: 14px;
+      gap: 14px;
+      margin-bottom: 10px;
     }
-    .faq-topic-header h2 { margin: 0; font-size: 25px; }
+    .faq-topic-header h2 { margin: 0; font-size: 21px; }
     .faq-topic-header > span {
       min-width: 30px;
       padding: 3px 9px;
@@ -491,9 +588,9 @@
       display: flex;
       align-items: center;
       justify-content: space-between;
-      gap: 22px;
-      min-height: 66px;
-      padding: 15px 4px;
+      gap: 16px;
+      min-height: 52px;
+      padding: 11px 4px;
       color: var(--ink);
       font-weight: 720;
       line-height: 1.4;
@@ -525,18 +622,18 @@
     .faq-question[open] .faq-question-mark { border-color: var(--signal); background: var(--signal-soft); }
     .faq-question[open] .faq-question-mark::after { transform: rotate(0); }
     .faq-answer {
-      padding: 0 44px 20px 4px;
+      padding: 0 36px 14px 4px;
       color: var(--muted);
-      font-size: 15px;
+      font-size: 14px;
     }
-    [dir="rtl"] .faq-answer { padding: 0 4px 20px 44px; }
-    .faq-answer p { margin: 0 0 14px; color: var(--muted); }
+    [dir="rtl"] .faq-answer { padding: 0 4px 14px 36px; }
+    .faq-answer p { margin: 0 0 10px; color: var(--muted); }
     .faq-answer p:last-child { margin-bottom: 0; }
     .faq-answer strong { color: var(--ink); }
     .faq-answer ul, .faq-answer ol { padding-inline-start: 22px; }
     .faq-answer a { overflow-wrap: anywhere; }
     @media (max-width: 1080px) {
-      .faq-shell { grid-template-columns: 220px minmax(0, 1fr); }
+      .faq-shell { grid-template-columns: 210px minmax(0, 1fr); }
     }
     @media (max-width: 780px) {
       .faq-shell { display: block; }
@@ -549,7 +646,7 @@
       .faq-search kbd { display: none; }
       .faq-search input { padding-inline-end: 18px; }
       .faq-topic-header h2 { font-size: 22px; }
-      .faq-question summary { min-height: 62px; font-size: 15px; }
+      .faq-question summary { min-height: 52px; font-size: 14px; }
     }
   </style>
 </head>
@@ -568,7 +665,7 @@
           <span class="visually-hidden">언어 선택</span>
           <select data-faq-language aria-label="언어 선택"><option value="en">English</option><option value="hi">हिन्दी</option><option value="es">Español</option><option value="fr">Français</option><option value="tr">Türkçe</option><option value="zh">中文</option><option value="ru">Русский</option><option value="uk">Українська</option><option value="ar">العربية</option><option value="ja">日本語</option><option value="ko" selected>한국어</option><option value="id">Bahasa Indonesia</option><option value="th">ไทย</option><option value="ms">Bahasa Melayu</option><option value="tl">Filipino</option><option value="he">עברית</option><option value="pt">Português</option><option value="vi">Tiếng Việt</option><option value="bn">বাংলা</option><option value="fa">فارسی</option><option value="nl">Nederlands</option><option value="de">Deutsch</option></select>
         </label>
-        <button class="icon-button" type="button" data-theme-toggle aria-label="라이트 / 다크 테마 전환">☀</button>
+        <button class="icon-button" type="button" data-theme-toggle aria-label="라이트 / 다크 테마 전환"><span class="icon-sun" aria-hidden="true">☀</span><span class="icon-moon" aria-hidden="true">☾</span></button>
         <button class="sidebar-toggle" type="button" data-sidebar-toggle aria-expanded="false" aria-label="주제">☰</button>
       </div>
     </div>
@@ -615,7 +712,32 @@
       </details>
       <details class="faq-question" id="vs-frameworks" data-faq-item>
         <summary><span>WebBrain은 OpenClaw, Browser-Use 같은 다른 AI 에이전트 프레임워크와 어떻게 비교되나요?</span><span class="faq-question-mark" aria-hidden="true"></span></summary>
-        <div class="faq-answer"><p>서로 다른 범주의 도구입니다. WebBrain은 브라우저 확장입니다 — Chrome이나 Firefox에 설치해 사이드 패널에서 대화하며, 코딩이 필요 없습니다. OpenClaw, Browser-Use 같은 프레임워크는 Python으로 자동 브라우저 파이프라인을 구축하는 개발자용 SDK이며, 보통 헤드리스 브라우저와 CDP를 사용합니다. 한 줄로: WebBrain은 AI 어시스턴트와 함께 일상 브라우징을 하는 용도, 에이전트 프레임워크는 스크래핑 봇과 테스트 자동화를 만드는 용도. 둘을 함께 써도 됩니다 — 서로 보완 관계입니다.</p></div>
+        <div class="faq-answer"><p>서로 다른 범주의 도구입니다. WebBrain은 브라우저 확장입니다 — Chrome이나 Firefox에 설치해 사이드 패널에서 대화하며, 코딩이 필요 없습니다. OpenClaw, Browser-Use 같은 프레임워크는 Python으로 자동 브라우저 파이프라인을 구축하는 개발자용 SDK이며, 보통 헤드리스 브라우저와 CDP를 사용합니다. 한 줄로: WebBrain은 AI 어시스턴트와 함께 일상 브라우징을 하는 용도, 에이전트 프레임워크는 스크래핑 봇과 테스트 자동화를 만드는 용도. 둘을 함께 써도 됩니다 — 서로 보완 관계입니다.</p>
+        <div class="faq-compare">
+          <h4 class="faq-compare-heading">vs. AI 에이전트 프레임워크 <span style="font-weight:400; font-size:13px;">(다른 범주)</span></h4>
+          <div class="compare-table-wrap">
+            <table class="compare-table">
+              <thead>
+                <tr>
+                  <th>측면</th>
+                  <th class="highlight">WebBrain</th>
+                  <th>OpenClaw / Browser-Use / 등</th>
+                </tr>
+              </thead>
+              <tbody>
+            <tr><td>그게 무엇인가요?</td><td class="highlight">브라우저 확장 (최종 사용자 도구)</td><td>에이전트 프레임워크 / SDK (개발자 도구)</td></tr>
+            <tr><td>대상 사용자</td><td class="highlight">누구나 — 코딩 필요 없음</td><td>자동화를 만드는 개발자</td></tr>
+            <tr><td>설치</td><td class="highlight">원클릭 브라우저 설치</td><td>Python/Docker 설정 필요</td></tr>
+            <tr><td>UI</td><td class="highlight">내장 사이드 패널 채팅</td><td>UI 없음 — 코드 또는 API만</td></tr>
+            <tr><td>브라우저 제어</td><td>Content script (경량)</td><td>CDP / Playwright (완전 제어)</td></tr>
+            <tr><td>멀티 탭 워크플로</td><td>탭별 대화</td><td>프로그래머블 멀티 탭 오케스트레이션</td></tr>
+            <tr><td>헤드리스 모드</td><td>아니요 — 당신의 브라우저에서 실행</td><td>예 — 헤드리스 자동화</td></tr>
+            <tr><td>확장성</td><td>커스텀 LLM 프로바이더 추가</td><td>완전한 Python SDK, 커스텀 도구</td></tr>
+            <tr><td>가장 적합한 용도</td><td class="highlight">일상 브라우징 AI 어시스턴트</td><td>자동 스크래핑 / 테스트 파이프라인</td></tr>
+              </tbody>
+            </table>
+          </div>
+        </div></div>
       </details>
       <details class="faq-question" id="workflow-editor" data-faq-item>
         <summary><span>WebBrain 워크플로를 편집할 수 있나요?</span><span class="faq-question-mark" aria-hidden="true"></span></summary>
@@ -671,7 +793,7 @@
       </header>
       <details class="faq-question" id="offline" data-faq-item>
         <summary><span>WebBrain을 완전히 오프라인에서 사용할 수 있나요?</span><span class="faq-question-mark" aria-hidden="true"></span></summary>
-        <div class="faq-answer"><p>예. WebBrain의 기본 프로바이더는 llama.cpp이며, 컴퓨터에서 로컬 AI 모델을 실행합니다. API 키도 필요 없고, AI에 인터넷도 필요 없으며, 데이터가 머신을 떠나지 않습니다. GGUF 모델을 받고 llama-server를 실행하면, 완전히 비공개인 AI 브라우저 에이전트가 됩니다. OpenAI 호환 엔드포인트가 있는 Ollama도 사용할 수 있습니다.</p></div>
+        <div class="faq-answer"><p>WebBrain은 기본적으로 호스팅 서비스인 Compass를 사용합니다. AI 추론을 오프라인으로 실행하려면 llama.cpp 또는 Ollama로 로컬 모델을 설정하세요. 기기에서만 처리하려면 활성화한 이미지 분석이나 의사 결정 기능에도 로컬 모델을 사용하세요.</p></div>
       </details>
       <details class="faq-question" id="emergency-box" data-faq-item>
         <summary><span>비상 박스란 무엇이며 오프라인 RAG는 어떻게 작동하나요?</span><span class="faq-question-mark" aria-hidden="true"></span></summary>
@@ -679,7 +801,7 @@
       </details>
       <details class="faq-question" id="models-supported" data-faq-item>
         <summary><span>WebBrain은 어떤 AI 모델을 지원하나요?</span><span class="faq-question-mark" aria-hidden="true"></span></summary>
-        <div class="faq-answer"><p>WebBrain은 네 가지 프로바이더 유형을 지원합니다: llama.cpp (모든 로컬 GGUF 모델), OpenAI (GPT-4o, GPT-4 등), Claude (네이티브 API를 통한 Claude Opus, Sonnet, Haiku), 그리고 OpenRouter (여러 프로바이더의 100개 이상 모델 접근). OpenAI 호환 API 엔드포인트는 무엇이든 작동하므로, Together AI, Groq, Mistral 같은 서비스나 OpenAI 호환 인터페이스를 가진 로컬 서버도 사용할 수 있습니다.</p></div>
+        <div class="faq-answer"><p>WebBrain은 Compass, llama.cpp 또는 Ollama로 실행하는 로컬 모델, OpenAI와 Anthropic 같은 클라우드 제공업체, OpenRouter 같은 라우터를 지원합니다. OpenAI 호환 사용자 지정 엔드포인트에도 연결할 수 있습니다.</p></div>
       </details>
       <details class="faq-question" id="recommended-model" data-faq-item>
         <summary><span>가장 추천하는 모델은 무엇인가요?</span><span class="faq-question-mark" aria-hidden="true"></span></summary>
@@ -699,7 +821,7 @@
       </details>
       <details class="faq-question" id="lm-studio" data-faq-item>
         <summary><span>LM Studio에서도 사용할 수 있나요?</span><span class="faq-question-mark" aria-hidden="true"></span></summary>
-        <div class="faq-answer"><p>예. WebBrain의 읽기 전용 네트워크 도구 — <code>fetch_url</code>과 <code>research_url</code> — 는 <a href="https://lmstudio.ai" target="_blank">LM Studio</a>의 독립 플러그인으로도 제공되며 <a href="https://lmstudio.ai/webbrain/web-tools" target="_blank">webbrain/web-tools</a>에서 받을 수 있습니다. <code>lms clone webbrain/web-tools</code>로 설치하고 LM Studio의 아무 채팅에서나 켜면, 도구 호출이 가능한 모든 모델이 브라우저 확장을 설치하지 않고도 이 두 도구를 호출할 수 있습니다. 순수 Node, 헤드리스 브라우저 없음. 소스: <a href="https://github.com/webbrain-one/webbrain/tree/main/lmstudio-plugin" target="_blank">lmstudio-plugin/</a>.</p></div>
+        <div class="faq-answer"><p>예. WebBrain의 읽기 전용 네트워크 도구 — <code>fetch_url</code>과 <code>research_url</code> — 는 <a href="https://lmstudio.ai" target="_blank">LM Studio</a>의 독립 플러그인으로도 제공되며 <a href="https://lmstudio.ai/webbrain/web-tools" target="_blank">webbrain/web-tools</a>에서 받을 수 있습니다. <code>lms clone webbrain/web-tools</code>로 설치하고 LM Studio의 아무 채팅에서나 켜면, 도구 호출이 가능한 모든 모델이 브라우저 확장을 설치하지 않고도 이 두 도구를 호출할 수 있습니다. 순수 Node, 헤드리스 브라우저 없음. 소스: <a href="https://github.com/webbrain-one/webbrain/tree/main/integrations/lmstudio-plugin" target="_blank">integrations/lmstudio-plugin/</a>.</p></div>
       </details>
     </section>
     <section class="faq-topic" id="topic-browsers" data-faq-topic>
@@ -751,7 +873,7 @@
       </details>
       <details class="faq-question" id="profile" data-faq-item>
         <summary><span>프로필 자동 입력은 어떻게 작동하나요? 안전한가요?</span><span class="faq-question-mark" aria-hidden="true"></span></summary>
-        <div class="faq-answer"><p>프로필 자동 입력은 <strong>설정 → 메모리</strong>에 있는 선택 기능입니다. 짧은 자기소개 — 이름, 업무 이메일, 회사, 저위험 가입용 <em>일회용</em> 비밀번호 — 를 입력하고 켜면, WebBrain이 그 텍스트를 에이전트의 시스템 프롬프트에 덧붙여 매번 묻지 않고도 가입 양식을 채울 수 있게 합니다.</p><p>텍스트는 브라우저 로컬 저장소에 <strong>평문</strong>으로 저장됩니다. WebBrain 프로젝트로는 <strong>전송되지 않지만</strong>, 설정한 LLM 프로바이더에게는 매 턴 시스템 프롬프트의 일부로 <strong>전송됩니다</strong>. 기본은 꺼짐입니다.</p><p>여기에 중요한 계정(Google, Apple, iCloud, 은행, 회사 SSO, 주 이메일) 비밀번호는 <strong>절대로 넣지 마세요</strong>. 이런 계정은 2FA를 사용해야 하고, 애초에 에이전트에게 넘길 일이 없어야 합니다. 의도된 사용 사례는 뉴스레터 가입과 무료 체험에서 재사용하는 일회용 비밀번호입니다.</p></div>
+        <div class="faq-answer"><p>이름이나 업무용 이메일과 같은 선택적 프로필 정보로 양식을 채울 수 있습니다.</p><p>기본적으로 꺼져 있습니다. 켜면 프로필 텍스트가 암호화되지 않은 채 브라우저에 저장되고 선택한 모델 제공업체의 요청에 문맥으로 포함됩니다. 호스팅된 WebBrain Compass를 선택하는 경우도 포함됩니다. 실제 비밀번호나 재사용한 비밀번호, 기타 비밀 정보를 입력하지 마세요.</p><p>선택적 클라우드 동기화는 업로드 전에 프로필을 암호화하며 모델 요청과 별개입니다.</p></div>
       </details>
       <details class="faq-question" id="screenshot-redaction" data-faq-item>
         <summary><span>스크린샷 마스킹 설정을 켜면 개인 데이터가 클라우드 비전 모델에 절대 도달하지 않는다는 것이 보장되나요?</span><span class="faq-question-mark" aria-hidden="true"></span></summary>
@@ -779,12 +901,31 @@
     <div class="wb-footer-row">
       <div class="wb-footer-links">
         <a href="/ko/">브라우저 확장 프로그램</a>
+      <details class="wb-footer-usecases">
+        <summary>활용 사례<span class="wb-footer-usecases-caret" aria-hidden="true">▴</span></summary>
+        <div class="wb-footer-usecases-list">
+          <a href="/support-email-actions/ko/" lang="ko" dir="auto">고객지원 이메일에 안내된 대로 설정을 바꿔 보세요</a>
+          <a href="/ai-coupon-finder/ko/" lang="ko" dir="auto">클릭 한 번으로 쿠폰 코드 찾기</a>
+          <a href="/ai-grocery-shopping/ko/" lang="ko" dir="auto">메뉴만 정하면 재료가 장바구니에</a>
+          <a href="/use-cases/summarize-python-packages/ko/" lang="ko" dir="auto">PyPI에서 Python 패키지 요약하기</a>
+          <a href="/use-cases/make-flashcards-from-wikipedia/ko/" lang="ko" dir="auto">Wikipedia 기사로 플래시카드 만들기</a>
+          <a href="/use-cases/summarize-court-opinions/ko/" lang="ko" dir="auto">Justia에서 판결문 요약하기</a>
+          <a href="/use-cases/read-sec-filings/ko/" lang="ko" dir="auto">SEC EDGAR에서 10-K 공시로 순매출 확인하기</a>
+          <a href="/use-cases/summarize-pubchem-compounds/ko/" lang="ko" dir="auto">PubChem 화합물 요약하기</a>
+          <a href="/use-cases/read-patent-claims/ko/" lang="ko" dir="auto">특허 청구항을 평이한 말로 읽기</a>
+          <a href="/use-cases/extract-job-requirements/ko/" lang="ko" dir="auto">연봉과 채용 요구 사항 추출하기</a>
+          <a href="/use-cases/summarize-property-listings/ko/" lang="ko" dir="auto">부동산 매물 요약하기</a>
+          <a href="/use-cases/trace-news-sources/ko/" lang="ko" dir="auto">뉴스 기사를 출처까지 추적하기</a>
+          <a href="/use-cases/check-hotel-cancellation-rules/ko/" lang="ko" dir="auto">호텔 취소 규정 확인하기</a>
+        </div>
+      </details>
         <a href="/websites/">웹사이트용</a>
-        <a href="/companion/ko/">데스크톱 Companion</a>
+        <a href="/desktop/ko/">데스크톱</a>
         <a href="/research/">연구</a>
         <a href="/docs/">문서</a>
         <a href="/docs/ko/faq/">FAQ</a>
         <a href="/blog/">블로그</a>
+        <a href="/ambassadors/">앰버서더</a>
         <a href="/privacy">개인정보 처리방침</a>
         <a href="https://github.com/webbrain-one/webbrain/issues" target="_blank" rel="noopener">버그 신고</a>
         <a href="https://github.com/webbrain-one/webbrain/blob/main/LICENSE" target="_blank" rel="noopener">GPL-3.0 라이선스</a>
@@ -815,12 +956,23 @@
 
       function setTheme(theme, persist) {
         root.dataset.theme = theme;
-        themeButton.textContent = theme === 'dark' ? '☀' : '☾';
         if (persist) try { localStorage.setItem('webbrain-theme', theme); } catch (_) {}
       }
       setTheme(root.dataset.theme === 'light' ? 'light' : 'dark', false);
       themeButton.addEventListener('click', function () {
-        setTheme(root.dataset.theme === 'light' ? 'dark' : 'light', true);
+        const next = root.dataset.theme === 'light' ? 'dark' : 'light';
+        setTheme(next, true);
+        const incoming = themeButton.querySelector(next === 'light' ? '.icon-moon' : '.icon-sun');
+        const outgoing = themeButton.querySelector(next === 'light' ? '.icon-sun' : '.icon-moon');
+        [incoming, outgoing].forEach(function (el) {
+          el.classList.remove('icon-rise-in', 'icon-set-out');
+          void el.offsetWidth;
+        });
+        incoming.classList.add('icon-rise-in');
+        outgoing.classList.add('icon-set-out');
+      });
+      themeButton.addEventListener('animationend', function (e) {
+        e.target.classList.remove('icon-rise-in', 'icon-set-out');
       });
 
       languageSelect.addEventListener('change', function () {

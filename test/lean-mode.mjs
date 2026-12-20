@@ -140,10 +140,16 @@ for (const build of ['chrome', 'firefox']) {
       [{ category: 'cloud', model: 'claude-haiku-5-5', promptTier: 'full' }, false, 'model_not_listed'],
       [{ category: 'cloud', model: 'gpt-5', promptTier: 'full' }, true, 'strong_cloud_model'],
       [{ category: 'cloud', model: 'gpt-6.1-sol', promptTier: 'full' }, true, 'strong_cloud_model'],
+      [{ category: 'cloud', model: 'gpt-6.2-sol', promptTier: 'full' }, true, 'strong_cloud_model'],
+      [{ category: 'cloud', model: 'gpt-6.2-astra', promptTier: 'full' }, true, 'strong_cloud_model'],
       [{ category: 'cloud', model: 'o3', promptTier: 'full' }, true, 'strong_cloud_model'],
       [{ category: 'cloud', model: 'o4-mini', promptTier: 'full' }, true, 'strong_cloud_model'],
       [{ category: 'cloud', model: 'gemini-2.5-pro', promptTier: 'full' }, true, 'strong_cloud_model'],
       [{ category: 'cloud', model: 'gemini-3.1-pro', promptTier: 'full' }, true, 'strong_cloud_model'],
+      [{ category: 'cloud', model: 'gemini-4-argon', promptTier: 'full' }, true, 'strong_cloud_model'],
+      [{ category: 'cloud', model: 'gemini-4-carbon', promptTier: 'full' }, true, 'strong_cloud_model'],
+      [{ category: 'cloud', model: 'gemini-4-neon', promptTier: 'full' }, true, 'strong_cloud_model'],
+      [{ category: 'cloud', model: 'gemini-4-hydrogen', promptTier: 'full' }, true, 'strong_cloud_model'],
       [{ category: 'cloud', model: 'gemini-3-flash-preview', promptTier: 'full' }, true, 'strong_cloud_model'],
       [{ category: 'cloud', model: 'gemini-3.8-flash-high', promptTier: 'full' }, true, 'strong_cloud_model'],
       [{ category: 'router', model: 'google/gemini-3-flash', promptTier: 'full' }, true, 'strong_cloud_model'],
@@ -300,9 +306,12 @@ for (const build of ['chrome', 'firefox']) {
     assert.equal(anthropic.model, 'claude-sonnet-5');
     assert.deepEqual(lean.resolveLeanMode('auto', { provider: anthropic }),
       { active: true, setting: 'auto', reason: 'strong_cloud_model', family: 'claude' });
+    // Maple uses a loopback proxy for hosted inference.
+    const maple = built('maple');
+    assert.equal(maple.config.category, 'router');
+    assert.equal(maple.promptTier, 'full');
     // Auto agrees with ProviderManager.categoryFor on every built-in except
-    // the two local relays to the cloud, and every other built-in whose
-    // default URL is on this machine is local.
+    // the two local relays to the cloud. Other loopback runtimes run locally.
     const relays = ['webbrain_companion', 'local_openai_proxy'];
     for (const [id, config] of Object.entries(defaults)) {
       const category = ProviderManager.categoryFor(id, config);
@@ -312,7 +321,9 @@ for (const build of ['chrome', 'firefox']) {
       if (relay) assert.equal(category, 'local', `${id} is a local address`);
       assert.equal(info.local, category === 'local' && !relay, `${id} is ${category}`);
       assert.equal(info.cloud, category !== 'local' || relay, `${id} is ${category}`);
-      if (!relay && /^https?:\/\/(?:localhost|127\.0\.0\.1|\[::1\])[:/]/.test(String(config.baseUrl || ''))) assert.ok(info.local, `${id} runs locally`);
+      if (!relay && id !== 'maple' && /^https?:\/\/(?:localhost|127\.0\.0\.1|\[::1\])[:/]/.test(String(config.baseUrl || ''))) {
+        assert.ok(info.local, `${id} runs locally`);
+      }
     }
   });
 

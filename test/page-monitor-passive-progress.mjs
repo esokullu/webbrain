@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { test } from 'node:test';
 import { chromium, firefox } from 'playwright';
-import { createNativeActionMarker } from '../firefox-companion/session.mjs';
+import { createNativeActionMarker } from '../src/firefox-companion/session.mjs';
 import { fixturePageTextReading } from './semantic-decision-stub.mjs';
 import { sharedBrowsers } from './lib/shared-browsers.mjs';
 import { scaled, suiteTimeout } from './lib/time-budget.mjs';
@@ -1539,7 +1539,7 @@ for (const [build, engine] of [['chrome', chromium], ['firefox', firefox]]) {
 }
 
 for (const [build, engine] of [['chrome', chromium], ['firefox', firefox]]) {
-  test(`${build}: only explicitly validated stable targets survive unrelated passive page updates`, { timeout: scaled(60000) }, async t => {
+  test(`${build}: only explicitly validated stable targets survive unrelated passive page updates`, { timeout: suiteTimeout(40) }, async t => {
     const browser = await browsers.lease(engine);
     try {
       for (const boundary of ['message', 'activate', 'native', 'local']) {

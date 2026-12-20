@@ -1,0 +1,176 @@
+{
+  "disclosure": "Bu demoda yapay zekâ ile seslendirme yaptık ve bazı bekleme sürelerini kısalttık.",
+  "videos": {
+    "733": {
+      "title": "PyPI’daki bir Python paketinin kaynak kodu GitHub’da nasıl bulunur?",
+      "tags": [
+        "Python paketleri",
+        "PyPI kaynak doğrulama",
+        "Requests 2.34.2",
+        "GitHub commit kodu",
+        "Python kütüphaneleri",
+        "PyPI Trusted Publishing"
+      ],
+      "cues": [
+        "Requests 2.34.2 hangi commit’ten oluşturuldu?",
+        "PyPI’da “Bu kütüphaneyi özetle” seçeneğini seçin.",
+        "WebBrain, kod deposunu ve her iki dosyanın da dayandığı commit’i buldu.",
+        "Commit kimliğini PyPI’daki yayın kaydıyla karşılaştırın. 40 karakter de aynı."
+      ]
+    },
+    "734": {
+      "title": "Vikipedi’den çalışma kartları hazırlayıp fotosentezi tekrar edin",
+      "tags": [
+        "Çalışma kartları",
+        "aktif hatırlama",
+        "Vikipedi’den kart hazırlama",
+        "fotosentez testi",
+        "biyoloji konu tekrarı",
+        "flashcard hazırlama"
+      ],
+      "cues": [
+        "Fotosentezi ezberden anlatabilir misiniz? WebBrain ile Vikipedi maddesini çalışma kartlarına dönüştürün.",
+        "Bitkiler neden yeşil görünür? Önce düşünün, sonra yanıtı açın.",
+        "Klorofil yeşil ışığı yansıtır. Yeni bir soru için sonraki karta geçin.",
+        "Tüm kartların ön ve arka yüzünü birlikte görmek için tabloya geçin."
+      ],
+      "note": "Bu önizlemede WebBrain’in çalışma kartı arayüzünde örnek bir kart destesi gösteriliyor."
+    },
+    "735": {
+      "title": "Brown v. Board of Education kararında gerekçe nasıl bulunur?",
+      "tags": [
+        "Karar incelemesi",
+        "Brown v. Board of Education",
+        "ABD Yüksek Mahkemesi",
+        "Justia",
+        "karar gerekçesi",
+        "okullarda ırk ayrımcılığı"
+      ],
+      "cues": [
+        "Mahkeme bu kararı neden verdi? Brown davasının karar metnini açalım.",
+        "WebBrain ile davanın taraflarını ve mahkemenin neye hükmettiğini bulalım.",
+        "Okullardaki ırk ayrımını ele alan bölümü 495. sayfada bulabilirsiniz.",
+        "Alıntı yapmadan önce kararın aslına dönün ve ilgili paragrafı baştan sona okuyun."
+      ]
+    },
+    "736": {
+      "title": "Apple’ın 2024 net satışları 10-K raporunda nasıl bulunur?",
+      "tags": [
+        "Apple 10-K raporu",
+        "net satışlar",
+        "2024 faaliyet raporu",
+        "finansal tablo okuma",
+        "SEC EDGAR",
+        "Apple gelir tablosu"
+      ],
+      "cues": [
+        "Apple’ın 2024 mali yılındaki net satışları ne kadardı?",
+        "Yıllık raporu WebBrain ile özetleyin. Önce mali yılı kontrol edin.",
+        "29. sayfadaki tabloya dikkat edin. Tutarlar milyon dolar cinsinden verilmiş.",
+        "Şimdi o yılın toplamına bakın. Apple’ın net satışları 391 milyar doların biraz üzerinde."
+      ]
+    },
+    "737": {
+      "title": "PubChem’de kafeinin molekül formülü ve ağırlığı nasıl bulunur?",
+      "tags": [
+        "PubChem kullanımı",
+        "kafeinin molekül formülü",
+        "molekül ağırlığı",
+        "CID 2519",
+        "kimya ders notları",
+        "C8H10N4O2"
+      ],
+      "cues": [
+        "Kafeinin molekül ağırlığı nedir? PubChem’deki kaydını açın.",
+        "“Bu bileşiği özetle”yi seçin. Kayıt numaraları aynı mı?",
+        "WebBrain formülü gösteriyor. Molekül ağırlığı mol başına 194,19 gram.",
+        "İki bilgiyi de asıl kayıtla karşılaştırın. Değeri birimiyle birlikte yazın."
+      ]
+    },
+    "738": {
+      "title": "Patent istemi nasıl okunur? 1961 tarihli oyuncak blok patenti",
+      "tags": [
+        "Patent istemleri",
+        "patent okuma",
+        "Google Patents",
+        "oyuncak tasarımı",
+        "patent çizimleri",
+        "US3005282A"
+      ],
+      "cues": [
+        "Bu oyuncak bloklar nasıl kenetleniyor? 1961 tarihli patenti açalım.",
+        "WebBrain’den özet isteyin. İlk istemin açıklamasını bulun.",
+        "İsteme göre çıkıntı, tüple yan duvar arasına sıkışıyor.",
+        "İkinci şekle bakın. Dört çıkıntı ortadaki tüpü kavrıyor."
+      ]
+    },
+    "739": {
+      "title": "Vercel’in San Francisco ilanında yazılım mühendisi maaşı ne kadar?",
+      "tags": [
+        "Maaş aralığı",
+        "Vercel iş ilanı",
+        "San Francisco",
+        "hibrit çalışma",
+        "yazılım mühendisliği",
+        "Greenhouse"
+      ],
+      "cues": [
+        "Bu yazılım mühendisliği işi San Francisco’da ne kadar kazandırıyor?",
+        "WebBrain’den maaş aralığını, aranan nitelikleri ve yan hakları listelemesini isteyin.",
+        "Çalışma düzeni hibrit. Haftada üç gün ofise gitmek gerekiyor.",
+        "İlana göre San Francisco’da yıllık taban maaş 196 bin ile 294 bin dolar arasında."
+      ]
+    },
+    "740": {
+      "title": "Rightmove’da satılık dairenin yıllık aidatı nasıl bulunur?",
+      "tags": [
+        "Rightmove ilanları",
+        "İngiltere’de ev almak",
+        "yıllık aidat",
+        "satılık daire masrafları",
+        "service charge"
+      ],
+      "cues": [
+        "Satış fiyatını biliyoruz. Peki bu dairenin yıllık aidatı ne kadar?",
+        "Rightmove’daki ilanı WebBrain ile özetleyip diğer masraflara bakalım.",
+        "Dairenin aidatı yaklaşık üç bin beş yüz sterlin görünüyor.",
+        "İlandaki ifadeyi kontrol edin. Bu rakam bir yıllık aidat için verilmiş bir tahmin."
+      ]
+    },
+    "741": {
+      "title": "Neptün’ün halkalarıyla ilgili haber NASA’dan nasıl doğrulanır?",
+      "tags": [
+        "Haber doğrulama",
+        "kaynak araştırması",
+        "Neptün’ün halkaları",
+        "James Webb Uzay Teleskobu",
+        "NASA açıklaması",
+        "The Guardian"
+      ],
+      "cues": [
+        "Neptün’ün halkalarını en son ne zaman bu kadar net görmüştük?",
+        "WebBrain’den haberdeki bu iddianın ilk kaynağını bulmasını isteyin.",
+        "NASA’nın duyurusunu açın ve yayın tarihini haberin tarihiyle karşılaştırın.",
+        "Duyuruya göre otuz yılı aşkın süre geçmiş. Bu da gazetenin “onlarca yıl” ifadesini doğruluyor."
+      ]
+    },
+    "742": {
+      "title": "Travelodge’da iptal edince kahvaltanın ve Wi-Fi’ın ücreti iade edilir mi?",
+      "tags": [
+        "Otel ücreti iadesi",
+        "Travelodge",
+        "rezervasyon iptali",
+        "kahvaltı ücreti",
+        "ücretli Wi-Fi",
+        "ek hizmetler"
+      ],
+      "cues": [
+        "Travelodge’da tam iadeye kahvaltı ve Wi-Fi da dahil mi?",
+        "WebBrain’den rezervasyon koşullarındaki iade maddelerini bulmasını isteyin.",
+        "Varış günü öğleden önce iptal ederseniz oda ve peşin ödediğiniz kahvaltı ücreti iade edilir.",
+        "Ücretli Wi-Fi kapsam dışı. Bu istisna ek hizmetler bölümünde yazıyor."
+      ],
+      "note": "Bu düzenlenmiş gösterim, Travelodge’un herkese açık sitesinde yönlendirmeli bir WebBrain oturumuyla hazırlandı. Yerel bir model, koşulların bağlantısını seçip açılan metindeki maddelere dayanarak yanıt verdi."
+    }
+  }
+}

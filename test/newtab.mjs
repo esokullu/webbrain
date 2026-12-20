@@ -5,7 +5,7 @@ import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
-const nt = (...p) => path.join(root, 'newtab', 'src', ...p);
+const nt = (...p) => path.join(root, 'src', 'newtab', 'src', ...p);
 const load = (file) => import(pathToFileURL(file).href);
 
 const { createNamespacedStorage, NAMESPACE_PREFIX } = await load(nt('lib/storage-namespace.js'));
@@ -1955,7 +1955,7 @@ test('built new tab is identical in both extensions and calls no external host',
 test('every WebBrain locale has every new tab string', async (t) => {
   let esbuild;
   try {
-    esbuild = await import(pathToFileURL(path.join(root, 'newtab/node_modules/esbuild/lib/main.js')).href);
+    esbuild = await import(pathToFileURL(path.join(root, 'src/newtab/node_modules/esbuild/lib/main.js')).href);
   } catch {
     return t.skip('newtab dependencies are not installed');
   }
@@ -1983,7 +1983,7 @@ test('every WebBrain locale has every new tab string', async (t) => {
 test('first run on an empty store writes the defaults instead of throwing', async (t) => {
   let esbuild;
   try {
-    esbuild = await import(pathToFileURL(path.join(root, 'newtab/node_modules/esbuild/lib/main.js')).href);
+    esbuild = await import(pathToFileURL(path.join(root, 'src/newtab/node_modules/esbuild/lib/main.js')).href);
   } catch {
     return t.skip('newtab dependencies are not installed');
   }
@@ -2156,7 +2156,8 @@ for (const browserName of ['chrome', 'firefox']) {
       pathToFileURL(path.join(root, 'src', browserName, 'src/agent/bot-memory.js')).href
     );
     const base = browserName === 'chrome' ? 'chrome-extension://abc123/' : 'moz-extension://uuid-1/';
-    const api = { runtime: { getURL: (p) => base + p } };
+    const manifest = JSON.parse(readFileSync(path.join(root, 'src', browserName, 'manifest.json'), 'utf8'));
+    const api = { runtime: { getURL: (p) => base + p, getManifest: () => manifest } };
     const prev = { chrome: globalThis.chrome, browser: globalThis.browser };
     globalThis.chrome = api;
     globalThis.browser = api;
@@ -2171,6 +2172,8 @@ for (const browserName of ['chrome', 'firefox']) {
       assert.equal(await check(`${base}src/ui/history.html`), false); // other extension pages: no
       assert.equal(await check('chrome-extension://evil/newtab/index.html'), browserName === 'chrome' ? false : false);
       assert.equal(await check('https://example.com/newtab/index.html'), false);
+      delete manifest.chrome_url_overrides;
+      assert.equal(await check(`${base}newtab/index.html`), false, 'Safari has no new tab override');
     } finally {
       globalThis.chrome = prev.chrome;
       globalThis.browser = prev.browser;
@@ -2447,7 +2450,7 @@ test('round-24: filters follow the background, backups record an empty gallery, 
 test('importSettings restores uploaded backgrounds atomically and rolls back on failure', async (t) => {
   let esbuild;
   try {
-    esbuild = await import(pathToFileURL(path.join(root, 'newtab/node_modules/esbuild/lib/main.js')).href);
+    esbuild = await import(pathToFileURL(path.join(root, 'src/newtab/node_modules/esbuild/lib/main.js')).href);
   } catch {
     return t.skip('newtab dependencies are not installed');
   }
@@ -2962,7 +2965,7 @@ test('round-73: icon-only buttons have an accessible name', () => {
 test('round-74: gallery writes resolve only once the IndexedDB transaction has committed', async (t) => {
   let esbuild;
   try {
-    esbuild = await import(pathToFileURL(path.join(root, 'newtab/node_modules/esbuild/lib/main.js')).href);
+    esbuild = await import(pathToFileURL(path.join(root, 'src/newtab/node_modules/esbuild/lib/main.js')).href);
   } catch {
     return t.skip('newtab dependencies are not installed');
   }
@@ -3074,7 +3077,7 @@ test('round-78: Act handoffs use the panel eligibility check; file inputs are cl
 test('round-80: a new background replaces the photo metadata; custom CSS and font are inserted as text', async (t) => {
   let esbuild;
   try {
-    esbuild = await import(pathToFileURL(path.join(root, 'newtab/node_modules/esbuild/lib/main.js')).href);
+    esbuild = await import(pathToFileURL(path.join(root, 'src/newtab/node_modules/esbuild/lib/main.js')).href);
   } catch {
     return t.skip('newtab dependencies are not installed');
   }
@@ -3173,7 +3176,7 @@ test('round-85: inactive settings are inert, dialogs hide the page from assistiv
 test('opt-in: the new tab hands the tab to the browser unless newTabEnabled is true', async (t) => {
   let esbuild;
   try {
-    esbuild = await import(pathToFileURL(path.join(root, 'newtab/node_modules/esbuild/lib/main.js')).href);
+    esbuild = await import(pathToFileURL(path.join(root, 'src/newtab/node_modules/esbuild/lib/main.js')).href);
   } catch {
     return t.skip('newtab dependencies are not installed');
   }
@@ -3204,15 +3207,17 @@ test('opt-in: the new tab hands the tab to the browser unless newTabEnabled is t
   const on = chromeEnv({ stored: { newTabEnabled: true } });
   assert.equal(await gate.shouldShowWebBrainNewTab(on.env), true);
   assert.deepEqual(on.calls.filter((c) => c[0] === 'update'), []);
-  // Edge does not serve chrome://new-tab-page/, so it gets its own fallback (by brand or by UA)
+  // Edge cannot be handed back to its own new tab: chrome-search://local-ntp is blocked
+  // (ERR_BLOCKED_BY_CLIENT) and edge://newtab re-triggers this override. So, like Firefox,
+  // the gate never redirects on Edge and the page is always shown (by brand or by UA).
   for (const navigator of [
     { userAgentData: { brands: [{ brand: 'Chromium' }, { brand: 'Microsoft Edge' }] }, userAgent: 'x' },
     { userAgent: 'Mozilla/5.0 AppleWebKit/537.36 Chrome/141.0 Safari/537.36 Edg/141.0.0.0' },
   ]) {
     const edge = chromeEnv();
     edge.env.navigator = navigator;
-    assert.equal(await gate.shouldShowWebBrainNewTab(edge.env), false);
-    assert.deepEqual(edge.calls.filter((c) => c[0] === 'update'), [['update', 7, { url: 'chrome-search://local-ntp/local-ntp.html' }]]);
+    assert.equal(await gate.shouldShowWebBrainNewTab(edge.env), true, 'Edge shows the page, never a blocked redirect');
+    assert.deepEqual(edge.calls.filter((c) => c[0] === 'update'), [], 'Edge must not navigate to the blocked local-ntp');
   }
   const chromeUa = chromeEnv();
   chromeUa.env.navigator = { userAgentData: { brands: [{ brand: 'Google Chrome' }] }, userAgent: 'Mozilla/5.0 Chrome/141.0 Safari/537.36' };
@@ -3236,7 +3241,7 @@ test('opt-in: the new tab hands the tab to the browser unless newTabEnabled is t
   assert.match(readFileSync(nt('boot.jsx'), 'utf8'), /^\/\/[^\n]*\n\/\/[^\n]*\nimport 'lib\/storage-namespace';/);
 });
 
-test('opt-in: onboarding offers the new tab (ticked by default) and Settings can change it; Firefox has no switch', async () => {
+test('opt-in: onboarding offers the new tab (ticked by default) and Settings can change it; Firefox shows it disabled with a link', async () => {
   const expected = 'en zh ar bn nl tl fr de he hi id ja ko ms fa pl pt ru es th tr uk vi'.split(' ');
   const ui = (browser, f) => readFileSync(path.join(root, 'src', browser, 'src/ui', f), 'utf8');
   const browser = 'chrome';
@@ -3246,9 +3251,12 @@ test('opt-in: onboarding offers the new tab (ticked by default) and Settings can
   assert.match(lastStep, /id="ob-newtab-checkbox"[^>]*\schecked>/);
   assert.ok(lastStep.indexOf('ob-help-improve-checkbox') < lastStep.indexOf('ob-newtab-checkbox'), 'next to Help Improve');
   assert.match(html, /data-i18n="st\.display\.newtab\.desc"/);
+  // the in-page selection shortcut is offered beside it, also ticked by default
+  assert.match(lastStep, /id="ob-selection-checkbox"[^>]*\schecked>/);
+  assert.match(html, /data-i18n="st\.display\.selection_shortcut\.desc"/);
   // written with onboardingComplete, whichever way onboarding is left
   const js = ui(browser, 'sidepanel.js');
-  assert.match(js, /chrome\.storage\.local\.set\(\{\s*onboardingComplete: true,\s*\.\.\.\(newTabCheckbox \? \{ newTabEnabled: newTabCheckbox\.checked \} : \{\}\),\s*\}\)/);
+  assert.match(js, /chrome\.storage\.local\.set\(\{\s*onboardingComplete: true,\s*\.\.\.\(newTabCheckbox \? \{ newTabEnabled: newTabCheckbox\.checked \} : \{\}\),\s*\.\.\.\(selectionCheckbox \? \{ selectionShortcutEnabled: selectionCheckbox\.checked \} : \{\}\),\s*\}\)/);
   assert.equal((js.match(/onboardingComplete: true/g) || []).length, 1, 'one exit path');
   // Settings: off until chosen, saved on change
   assert.match(ui(browser, 'settings.html'), /id="toggle-newtab"/);
@@ -3261,12 +3269,26 @@ test('opt-in: onboarding offers the new tab (ticked by default) and Settings can
     assert.ok(String(dict['st.display.newtab.label'] || '').trim(), `${code} label`);
     assert.ok(String(dict['st.display.newtab.desc'] || '').trim(), `${code} desc`);
   }
-  // Firefox cannot hand a tab to its own new tab page, so it has no in-extension switch (the new
-  // tab stays on; users change it in Firefox's own settings)
-  for (const f of ['sidepanel.html', 'sidepanel.js', 'settings.html', 'settings.js']) {
+  // Firefox cannot hand a tab to its own new tab page, so its Settings shows the switch
+  // disabled with a link to Firefox's own control, and no Firefox UI code reads or writes
+  // newTabEnabled. Onboarding says so in a note.
+  for (const f of ['sidepanel.html', 'sidepanel.js', 'settings.js']) {
     assert.doesNotMatch(ui('firefox', f), /newTabEnabled|newtab-checkbox|toggle-newtab/, `firefox ${f}`);
   }
-  assert.doesNotMatch(readFileSync(path.join(root, 'src/firefox/src/ui/locales/en.js'), 'utf8'), /st\.display\.newtab/);
+  assert.match(ui('firefox', 'settings.html'), /id="toggle-newtab-firefox"[^>]*\schecked\sdisabled>/, 'firefox Settings shows the new tab switch, disabled');
+  assert.doesNotMatch(readFileSync(path.join(root, 'src/firefox/src/ui/locales/en.js'), 'utf8'), /st\.display\.newtab\./);
+  const ffHtml = ui('firefox', 'sidepanel.html');
+  assert.match(ffHtml, /id="ob-selection-checkbox"[^>]*\schecked>/, 'firefox onboarding offers the selection shortcut too');
+  assert.match(ffHtml, /data-i18n="ob\.newtab_firefox\.note"/, 'firefox onboarding notes the always-on new tab');
+  const ffJs = ui('firefox', 'sidepanel.js');
+  assert.match(ffJs, /browser\.storage\.local\.set\(\{\s*onboardingComplete: true,\s*\.\.\.\(selectionCheckbox \? \{ selectionShortcutEnabled: selectionCheckbox\.checked \} : \{\}\),\s*\}\)/);
+  assert.equal((ffJs.match(/onboardingComplete: true/g) || []).length, 1, 'firefox: one exit path');
+  for (const code of expected) {
+    const dict = (await import(pathToFileURL(path.join(root, 'src', 'firefox', 'src/ui/locales', `${code}.js`)).href)).default;
+    assert.ok(String(dict['ob.newtab_firefox.note'] || '').trim(), `firefox ${code} new tab note`);
+    assert.ok(String(dict['st.display.newtab_firefox.label'] || '').trim(), `firefox ${code} new tab label`);
+    assert.ok(/about:preferences#home/.test(String(dict['st.display.newtab_firefox.desc_html'] || '')), `firefox ${code} new tab settings link`);
+  }
 });
 
 
@@ -3626,7 +3648,7 @@ test('companion banner: every plan has a mark and it shows only where no bulleti
 });
 
 test("bulletin: the dev server serves the site's bulletin files, not the page for unknown paths", () => {
-  const config = readFileSync(path.join(root, 'newtab', 'vite.config.mjs'), 'utf8');
+  const config = readFileSync(path.join(root, 'src', 'newtab', 'vite.config.mjs'), 'utf8');
   assert.match(config, /BULLETIN_FILES = \['newtab-comm\.html', 'newtab-comm-placeholder\.html'\]/);
   assert.match(config, /apply: 'serve'/);
   assert.match(config, /plugins: \[bulletinFiles\]/);

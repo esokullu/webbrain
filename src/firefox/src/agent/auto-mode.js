@@ -14,11 +14,13 @@
 //      AUTO_MODE_ROUTE_GRACE_MS after that context is ready. The same request
 //      asks `plan_need`: a turn routed to Act or Dev that it is sure is a
 //      direct task skips the planner in Try mode (agent._routedDirectTask).
-//   3. Without a sure answer the turn starts in Ask, read-only. The main
+//   3. With the decision model off, a short follow-up to a completed Act
+//      task may ask the active model the same page-free question first.
+//      Without a sure answer the turn starts in Ask, read-only. The main
 //      model can call `request_action_mode`, quoting the user's own words.
-//      Because that model has read the page, the hand-off counts only when
-//      the same `run_mode` question, asked again without any page content,
-//      also answers act or dev. WebBrain then restarts the same turn in Act
+//      Because that model has read the page, the hand-off requires a separate
+//      page-free act/dev verdict or, after inconclusive checks, the user's
+//      explicit choice on a mode card. WebBrain restarts the same turn in Act
 //      or Dev, whose planner gate reads the request again before any action.
 //
 // Uncertainty never selects an action mode, and nothing read from a page
@@ -34,6 +36,18 @@ import { GENERATIVE_MEDIA_SETUP_NOTE, GENERATIVE_MEDIA_TIER_NOTE, imageGenAvaila
 export const AUTO_MODE = 'auto';
 export const RUN_MODES = Object.freeze(['ask', 'act', 'dev']);
 export const AUTO_MODE_ROUTE_GRACE_MS = 250;
+export const AUTO_MODE_REMOTE_ROUTE_GRACE_MS = 1200;
+export const FOLLOW_UP_ROUTE_MS = 2500;
+
+// This admits a *question*, never a mode switch. The previous task supplies
+// context but cannot grant permission or carry over a direct planner route.
+export function canProbeFollowUp(question, routing) {
+  const { request, page } = question || {};
+  return page?.previous_mode === 'act' && !!page.current_task?.trim() && page.current_task.length <= 600
+    && typeof request === 'string' && !!request.trim() && request.length <= 120
+    && !carriesUntrustedText(request) && !carriesUntrustedText(page.current_task)
+    && !routing?.hasAttachments && !routing?.continuedTask && !routing?.corrections?.length;
+}
 export const REQUEST_ACTION_MODE_TOOL_NAME = 'request_action_mode';
 
 export const isRunMode = mode => RUN_MODES.includes(mode);
@@ -89,9 +103,9 @@ export function autoModeForChoice(choice, { tier = '' } = {}) {
 }
 
 // What a sure `plan_need` answer (asked with `run_mode`) says about an action
-// turn: "direct" needs no planner, "plan" does; null when it was not sure.
+// turn. "brief" still requires the planner and its normal review policy.
 export function autoModePlanForChoice(choice) {
-  return choice === 'direct' || choice === 'plan' ? choice : null;
+  return choice === 'direct' || choice === 'brief' || choice === 'plan' ? choice : null;
 }
 
 // Waits for the route until `graceMs` have passed, then goes on read-only.
@@ -162,6 +176,7 @@ export function requestActionModeTool() {
 export const AUTO_MODE_ASK_NOTE = `AUTOMATIC MODE:
 - WebBrain chose this read-only turn from the request; the user did not pick a mode. This section replaces every instruction above that tells the user to switch to Act or Dev mode: never ask the user to switch modes.
 - When the latest request needs browser actions, configured media generation or Dev page work that this turn cannot do, call \`request_action_mode\` alone, before answering, quoting the user's words that ask for it. WebBrain restarts the request with the right tools.
+- For an instruction like "merge this", request Act immediately. Do not read more page content to decide the mode. The restarted turn verifies the target. Advice like "should I merge this?" stays here.
 - When reading, explaining, summarizing, analyzing or drafting text answers the request, answer it here.`;
 
 export function autoModeGenerativeMediaNote({ configured = false, tier = 'full' } = {}) {
@@ -233,8 +248,7 @@ function quotedUserWords(evidence, requestText) {
 // 'invalid_arguments', 'invalid_mode', 'missing_evidence',
 // 'evidence_not_found' or 'evidence_too_short' (a quote shorter than six
 // characters, or than the whole request). This only proves the words are the
-// user's: the caller must still confirm the hand-off with
-// `confirmedEscalationMode`.
+// user's: it never suffices to switch modes on its own.
 export function readModeEscalation(args, requestText, { tier = '' } = {}) {
   const parsed = parseArgs(args);
   if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return { refused: 'invalid_arguments' };
@@ -261,18 +275,36 @@ const ESCALATION_REFUSALS = Object.freeze({
   evidence_not_found: '`evidence` must quote the user\'s own words that ask for the action (from their request or a correction they sent), exactly as written: copy one passage word for word, without paraphrasing, translating or joining separate parts.',
   evidence_too_short: '`evidence` is too short: quote at least six characters of the user\'s words that ask for the action, or their whole request when it is shorter.',
   not_action: 'read on its own, the user\'s request does not ask for browser actions.',
+  inconclusive: 'the independent mode check could not decide whether the request needs action.',
+  declined: 'the user chose to stay in read-only mode.',
+  superseded: 'there is no current mode confirmation for this request and page.',
 });
 
 // The tool result for a refused `request_action_mode` call. `reason` is one
-// of `readModeEscalation`'s, or 'not_action' when the page-free `run_mode`
-// answer did not confirm the hand-off; `withdrawn` says the turn no longer
+// of `readModeEscalation`'s or the page-free check's outcome. Only a sure
+// "answer" means 'not_action'. `withdrawn` says the turn no longer
 // offers the tool, so the model answers instead of calling it again.
 export function modeEscalationRefusal(reason, { withdrawn = false } = {}) {
   const detail = ESCALATION_REFUSALS[reason] || ESCALATION_REFUSALS.evidence_not_found;
-  const next = reason === 'not_action' ? 'Answer it read-only.'
+  const next = reason === 'not_action' || reason === 'declined' ? 'Answer it read-only.'
     : withdrawn ? 'The tool is withdrawn for this turn: answer the request read-only if you can.'
+      : reason === 'inconclusive' ? 'If the user asked for action, repeat request_action_mode alone now with the same exact quote. Do not reread the page to decide the mode.'
       : 'Call it again with an exact quote, or answer the request read-only if you can.';
   return `request_action_mode was refused: ${detail} ${next}`;
+}
+
+// The trace note of a `run_mode` answer, asked by the route ('route') or by
+// a hand-off check ('escalation'): its choice, the plan_need answer asked
+// with it and how agent._semanticDecision reached it (`diagnostics`: the
+// path, the model asked last, what each model did, why no answer counted).
+// trace/privacy.js keeps codes, numbers and model ids in every trace, and
+// the reply excerpt, which already masks the user's words, only in content
+// traces; the hand-off's quote is never part of it.
+export const RUN_MODE_DECISION_NOTE = 'run_mode_decision';
+
+export function runModeDecisionNote(purpose, verdict, diagnostics = {}, extra = {}) {
+  const plan = verdict?.alongside?.plan_need;
+  return { purpose, choice: verdict?.choice ?? null, ...(plan ? { plan } : {}), ...diagnostics, ...extra };
 }
 
 // The mode a hand-off may use once the page-free `run_mode` answer is known:

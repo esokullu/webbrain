@@ -7,7 +7,7 @@
   <meta name="description" content="I-install ang WebBrain Web Tools plugin sa LM Studio, basahin ang mga pampublikong URL gamit ang mga lokal na modelo, at opsyonal na i-delegate ang mga task sa iyong naka-sign in na Chromium browser.">
   <link rel="canonical" href="https://webbrain.one/docs/tl/lm-studio/"><link rel="alternate" hreflang="en" href="https://webbrain.one/docs/lm-studio/"><link rel="alternate" hreflang="hi" href="https://webbrain.one/docs/hi/lm-studio/"><link rel="alternate" hreflang="zh" href="https://webbrain.one/docs/zh/lm-studio/"><link rel="alternate" hreflang="ar" href="https://webbrain.one/docs/ar/lm-studio/"><link rel="alternate" hreflang="nl" href="https://webbrain.one/docs/nl/lm-studio/"><link rel="alternate" hreflang="tl" href="https://webbrain.one/docs/tl/lm-studio/"><link rel="alternate" hreflang="fr" href="https://webbrain.one/docs/fr/lm-studio/"><link rel="alternate" hreflang="de" href="https://webbrain.one/docs/de/lm-studio/"><link rel="alternate" hreflang="id" href="https://webbrain.one/docs/id/lm-studio/"><link rel="alternate" hreflang="es" href="https://webbrain.one/docs/es/lm-studio/"><link rel="alternate" hreflang="tr" href="https://webbrain.one/docs/tr/lm-studio/"><link rel="alternate" hreflang="x-default" href="https://webbrain.one/docs/lm-studio/"><link rel="icon" href="/favicon.png">
   <script>try{document.documentElement.dataset.theme=localStorage.getItem('webbrain-theme')||'dark'}catch(_){}</script>
-  <link rel="stylesheet" href="/docs/assets/docs.css?v=20261107">
+  <link rel="stylesheet" href="/docs/assets/docs.css?v=20261213">
   <!-- Plausible analytics: start -->
   <!-- Privacy-friendly analytics by Plausible -->
   <script async src="https://157.230.3.9.sslip.io/js/pa-omp0F7DsOXM4sGKR50l7S.js"></script>
@@ -47,6 +47,35 @@
     .wb-footer-copy { margin: 0; }
     .wb-footer-copy a { color: var(--wb-footer-text); font-weight: 650; text-decoration: none; }
     .wb-footer-links { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 18px; }
+    /* "Use cases" drop-up: a footer link that opens the list of use-case pages. */
+    .wb-footer-usecases { position: relative; }
+    .wb-footer-usecases > summary {
+      list-style: none; cursor: pointer; color: var(--wb-footer-dim); font-weight: 600;
+      display: inline-flex; align-items: center; gap: 6px;
+    }
+    .wb-footer-usecases > summary::-webkit-details-marker { display: none; }
+    .wb-footer-usecases > summary:hover { color: var(--wb-footer-text); }
+    .wb-footer-usecases-caret { font-size: 10px; opacity: 0.7; }
+    .wb-footer-usecases[open] .wb-footer-usecases-caret { transform: rotate(180deg); }
+    .wb-footer-usecases-list {
+      position: absolute; bottom: calc(100% + 8px); inset-inline-start: 0; z-index: 20;
+      display: grid; width: 324px; max-height: 60vh; overflow-y: auto;
+      padding: 6px; border: 1px solid var(--wb-footer-line); border-radius: 12px;
+      background: var(--wb-footer-bg, var(--bg-card, #111827)); box-shadow: 0 10px 30px rgba(0,0,0,0.28);
+    }
+    /* Pages that define neither --wb-footer-bg nor --bg-card (e.g. the light
+       Desktop chooser) still need a light drop-up behind light-mode text. */
+    :root[data-theme="light"] .wb-footer-usecases-list {
+      background: var(--wb-footer-bg, var(--bg-card, #ffffff));
+    }
+    .wb-footer .wb-footer-usecases-list a {
+      padding: 7px 10px; border-radius: 7px; color: var(--wb-footer-text); font-size: 13px;
+    }
+    .wb-footer-usecases-list a:hover { background: var(--wb-footer-line); }
+    @media (max-width: 640px) {
+      .wb-footer-usecases[open] { flex-basis: 100%; }
+      .wb-footer-usecases-list { position: static; margin-top: 8px; width: auto; }
+    }
     .wb-footer-social { display: flex; align-items: center; gap: 8px; }
     .wb-footer-links a { color: var(--wb-footer-dim); font-weight: 600; text-decoration: none; }
     .wb-footer a:hover { color: var(--wb-footer-text); text-decoration: none; }
@@ -68,7 +97,7 @@
   <header class="site-header"><div class="header-inner"><a class="brand" href="/"><img src="/logo-github.png" alt=""><span>WebBrain</span><span class="brand-docs">Gabay sa User</span></a><nav class="top-nav" aria-label="Pangunahing nabigasyon"><a href="/">Home</a><a href="/docs/tl/" aria-current="page">Docs</a><a href="/blog/">Blog</a><a href="https://github.com/webbrain-one/webbrain">GitHub</a></nav><div class="header-tools"><label class="lang-switch"><select data-docs-language aria-label="Palitan ang wika"><option value="/docs/lm-studio/">English</option><option value="/docs/hi/lm-studio/">हिन्दी</option><option value="/docs/zh/lm-studio/">中文</option><option value="/docs/ar/lm-studio/">العربية</option><option value="/docs/nl/lm-studio/">Nederlands</option><option value="/docs/tl/lm-studio/" selected>Filipino</option><option value="/docs/fr/lm-studio/">Français</option><option value="/docs/de/lm-studio/">Deutsch</option><option value="/docs/id/lm-studio/">Bahasa Indonesia</option><option value="/docs/es/lm-studio/">Español</option><option value="/docs/tr/lm-studio/">Türkçe</option></select></label><button class="icon-button" type="button" data-theme-toggle aria-label="Palitan ang tema">☀</button><button class="sidebar-toggle" type="button" data-sidebar-toggle aria-expanded="false" aria-label="Buksan ang menu ng dokumentasyon">☰</button></div></div></header>
 
   <div class="docs-shell">
-    <aside class="docs-sidebar" aria-label="Nilalaman ng dokumentasyon"><div class="sidebar-group"><div class="sidebar-label">Magsimula dito</div><nav><a href="/docs/tl/">Pangkalahatang-ideya</a><a href="/docs/tl/faq/">FAQ</a></nav></div><div class="sidebar-group"><div class="sidebar-label">Gamitin ang WebBrain</div><nav><a href="/docs/tl/settings/">Paliwanag ng mga setting</a><a href="/docs/tl/providers/">Mga provider at modelo</a><a href="/companion/">WebBrain Companion</a><a href="/docs/tl/safety/">Mga mode, kaligtasan at privacy</a><a href="/docs/tl/formats/">Mga export at workflow</a><a href="/docs/tl/lm-studio/" aria-current="page">Plugin ng LM Studio</a><a href="/docs/tl/ollama/">Ollama</a></nav></div><div class="sidebar-group"><div class="sidebar-label">Pinagkunan ng LM Studio</div><nav><a href="https://lmstudio.ai/webbrain/web-tools">Listahan sa Hub ↗</a><a href="https://github.com/webbrain-one/webbrain/tree/main/lmstudio-plugin">Package ng plugin ↗</a><a href="https://lmstudio.ai/docs/typescript/plugins">Dokumentasyon ng plugin ng LM Studio ↗</a></nav></div><div class="sidebar-group"><div class="sidebar-label">Komunidad</div><nav><a href="https://discord.gg/cgC325ssfw">Suporta sa Discord</a></nav></div></aside>
+    <aside class="docs-sidebar" aria-label="Nilalaman ng dokumentasyon"><div class="sidebar-group"><div class="sidebar-label">Magsimula dito</div><nav><a href="/docs/tl/">Pangkalahatang-ideya</a><a href="/docs/tl/faq/">FAQ</a></nav></div><div class="sidebar-group"><div class="sidebar-label">Gamitin ang WebBrain</div><nav><a href="/docs/tl/settings/">Paliwanag ng mga setting</a><a href="/docs/tl/shortcuts/">Mga keyboard shortcut</a><a href="/docs/tl/providers/">Mga provider at modelo</a><a href="/companion/">WebBrain Companion</a><a href="/docs/tl/safety/">Mga mode, kaligtasan at privacy</a><a href="/docs/tl/formats/">Mga export at workflow</a><a href="/docs/tl/lm-studio/" aria-current="page">Plugin ng LM Studio</a><a href="/docs/tl/ollama/">Ollama</a></nav></div><div class="sidebar-group"><div class="sidebar-label">Pinagkunan ng LM Studio</div><nav><a href="https://lmstudio.ai/webbrain/web-tools">Listahan sa Hub ↗</a><a href="https://github.com/webbrain-one/webbrain/tree/main/integrations/lmstudio-plugin">Package ng plugin ↗</a><a href="https://lmstudio.ai/docs/typescript/plugins">Dokumentasyon ng plugin ng LM Studio ↗</a></nav></div><div class="sidebar-group"><div class="sidebar-label">Komunidad</div><nav><a href="https://discord.gg/cgC325ssfw">Suporta sa Discord</a></nav></div></aside>
 
     <main class="doc-main" id="main">
       <div class="breadcrumb"><a href="/docs/tl/">Docs</a> / Plugin ng LM Studio</div>
@@ -90,7 +119,7 @@ lms dev --install</code></pre><p>Tingnan ang <a href="https://lmstudio.ai/docs/c
 
       <section class="doc-section" id="lifecycle"><h2>Hayaan na magpatuloy ang tumatakbong browser run</h2><p>Naghihintay ang <code>browser_task</code> ng resulta, ngunit hindi kinakansela ng timeout nito ang trabaho na tumatakbo na sa extension. Panatilihin ang ibinigay na <code>runId</code> at gamitin ang recovery tool na tumutugma sa status.</p><div class="status-strip" aria-label="Mga status ng task ng browser ng LM Studio"><div class="status-item"><code>running</code><span>Mag-poll gamit ang browser_status</span></div><div class="status-item waiting"><code>needs_user_input</code><span>Magtanong, pagkatapos gamitin ang browser_respond</span></div><div class="status-item done"><code>completed</code><span>Handa na ang resulta</span></div><div class="status-item"><code>failed</code><span>Tingnan ang error at ebidensya</span></div><div class="status-item"><code>aborted</code><span>Humininto; nanatiling may bisa ang mga naunang aksyon</span></div></div><ul><li>Huwag magsimula ng inulit na <code>browser_task</code> pagkatapos ng timeout; i-poll ang umiiral na run.</li><li>Huwag kailanang gumawa ng sagot sa mga tanong ng WebBrain para sa linaw. Itanong sa user at ipasa ang kanilang sagot nang salita-sa-salita.</li><li>Hinihintang ang <code>browser_abort</code> ang mga susunod na hakbang. Hindi nito mababawi ang naipadala nang form, naipadala nang mensahe, o ibang natapos nang aksyon.</li></ul></section>
 
-      <section class="doc-section" id="security"><h2>Panatilihing malinaw ang dalawang trust surface</h2><ul><li><strong>Tumatakbo ang pampublikong HTTP sa lokal na proseso ng plugin.</strong> Maaaring magpadala ang <code>fetch_url</code> ng method, headers, at body, kaya humiling lamang ng mutation kapag sinasadya mo ito.</li><li><strong>Default na harang ang mga pribadong network target.</strong> Tinanggihan ang loopback, RFC1918, link-local, cloud metadata, at mga karaniwang intranet hostname. Para maabot ang localhost o LAN, i-on ang <strong>Allow private network access</strong> sa mga setting ng plugin sa LM Studio, lamang sa usaping nangangailangan nito. Hindi maaaring i-on ng modelo ang setting na ito, at nananatiling harang ang mga cloud metadata endpoint kahit na naka-on.</li><li><strong>Muling sinusuri ang mga redirect.</strong> Vinevalida ng plugin ang bawat destinasyon at tinatanggal ang mga credential-like na header kapag tumawid ang redirect sa ibang origin.</li><li><strong>Nanatiling naka-loopback ang listener ng browser.</strong> Huwag kailanang i-forward o i-proxy ang port <code>17375</code>. Kinikilala ng handshake ng extension ang client ngunit hindi ito shared-secret authentication; ituring ang lokal na software na pinagkakatiwalaan.</li><li><strong>Ang Ask mode ang default.</strong> Gamitin ang Act lamang kapag nangangailangan ang hinahiling na resulta ng nakikitang interaction ng browser, at panatilihin ang browser sa paraang kayang mong ihinto ang hindi inaasahang pag-uugali.</li><li><strong>Nakikita ng model ng LM Studio ang mga resulta ng tool.</strong> Nagpapadala rin ng task context ang browser run sa pamamagitan ng aktibong provider na na-configure sa loob ng WebBrain. Maingat na piliin ang hangganan ng parehong modelo.</li></ul><p>Para sa mga detalye sa antas ng implementation (kasama kung paano inii-pin ang bawat koneksyon sa sinusuri nang address), basahin ang mga <a href="https://github.com/webbrain-one/webbrain/blob/main/lmstudio-plugin/README.md#safety-notes">Tala ng kaligtasan</a> ng plugin.</p></section>
+      <section class="doc-section" id="security"><h2>Panatilihing malinaw ang dalawang trust surface</h2><ul><li><strong>Tumatakbo ang pampublikong HTTP sa lokal na proseso ng plugin.</strong> Maaaring magpadala ang <code>fetch_url</code> ng method, headers, at body, kaya humiling lamang ng mutation kapag sinasadya mo ito.</li><li><strong>Default na harang ang mga pribadong network target.</strong> Tinanggihan ang loopback, RFC1918, link-local, cloud metadata, at mga karaniwang intranet hostname. Para maabot ang localhost o LAN, i-on ang <strong>Allow private network access</strong> sa mga setting ng plugin sa LM Studio, lamang sa usaping nangangailangan nito. Hindi maaaring i-on ng modelo ang setting na ito, at nananatiling harang ang mga cloud metadata endpoint kahit na naka-on.</li><li><strong>Muling sinusuri ang mga redirect.</strong> Vinevalida ng plugin ang bawat destinasyon at tinatanggal ang mga credential-like na header kapag tumawid ang redirect sa ibang origin.</li><li><strong>Nanatiling naka-loopback ang listener ng browser.</strong> Huwag kailanang i-forward o i-proxy ang port <code>17375</code>. Kinikilala ng handshake ng extension ang client ngunit hindi ito shared-secret authentication; ituring ang lokal na software na pinagkakatiwalaan.</li><li><strong>Ang Ask mode ang default.</strong> Gamitin ang Act lamang kapag nangangailangan ang hinahiling na resulta ng nakikitang interaction ng browser, at panatilihin ang browser sa paraang kayang mong ihinto ang hindi inaasahang pag-uugali.</li><li><strong>Nakikita ng model ng LM Studio ang mga resulta ng tool.</strong> Nagpapadala rin ng task context ang browser run sa pamamagitan ng aktibong provider na na-configure sa loob ng WebBrain. Maingat na piliin ang hangganan ng parehong modelo.</li></ul><p>Para sa mga detalye sa antas ng implementation (kasama kung paano inii-pin ang bawat koneksyon sa sinusuri nang address), basahin ang mga <a href="https://github.com/webbrain-one/webbrain/blob/main/integrations/lmstudio-plugin/README.md#safety-notes">Tala ng kaligtasan</a> ng plugin.</p></section>
 
       <section class="doc-section" id="troubleshooting"><h2>Pag-troubleshoot ayon sa sintomas</h2><div class="table-wrap"><table><thead><tr><th>Sintomas</th><th>Karaniwang ibig sabihin</th><th>Pag-aayos</th></tr></thead><tbody><tr><td>Hindi lumilitaw ang mga tool</td><td>Hindi na-enable ang plugin para sa chat na ito, o ang napiling modelo ay hindi makapagtawag ng mga tool.</td><td>I-enable ang <strong>webbrain/web-tools</strong> tabi ng chat input at pumili ng modelong sumusuporta sa tool.</td></tr><tr><td>Nag-uulat ang <code>browser_status</code> ng disconnected</td><td>Available ang plugin, ngunit hindi pa nakakonekta ang WebBrain extension.</td><td>Gumamit ng Chromium, i-enable ang cloud bridge, at ilagay nang eksakto ang <code>ws://127.0.0.1:17375/extension</code>.</td></tr><tr><td>Hindi makapagsimula ang listener o nag-uulat ng address conflict</td><td>May ibang instance ng plugin o proseso na sumakop na sa port <code>17375</code>.</td><td>Isarado ang inulit na instance, pagkatapos i-reload ang plugin. Suriin muna gamit ang <code>lsof -nP -iTCP:17375 -sTCP:LISTEN</code>.</td></tr><tr><td>Walang laman ang pampublikong pahina</td><td>Iri-render ang pahina gamit ang JavaScript o itinatago ang nilalaman sa likod ng login.</td><td>Kung true ang <code>spaSuspected</code>, ikonekta ang extension at gamitin ang <code>browser_task</code>.</td></tr><tr><td>Na-timeout ang task ngunit gumagalaw pa rin ang browser</td><td>Naubos ang budget ng paghihintay, ngunit hindi kinansela ang run ng WebBrain.</td><td>Tumawag ng <code>browser_status</code> gamit ang ibinigay na <code>runId</code>, o <code>browser_abort</code> kung nais mong ihinto ito.</td></tr><tr><td>Hindi kailanang nakakonekta ang Firefox</td><td>Wala ang Firefox ng offscreen-document bridge runtime.</td><td>Gumamit ng Chromium browser para sa mga operasyon ng browser tool. Magagamit ang dalawang pampublikong HTTP tool nang walang extension.</td></tr><tr><td>Nadiskonekta ang MCP o WebBrain Cloud</td><td>Pinalitan ng URL ng LM Studio ang iisang destinasyon ng bridge ng extension.</td><td>Ibalik ang mga setting sa port <code>17374</code> (MCP) o <code>17373</code> (WebBrain Cloud) kapag tapos na.</td></tr></tbody></table></div></section>
 
@@ -112,12 +141,31 @@ lms dev --install</code></pre><p>Tingnan ang <a href="https://lmstudio.ai/docs/c
     <div class="wb-footer-row">
       <div class="wb-footer-links">
         <a href="/tl/">Browser extension</a>
+      <details class="wb-footer-usecases">
+        <summary>Mga halimbawa ng paggamit<span class="wb-footer-usecases-caret" aria-hidden="true">▴</span></summary>
+        <div class="wb-footer-usecases-list">
+          <a href="/support-email-actions/tl/" lang="tl" dir="auto">Sundin ang mga tagubilin sa email ng support</a>
+          <a href="/ai-coupon-finder/tl/" lang="tl" dir="auto">Maghanap ng coupon code sa isang click</a>
+          <a href="/ai-grocery-shopping/tl/" lang="tl" dir="auto">Mula sa naisip mong lutuin hanggang sa cart</a>
+          <a href="/use-cases/summarize-python-packages/tl/" lang="tl" dir="auto">Magbuod ng Python package sa PyPI</a>
+          <a href="/use-cases/make-flashcards-from-wikipedia/tl/" lang="tl" dir="auto">Gumawa ng flashcards mula sa artikulo sa Wikipedia</a>
+          <a href="/use-cases/summarize-court-opinions/tl/" lang="tl" dir="auto">Magbuod ng court opinion sa Justia</a>
+          <a href="/use-cases/read-sec-filings/tl/" lang="tl" dir="auto">Suriin ang net sales sa 10-K filing sa SEC EDGAR</a>
+          <a href="/use-cases/summarize-pubchem-compounds/tl/" lang="tl" dir="auto">Magbuod ng PubChem compound</a>
+          <a href="/use-cases/read-patent-claims/tl/" lang="tl" dir="auto">Basahin ang mga patent claim sa simpleng English</a>
+          <a href="/use-cases/extract-job-requirements/tl/" lang="tl" dir="auto">Kunin ang sahod at mga requirement ng trabaho</a>
+          <a href="/use-cases/summarize-property-listings/tl/" lang="tl" dir="auto">Magbuod ng property listing</a>
+          <a href="/use-cases/trace-news-sources/tl/" lang="tl" dir="auto">Sundan ang kwento sa balita hanggang sa source nito</a>
+          <a href="/use-cases/check-hotel-cancellation-rules/tl/" lang="tl" dir="auto">Suriin ang patakaran sa pagkansela ng hotel</a>
+        </div>
+      </details>
         <a href="/websites/">Para sa mga website</a>
-        <a href="/companion/tl/">Desktop Companion</a>
+        <a href="/desktop/tl/">Desktop</a>
         <a href="/research/">Pananaliksik</a>
         <a href="/docs/tl/">Docs</a>
         <a href="/docs/tl/faq/">FAQ</a>
         <a href="/blog/">Blog</a>
+        <a href="/ambassadors/">Mga Ambassador</a>
         <a href="/privacy">Patakaran sa Privacy</a>
         <a href="https://github.com/webbrain-one/webbrain/issues" target="_blank" rel="noopener">Mag-ulat ng Bug</a>
         <a href="https://github.com/webbrain-one/webbrain/blob/main/LICENSE" target="_blank" rel="noopener">GPL-3.0 License</a>

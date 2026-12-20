@@ -1,0 +1,176 @@
+{
+  "disclosure": "This demo uses an AI-generated voice, and we’ve shortened some wait times.",
+  "videos": {
+    "733": {
+      "title": "How to trace a Python package from PyPI to its GitHub commit",
+      "tags": [
+        "Python packages",
+        "PyPI provenance",
+        "Requests 2.34.2",
+        "GitHub commit hash",
+        "PyPI Trusted Publishing",
+        "Python dependency review"
+      ],
+      "cues": [
+        "Which commit shipped with Requests 2.34.2?",
+        "Choose “Summarize this library” on the PyPI page.",
+        "WebBrain found the repository and the commit behind both release files.",
+        "Compare all 40 characters with the publishing commit on PyPI. They match."
+      ]
+    },
+    "734": {
+      "title": "How to make flashcards from Wikipedia and quiz yourself on photosynthesis",
+      "tags": [
+        "Wikipedia flashcards",
+        "active recall",
+        "photosynthesis quiz",
+        "study biology",
+        "how to make flashcards",
+        "chlorophyll"
+      ],
+      "cues": [
+        "Turn the Wikipedia article on photosynthesis into flashcards.",
+        "Why do plants appear green? Think it through, then reveal the answer.",
+        "Chlorophyll reflects green light. Move to the next card to try another question.",
+        "Switch to the table to review both sides of every card."
+      ],
+      "note": "The preview shows a sample deck in WebBrain’s flashcard interface."
+    },
+    "735": {
+      "title": "Brown v. Board of Education – How to verify a quote in the ruling",
+      "tags": [
+        "Brown v. Board of Education",
+        "Supreme Court opinion",
+        "case brief",
+        "legal research",
+        "school segregation",
+        "Justia"
+      ],
+      "cues": [
+        "Why did the Court rule that way in Brown versus Board of Education?",
+        "Use WebBrain to identify the parties and the ruling.",
+        "Find the passage on segregated schools on page 495.",
+        "Before quoting the Court, read the whole paragraph in the original opinion."
+      ]
+    },
+    "736": {
+      "title": "How to find Apple’s 2024 net sales in its 10-K on SEC EDGAR",
+      "tags": [
+        "Apple 10-K",
+        "2024 net sales",
+        "SEC EDGAR tutorial",
+        "how to read a 10-K",
+        "financial statements",
+        "Apple annual report"
+      ],
+      "cues": [
+        "What were Apple’s net sales in fiscal year 2024?",
+        "Ask WebBrain to summarize the annual filing. Check the year.",
+        "Page 29 gives the figures in millions of dollars.",
+        "Look at the total. That comes to just over 391 billion dollars."
+      ]
+    },
+    "737": {
+      "title": "How to find caffeine’s formula and molecular weight on PubChem",
+      "tags": [
+        "PubChem tutorial",
+        "caffeine molecular formula",
+        "molecular weight",
+        "CID 2519",
+        "chemistry notes",
+        "C8H10N4O2"
+      ],
+      "cues": [
+        "What’s the molecular weight of caffeine? Open its record on PubChem.",
+        "Choose “Summarize this compound” and check that the record numbers match.",
+        "WebBrain lists the formula and a weight of 194.19 grams per mole.",
+        "Compare both values with the original record. Keep the units with the number."
+      ]
+    },
+    "738": {
+      "title": "How to read a patent claim using the 1961 toy brick patent",
+      "tags": [
+        "Patent claims",
+        "toy building brick",
+        "Google Patents tutorial",
+        "industrial design",
+        "patent drawings",
+        "US3005282A"
+      ],
+      "cues": [
+        "How do two toy bricks lock together? Open the original patent.",
+        "Ask WebBrain for a summary. Find the description of the first claim.",
+        "The claim describes a stud held between a tube and a side wall.",
+        "Look at figure two. Each group of four studs grips a tube in the middle."
+      ]
+    },
+    "739": {
+      "title": "Find the San Francisco salary range in a Vercel job listing",
+      "tags": [
+        "Salary range",
+        "hybrid jobs",
+        "Vercel careers",
+        "pay transparency",
+        "San Francisco",
+        "Greenhouse job posting"
+      ],
+      "cues": [
+        "What does this software engineering job pay in San Francisco?",
+        "Ask WebBrain to pull out the pay range, requirements and benefits.",
+        "The role is hybrid, with three days a week in the office.",
+        "The listing confirms a base salary of $196,000 to $294,000 in San Francisco."
+      ]
+    },
+    "740": {
+      "title": "How to find a flat’s annual service charge on Rightmove",
+      "tags": [
+        "Rightmove listings",
+        "annual service charge",
+        "buying a flat in England",
+        "UK property search",
+        "leasehold costs"
+      ],
+      "cues": [
+        "Beyond the asking price, what’s the annual service charge?",
+        "Use WebBrain to check the Rightmove listing for this flat.",
+        "The summary puts the charge at about 3,500 pounds.",
+        "Check the wording in the listing. That figure is an estimate for one year."
+      ]
+    },
+    "741": {
+      "title": "How to fact-check a story about Neptune’s rings using NASA’s own release",
+      "tags": [
+        "Fact-checking",
+        "Neptune’s rings",
+        "James Webb Space Telescope",
+        "NASA press release",
+        "source verification",
+        "The Guardian"
+      ],
+      "cues": [
+        "When did we last see Neptune’s rings this clearly?",
+        "Ask WebBrain to trace the story to its source.",
+        "Open the original NASA announcement and compare the dates.",
+        "More than 30 years. That backs up the newspaper’s claim about decades."
+      ]
+    },
+    "742": {
+      "title": "Travelodge refunds explained. Are breakfast and Wi-Fi included?",
+      "tags": [
+        "Travelodge",
+        "Flexible Rate",
+        "cancellation deadline",
+        "hotel refund",
+        "London Covent Garden",
+        "prepaid extras"
+      ],
+      "cues": [
+        "Travelodge says “fully refundable.” Does that include breakfast and Wi-Fi?",
+        "Ask WebBrain to find the refund clauses in the booking terms.",
+        "Cancel before noon on arrival day and you get the room and prepaid breakfast back.",
+        "Paid Wi-Fi is excluded. That exception is in the section on extras."
+      ],
+      "note": "This edited walkthrough uses a guided WebBrain session on Travelodge’s public site. A local model selected the terms link and answered from the retrieved clauses."
+    }
+  }
+}

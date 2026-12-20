@@ -1,0 +1,177 @@
+{
+  "disclosure": "En esta demostración usamos una voz generada por IA y acortamos algunas esperas.",
+  "videos": {
+    "733": {
+      "title": "Cómo rastrear un paquete de Python de PyPI hasta su commit en GitHub",
+      "tags": [
+        "Paquetes de Python",
+        "procedencia del código",
+        "PyPI",
+        "Requests 2.34.2",
+        "commit de GitHub",
+        "PyPI Trusted Publishing"
+      ],
+      "cues": [
+        "¿De qué commit procede Requests 2.34.2?",
+        "En PyPI, selecciona «Resumir esta biblioteca».",
+        "WebBrain ha encontrado el repositorio y el commit del que proceden ambos archivos.",
+        "Compara el identificador con el del commit publicado en PyPI. Coinciden los 40 caracteres."
+      ]
+    },
+    "734": {
+      "title": "Cómo crear tarjetas de estudio con Wikipedia y repasar la fotosíntesis",
+      "tags": [
+        "Tarjetas de estudio",
+        "Wikipedia",
+        "repaso de biología",
+        "fotosíntesis",
+        "recuerdo activo",
+        "crear flashcards"
+      ],
+      "cues": [
+        "¿Recuerdas la fotosíntesis? WebBrain convierte el artículo de Wikipedia en tarjetas.",
+        "¿Por qué las plantas se ven verdes? Piénsalo y luego muestra la respuesta.",
+        "La clorofila refleja la luz verde. Pasa a la siguiente tarjeta para probar con otra pregunta.",
+        "Cambia a la tabla para ver las dos caras de todas las tarjetas."
+      ],
+      "note": "Esta vista previa muestra un conjunto de tarjetas de ejemplo en la interfaz de estudio de WebBrain."
+    },
+    "735": {
+      "title": "Brown v. Board of Education – Cómo verificar una cita de la sentencia",
+      "tags": [
+        "Brown v. Board of Education",
+        "Tribunal Supremo de EE. UU.",
+        "resumen de sentencias",
+        "segregación escolar",
+        "investigación jurídica",
+        "Justia"
+      ],
+      "cues": [
+        "¿Por qué falló así el Tribunal en el caso Brown?",
+        "Usa WebBrain para identificar a las partes y el fallo.",
+        "Busca el pasaje sobre segregación escolar en la página 495.",
+        "Antes de citarlo, lee el párrafo entero en la sentencia original."
+      ]
+    },
+    "736": {
+      "title": "Cómo encontrar las ventas netas de Apple en el informe 10-K de 2024",
+      "tags": [
+        "Informe anual de Apple",
+        "ventas netas",
+        "ejercicio 2024",
+        "SEC EDGAR",
+        "formulario 10-K",
+        "análisis de estados financieros"
+      ],
+      "cues": [
+        "¿Cuáles fueron las ventas netas de Apple en el ejercicio 2024?",
+        "Resume el informe anual con WebBrain y comprueba el año.",
+        "La página 29 muestra las cifras en millones de dólares.",
+        "Fíjate en el total. Son algo más de 391 mil millones de dólares."
+      ]
+    },
+    "737": {
+      "title": "Cómo consultar la fórmula y el peso molecular de la cafeína en PubChem",
+      "tags": [
+        "Tutorial de PubChem",
+        "fórmula de la cafeína",
+        "peso molecular",
+        "CID 2519",
+        "apuntes de química",
+        "C8H10N4O2"
+      ],
+      "cues": [
+        "¿Cuál es la masa molar de la cafeína? Abre su ficha en PubChem.",
+        "Elige «Resumir este compuesto» y comprueba que coincidan los identificadores.",
+        "WebBrain muestra la fórmula y una masa molar de 194,19 gramos por mol.",
+        "Compara ambos datos con la ficha original. Anota la cifra con su unidad."
+      ]
+    },
+    "738": {
+      "title": "Cómo leer una reivindicación de patente con bloques de juguete",
+      "tags": [
+        "Reivindicaciones de patente",
+        "bloques de construcción",
+        "Google Patents",
+        "diseño industrial",
+        "dibujos de patentes",
+        "US3005282A"
+      ],
+      "cues": [
+        "¿Cómo encajan estos bloques? Abre la patente de 1961.",
+        "Pide un resumen a WebBrain y busca la explicación de la primera reivindicación.",
+        "Describe cómo queda sujeto un saliente entre un tubo y una pared lateral.",
+        "Fíjate en la figura 2. Cada grupo de cuatro salientes sujeta un tubo en el centro."
+      ]
+    },
+    "739": {
+      "title": "¿Qué sueldo ofrece Vercel en San Francisco en ingeniería de software?",
+      "tags": [
+        "Salario base",
+        "oferta de Vercel",
+        "San Francisco",
+        "ingeniería de software",
+        "trabajo híbrido",
+        "Greenhouse"
+      ],
+      "cues": [
+        "¿Cuánto se cobra en este puesto de ingeniería de software en San Francisco?",
+        "Pide a WebBrain el rango salarial, los requisitos y las prestaciones.",
+        "El puesto es híbrido. Hay que ir a la oficina tres días a la semana.",
+        "En San Francisco, la oferta indica un salario base anual de 196.000 a 294.000 dólares."
+      ]
+    },
+    "740": {
+      "title": "Cómo encontrar los gastos de comunidad de un piso en Rightmove",
+      "tags": [
+        "Rightmove",
+        "gastos de comunidad",
+        "comprar piso en Reino Unido",
+        "anuncios inmobiliarios",
+        "gastos anuales",
+        "service charge"
+      ],
+      "cues": [
+        "Además del precio, ¿cuánto cuesta la comunidad al año?",
+        "Revisa el anuncio de este piso en Rightmove con WebBrain.",
+        "Los gastos de comunidad rondan las 3.500 libras.",
+        "Comprueba cómo lo expresa el anuncio. Es una estimación para todo un año."
+      ]
+    },
+    "741": {
+      "title": "Cómo verificar con la NASA una noticia sobre los anillos de Neptuno",
+      "tags": [
+        "Verificación de noticias",
+        "anillos de Neptuno",
+        "telescopio James Webb",
+        "comunicado de la NASA",
+        "fuentes primarias",
+        "The Guardian"
+      ],
+      "cues": [
+        "¿Cuánto hacía que no veíamos tan claros los anillos de Neptuno?",
+        "Pide a WebBrain que rastree el origen de la noticia.",
+        "Abre el comunicado de la NASA y compara las fechas.",
+        "Más de 30 años. El diario acertó al hablar de varias décadas."
+      ]
+    },
+    "742": {
+      "title": "¿Travelodge reembolsa el desayuno y el wifi si cancelas?",
+      "tags": [
+        "Reembolso del hotel",
+        "Travelodge",
+        "cancelar una reserva",
+        "desayuno de prepago",
+        "wifi de pago",
+        "servicios adicionales"
+      ],
+      "cues": [
+        "¿El reembolso íntegro de Travelodge incluye el desayuno y el wifi?",
+        "Pide a WebBrain que busque las cláusulas de reembolso en las condiciones de reserva.",
+        "Si cancelas antes del mediodía del día de llegada, recuperas el importe de la habitación y del desayuno prepagado.",
+        "El wifi de pago queda excluido. La excepción figura en el apartado de servicios adicionales."
+      ],
+      "note": "Esta demostración editada muestra una sesión guiada de WebBrain en el sitio público de Travelodge. Un modelo local seleccionó el enlace a las condiciones y respondió a partir de las cláusulas consultadas."
+    }
+  }
+}

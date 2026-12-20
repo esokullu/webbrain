@@ -175,6 +175,35 @@
     .wb-footer-copy { margin: 0; }
     .wb-footer-copy a { color: var(--wb-footer-text); font-weight: 650; text-decoration: none; }
     .wb-footer-links { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 18px; }
+    /* "Use cases" drop-up: a footer link that opens the list of use-case pages. */
+    .wb-footer-usecases { position: relative; }
+    .wb-footer-usecases > summary {
+      list-style: none; cursor: pointer; color: var(--wb-footer-dim); font-weight: 600;
+      display: inline-flex; align-items: center; gap: 6px;
+    }
+    .wb-footer-usecases > summary::-webkit-details-marker { display: none; }
+    .wb-footer-usecases > summary:hover { color: var(--wb-footer-text); }
+    .wb-footer-usecases-caret { font-size: 10px; opacity: 0.7; }
+    .wb-footer-usecases[open] .wb-footer-usecases-caret { transform: rotate(180deg); }
+    .wb-footer-usecases-list {
+      position: absolute; bottom: calc(100% + 8px); inset-inline-start: 0; z-index: 20;
+      display: grid; width: 324px; max-height: 60vh; overflow-y: auto;
+      padding: 6px; border: 1px solid var(--wb-footer-line); border-radius: 12px;
+      background: var(--wb-footer-bg, var(--bg-card, #111827)); box-shadow: 0 10px 30px rgba(0,0,0,0.28);
+    }
+    /* Pages that define neither --wb-footer-bg nor --bg-card (e.g. the light
+       Desktop chooser) still need a light drop-up behind light-mode text. */
+    :root[data-theme="light"] .wb-footer-usecases-list {
+      background: var(--wb-footer-bg, var(--bg-card, #ffffff));
+    }
+    .wb-footer .wb-footer-usecases-list a {
+      padding: 7px 10px; border-radius: 7px; color: var(--wb-footer-text); font-size: 13px;
+    }
+    .wb-footer-usecases-list a:hover { background: var(--wb-footer-line); }
+    @media (max-width: 640px) {
+      .wb-footer-usecases[open] { flex-basis: 100%; }
+      .wb-footer-usecases-list { position: static; margin-top: 8px; width: auto; }
+    }
     .wb-footer-social { display: flex; align-items: center; gap: 8px; }
     .wb-footer-links a { color: var(--wb-footer-dim); font-weight: 600; text-decoration: none; }
     .wb-footer a:hover { color: var(--wb-footer-text); text-decoration: none; }
@@ -230,13 +259,14 @@
 
 <div class="container">
   <h1>Privacy Policy</h1>
-  <p class="updated">Last updated: July 16, 2026</p>
+  <p class="updated">Last updated: December 17, 2026</p>
 
   <div class="highlight-box">
     <p><strong>TL;DR:</strong></p>
     <ul>
       <li><strong>Local models and bring-your-own API:</strong> your requests are never collected by WebBrain. Local-model requests stay on your device; bring-your-own API requests go directly to the provider you configure.</li>
-      <li><strong>WebBrain Compass:</strong> information needed to process your request is sent to WebBrain. While Help Improve WebBrain is on by default, eligible Compass text and tool interactions may be retained and used for evaluation, improvement, fine-tuning, and training. Help Improve-off interaction content is not retained. You can turn the setting off at any time in Settings → Advanced.</li>
+      <li><strong>WebBrain Compass:</strong> WebBrain receives the information needed to process your request. Help Improve WebBrain is off by default in the latest WebBrain extensions for Chrome and Firefox and in Murshid. If you enable it, WebBrain may retain eligible Compass text and tool interactions for evaluation, improvement, fine-tuning, and training. With sharing off, WebBrain does not retain this content for improvement.</li>
+      <li>With <strong>Help Improve WebBrain</strong> on, your browser may send masked screenshots of selected agent actions to WebBrain for training. This applies to all model providers, even when you are signed out of WebBrain Cloud. Masking can miss personal details. Ordinary browsing is excluded.</li>
     </ul>
   </div>
 
@@ -247,7 +277,7 @@
   <p>The data we receive depends on the provider mode you choose:</p>
   <ul>
     <li><strong>Local or bring-your-own API providers</strong> - WebBrain never collects these requests. Local-model requests stay on your device. Your API keys are stored locally in browser extension storage, and bring-your-own API requests go directly from your browser to the provider you configured.</li>
-    <li><strong>WebBrain Compass</strong> - Requests are sent to <code>api.webbrain.one</code> and forwarded to our upstream model provider. We receive the prompt, model response, relevant page context, screenshots or images, tool calls, browser-agent actions, feedback, and task outcome information needed to provide the service. Eligible Compass text and tool interactions may be retained as described below; screenshot and uploaded-image bytes are not retained in WebBrain's improvement database.</li>
+    <li><strong>WebBrain Compass</strong> - Requests are sent to <code>api.webbrain.one</code> and forwarded to our upstream model provider. We receive the prompt, model response, relevant page context, screenshots or images, tool calls, browser-agent actions, feedback, and task outcome information needed to provide the service. Eligible Compass text, tool interactions and masked screenshots may be retained as described below.</li>
     <li><strong>Quota and subscription records</strong> - We store a stable WebBrain device identifier for quota enforcement. For paid subscriptions, Stripe payment events are stored with subscription status and Stripe customer, subscription, checkout session, and payment link identifiers.</li>
   </ul>
 
@@ -272,7 +302,9 @@
 
   <h2>Use of WebBrain Compass Data to Improve WebBrain</h2>
   <p>When you use WebBrain Compass, information required to process your request is transmitted to and processed by WebBrain. Depending on the features you use, this information may include your prompts, model responses, relevant webpage content, screenshots or images, tool calls, browser-agent actions, feedback, and information about whether a task succeeded or failed.</p>
-  <p>Unless you disable <strong>Help Improve WebBrain</strong> in Settings → Advanced, WebBrain may retain eligible Compass text, responses, relevant page text, tool calls, agent actions, feedback, usage, and outcomes and use them to evaluate, develop, improve, fine-tune, and train WebBrain's models, systems, safety mechanisms, and browser-automation capabilities. Help Improve WebBrain is on by default. Screenshots and uploaded images may be processed for inference, but WebBrain strips image URLs, base64 media, and image bytes before writing an interaction to its improvement database.</p>
+  <p>You can opt in during setup or change <strong>Help Improve WebBrain</strong> in Settings → Advanced at any time. Updates preserve your saved choice. If you have no saved preference, sharing is off.</p>
+  <p>When you enable sharing, WebBrain may retain eligible Compass text, responses, relevant page text, tool calls, agent actions, feedback, usage, and outcomes and use them to evaluate, develop, improve, fine-tune, and train WebBrain's models, systems, safety mechanisms, and browser-automation capabilities.</p>
+  <p>Screenshots and uploaded images may be processed for inference. WebBrain strips image URLs, base64 media, and image bytes from the ordinary conversation record. When Help Improve WebBrain is on, your browser may also send WebBrain masked screenshots taken before and after selected agent clicks and form actions, together with the action and its outcome. WebBrain may store these records for model training. This applies to every model provider, including local models and providers you access with your own API key, even if you are not signed in to WebBrain Cloud. For rate limits and withdrawals, the extension sends a separate identifier derived from its device ID. This lets WebBrain link visual records across sessions. The visual record excludes typed values and raw prompts. Masking may miss personal information. Ordinary browsing is excluded.</p>
   <p>Older WebBrain Compass clients that do not send a Help Improve preference are treated as using the default-on setting. WebBrain derives a best-effort opaque session for those clients so related generations can be grouped without retaining the raw device or conversation fingerprint used for that derivation. To disable collection of future Compass interactions, install the latest WebBrain client and turn off Help Improve WebBrain in Settings → Advanced. An explicit disabled preference always opts out. Once a conversation receives an opt-out request, that conversation is permanently ineligible for further collection. If you turn Help Improve WebBrain back on, collection begins with your next new conversation and cannot make the current conversation eligible again.</p>
   <p>WebBrain MySQL is the canonical store for eligible completed generations. Stored request and response payloads are compressed and encrypted, and related calls are grouped with an opaque session identifier derived from the device and conversation identifiers. Raw identifiers are not stored with the payload or sent to OpenRouter for grouping. Failed generations and interrupted streams are not stored as improvement content.</p>
   <p>Before retained interactions are used for model development, WebBrain applies technical measures designed to remove or mask direct identifiers, credentials, secrets, and other sensitive information. These measures reduce privacy risks but may not eliminate every possibility that information could be associated with an individual.</p>
@@ -349,12 +381,31 @@
     <div class="wb-footer-row">
       <div class="wb-footer-links">
         <a href="/">Browser extension</a>
+      <details class="wb-footer-usecases">
+        <summary>Use cases<span class="wb-footer-usecases-caret" aria-hidden="true">▴</span></summary>
+        <div class="wb-footer-usecases-list">
+          <a href="/support-email-actions/" lang="en" dir="ltr">Put a support email into action</a>
+          <a href="/ai-coupon-finder/" lang="en" dir="ltr">Find coupon codes in one click</a>
+          <a href="/ai-grocery-shopping/" lang="en" dir="ltr">Turn a meal idea into a grocery cart</a>
+          <a href="/use-cases/summarize-python-packages/" lang="en" dir="ltr">Summarize a Python package on PyPI</a>
+          <a href="/use-cases/make-flashcards-from-wikipedia/" lang="en" dir="ltr">Make flashcards from a Wikipedia article</a>
+          <a href="/use-cases/summarize-court-opinions/" lang="en" dir="ltr">Summarize a court opinion on Justia</a>
+          <a href="/use-cases/read-sec-filings/" lang="en" dir="ltr">Check net sales in a 10-K filing on SEC EDGAR</a>
+          <a href="/use-cases/summarize-pubchem-compounds/" lang="en" dir="ltr">Summarize a PubChem compound</a>
+          <a href="/use-cases/read-patent-claims/" lang="en" dir="ltr">Read patent claims in plain English</a>
+          <a href="/use-cases/extract-job-requirements/" lang="en" dir="ltr">Extract salary and job requirements</a>
+          <a href="/use-cases/summarize-property-listings/" lang="en" dir="ltr">Summarize a property listing</a>
+          <a href="/use-cases/trace-news-sources/" lang="en" dir="ltr">Trace a news story to its source</a>
+          <a href="/use-cases/check-hotel-cancellation-rules/" lang="en" dir="ltr">Check hotel cancellation rules</a>
+        </div>
+      </details>
         <a href="/websites/">For websites</a>
-        <a href="/companion/">Desktop Companion</a>
+        <a href="/desktop/">Desktop</a>
         <a href="/research/">Research</a>
         <a href="/docs/">Docs</a>
         <a href="/docs/faq/">FAQ</a>
         <a href="/blog/">Blog</a>
+        <a href="/ambassadors/">Ambassadors</a>
         <a href="/privacy">Privacy Policy</a>
         <a href="https://github.com/webbrain-one/webbrain/issues" target="_blank" rel="noopener">Report Bug</a>
         <a href="https://github.com/webbrain-one/webbrain/blob/main/LICENSE" target="_blank" rel="noopener">GPL-3.0 License</a>

@@ -199,13 +199,44 @@
       border-radius: 999px;
       color: var(--text-dim);
       cursor: pointer;
+      position: relative;
+      overflow: hidden;
     }
     .theme-toggle:hover { background: var(--tint-medium); border-color: var(--accent); color: var(--text); }
-    .theme-toggle svg { width: 16px; height: 16px; display: block; }
-    .theme-toggle .icon-sun { display: block; }
-    .theme-toggle .icon-moon { display: none; }
-    :root[data-theme="light"] .theme-toggle .icon-sun { display: none; }
-    :root[data-theme="light"] .theme-toggle .icon-moon { display: block; }
+    .theme-toggle svg {
+      width: 16px; height: 16px; display: block;
+      position: absolute; top: 50%; left: 50%;
+      transition: transform 0.35s ease, opacity 0.35s ease;
+    }
+    /* Sun/moon swap: on toggle the outgoing icon sinks down and fades out
+       while the incoming one rises up into its place, and vice versa. */
+    .theme-toggle .icon-sun { transform: translate(-50%, -50%); opacity: 1; }
+    .theme-toggle .icon-moon { transform: translate(-50%, calc(-50% + 18px)); opacity: 0; }
+    :root[data-theme="light"] .theme-toggle .icon-sun { transform: translate(-50%, calc(-50% + 18px)); opacity: 0; }
+    :root[data-theme="light"] .theme-toggle .icon-moon { transform: translate(-50%, -50%); opacity: 1; }
+    /* Real rise and set, always left to right: the incoming icon rises from
+       bottom-left, over the top, into the center while the outgoing one
+       leaves center, over the top, and sets at bottom-right. */
+    .theme-toggle svg.icon-rise-in { animation: icon-rise-in 0.45s ease forwards; }
+    .theme-toggle svg.icon-set-out { animation: icon-set-out 0.45s ease forwards; }
+    @keyframes icon-rise-in {
+      0% { transform: translate(calc(-50% - 11px), calc(-50% + 12px)); opacity: 0; }
+      45% { opacity: 1; }
+      55% { transform: translate(calc(-50% - 4px), calc(-50% - 9px)); }
+      100% { transform: translate(-50%, -50%); opacity: 1; }
+    }
+    @keyframes icon-set-out {
+      0% { transform: translate(-50%, -50%); opacity: 1; }
+      45% { opacity: 1; }
+      55% { transform: translate(calc(-50% + 4px), calc(-50% - 9px)); }
+      100% { transform: translate(calc(-50% + 11px), calc(-50% + 12px)); opacity: 0; }
+    }
+    @media (prefers-reduced-motion: reduce) {
+      .theme-toggle svg { transition: none; }
+      .theme-toggle svg.icon-rise-in, .theme-toggle svg.icon-set-out { animation: none; }
+      .theme-toggle .icon-moon,
+      :root[data-theme="light"] .theme-toggle .icon-sun { transform: translate(-50%, -50%); }
+    }
 
 
     /* ================================================================
@@ -271,20 +302,37 @@
     .tile:focus-visible { outline: 3px solid var(--accent); outline-offset: 3px; }
     .tile-xl { grid-column: span 7; grid-row: span 2; }
     .tile-l { grid-column: span 5; grid-row: span 2; }
+    .tile-full {
+      grid-column: span 12;
+      display: grid;
+      grid-template-columns: minmax(0, 1.15fr) minmax(0, 0.85fr);
+      gap: 24px 36px;
+      align-items: center;
+      padding: 28px 28px 26px;
+    }
+    .tile-lead {
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+      min-width: 0;
+    }
     .tile-w { grid-column: span 6; }
     .tile-m { grid-column: span 4; }
     .tile-s { grid-column: span 3; }
     .tile-kind { color: var(--accent-text); font-size: 13px; font-weight: 700; }
-    .tile h2 { font-size: 23px; font-weight: 750; line-height: 1.15; letter-spacing: -0.03em; }
+    .tile h2 { font-size: 23px; font-weight: 750; line-height: 1.15; letter-spacing: -0.03em; overflow-wrap: break-word; }
     .tile-xl h2, .tile-l h2 { font-size: clamp(26px, 2.5vw, 34px); }
+    .tile-full h2 { font-size: clamp(23px, 2.2vw, 31px); }
     .tile p { color: var(--text-dim); font-size: 14.5px; line-height: 1.6; }
     .tile p strong { color: var(--text); }
     .tile .viz { margin: 8px 0 4px; }
     .tile-xl .viz, .tile-l .viz { flex: 1; display: flex; align-items: center; }
+    .tile-full .viz { margin: 0; }
     .tile-stats { display: flex; flex-wrap: wrap; gap: 8px 22px; margin-top: auto; padding-top: 10px; }
     .tile-stat { display: flex; flex-direction: column; min-width: 0; }
     .tile-stat b { font-size: 26px; font-weight: 760; line-height: 1.1; letter-spacing: -0.03em; font-variant-numeric: tabular-nums; }
     .tile-xl .tile-stat b, .tile-l .tile-stat b { font-size: 34px; }
+    .tile-full .tile-stat b { font-size: 28px; }
     .tile-stat span { color: var(--text-dim); font-size: 12.5px; line-height: 1.35; max-width: 180px; }
     .tile-more { margin-top: 6px; color: var(--accent-text); font-size: 13.5px; font-weight: 650; }
     .tile:hover .tile-more { text-decoration: underline; text-underline-offset: 3px; }
@@ -344,8 +392,6 @@
     .ve-eye { position: relative; width: 58px; height: 34px; border: 2px solid var(--accent); border-radius: 50% / 50%; }
     .ve-eye i { position: absolute; inset: 7px 19px; border-radius: 50%; background: var(--accent); }
 
-    .viz-shield span { display: block; width: 52px; height: 60px; background: var(--success); clip-path: polygon(50% 0, 100% 16%, 92% 66%, 50% 100%, 8% 66%, 0 16%); opacity: 0.85; }
-
     .viz-bits { display: flex; flex-direction: column; gap: 7px; }
     .viz-bits span { display: block; width: var(--w); min-width: 74px; padding: 5px 8px; border-radius: 6px; background: var(--tint-medium); }
     .viz-bits span:last-child { background: var(--accent); color: #fff; }
@@ -367,6 +413,23 @@
     .vd-a b { background: var(--success); color: #fff; }
     .vd-a i { border: 1px solid var(--border); color: var(--text-dim); }
 
+    .viz-unified { display: flex; flex-direction: column; gap: 12px; min-width: 0; }
+    .vu-stack { display: flex; flex-wrap: wrap; gap: 6px; }
+    .vu-pill { padding: 5px 10px; border: 1px solid var(--border-strong); border-radius: 999px; background: var(--tint-soft-2); color: var(--text-dim); font: 650 12px/1.2 var(--mono); }
+    .vu-pill.is-accent { border-color: var(--accent); background: var(--accent); color: #fff; }
+    .vu-pill.is-ok { border-color: var(--success); background: var(--success-bg); color: var(--success); }
+    .vu-pill.is-ink { border-color: var(--text); background: var(--text); color: var(--bg); }
+    .vu-vram { display: flex; flex-direction: column; gap: 8px; padding: 14px 16px; border: 1px solid var(--border); border-radius: 12px; background: var(--bg); }
+    .vu-vram-head { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; font-size: 12.5px; color: var(--text-dim); }
+    .vu-vram-head b { color: var(--text); font: 700 13px/1.2 var(--mono); font-variant-numeric: tabular-nums; white-space: nowrap; flex: 0 0 auto; }
+    .vu-vram-track { display: flex; gap: 2px; height: 12px; border-radius: 999px; background: var(--tint-medium); overflow: hidden; }
+    .vu-seg-model { display: block; height: 100%; background: var(--accent); }
+    .vu-seg-proj { display: block; height: 100%; background: var(--success); }
+    .vu-vram-foot { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 4px 12px; font-size: 12px; color: var(--text-dim); }
+    .vu-vram-foot strong { color: var(--text); font-weight: 650; }
+    .vu-formats { display: flex; flex-wrap: wrap; gap: 6px; }
+    .vu-formats span { padding: 4px 8px; border: 1px solid var(--border); border-radius: 7px; color: var(--text-dim); font: 600 11.5px/1.2 var(--mono); }
+
     /* ----- The ideas behind it ----- */
     .principles { margin-top: 88px; padding-top: 44px; border-top: 1px solid var(--border); }
     .principles > h2 { max-width: 760px; font-size: clamp(28px, 3vw, 40px); line-height: 1.1; letter-spacing: -0.04em; text-wrap: balance; }
@@ -386,7 +449,7 @@
       padding-bottom: 44px;
       border-bottom: 1px solid var(--border);
     }
-    .detail-hero h1 { font-size: clamp(38px, 4.8vw, 64px); font-weight: 770; line-height: 1.02; letter-spacing: -0.045em; text-wrap: balance; }
+    .detail-hero h1 { font-size: clamp(32px, 4.4vw, 60px); font-weight: 770; line-height: 1.04; letter-spacing: -0.045em; text-wrap: balance; overflow-wrap: break-word; }
     .detail-lede { max-width: 640px; margin-top: 20px; color: var(--text-dim); font-size: 18px; line-height: 1.7; }
     .detail-lede strong { color: var(--text); }
     .detail-links { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 26px; }
@@ -431,7 +494,12 @@
 
     @media (max-width: 1080px) {
       .research-hero, .detail-hero { grid-template-columns: 1fr; }
-      .tile-xl, .tile-l, .tile-w { grid-column: span 12; grid-row: auto; }
+      .tile-xl, .tile-l, .tile-full, .tile-w { grid-column: span 12; grid-row: auto; }
+      .tile-full { display: flex; flex-direction: column; gap: 10px; padding: 24px 24px 20px; }
+      .tile-lead { display: contents; }
+      .tile-full .viz { order: 4; margin: 8px 0 4px; }
+      .tile-full .tile-stats { order: 5; }
+      .tile-full .tile-more { order: 6; }
       .tile-m { grid-column: span 6; }
       .tile-s { grid-column: span 6; }
       .principles ul { grid-template-columns: 1fr 1fr; }
@@ -489,6 +557,35 @@
     .wb-footer-copy { margin: 0; }
     .wb-footer-copy a { color: var(--wb-footer-text); font-weight: 650; text-decoration: none; }
     .wb-footer-links { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 18px; }
+    /* "Use cases" drop-up: a footer link that opens the list of use-case pages. */
+    .wb-footer-usecases { position: relative; }
+    .wb-footer-usecases > summary {
+      list-style: none; cursor: pointer; color: var(--wb-footer-dim); font-weight: 600;
+      display: inline-flex; align-items: center; gap: 6px;
+    }
+    .wb-footer-usecases > summary::-webkit-details-marker { display: none; }
+    .wb-footer-usecases > summary:hover { color: var(--wb-footer-text); }
+    .wb-footer-usecases-caret { font-size: 10px; opacity: 0.7; }
+    .wb-footer-usecases[open] .wb-footer-usecases-caret { transform: rotate(180deg); }
+    .wb-footer-usecases-list {
+      position: absolute; bottom: calc(100% + 8px); inset-inline-start: 0; z-index: 20;
+      display: grid; width: 324px; max-height: 60vh; overflow-y: auto;
+      padding: 6px; border: 1px solid var(--wb-footer-line); border-radius: 12px;
+      background: var(--wb-footer-bg, var(--bg-card, #111827)); box-shadow: 0 10px 30px rgba(0,0,0,0.28);
+    }
+    /* Pages that define neither --wb-footer-bg nor --bg-card (e.g. the light
+       Desktop chooser) still need a light drop-up behind light-mode text. */
+    :root[data-theme="light"] .wb-footer-usecases-list {
+      background: var(--wb-footer-bg, var(--bg-card, #ffffff));
+    }
+    .wb-footer .wb-footer-usecases-list a {
+      padding: 7px 10px; border-radius: 7px; color: var(--wb-footer-text); font-size: 13px;
+    }
+    .wb-footer-usecases-list a:hover { background: var(--wb-footer-line); }
+    @media (max-width: 640px) {
+      .wb-footer-usecases[open] { flex-basis: 100%; }
+      .wb-footer-usecases-list { position: static; margin-top: 8px; width: auto; }
+    }
     .wb-footer-social { display: flex; align-items: center; gap: 8px; }
     .wb-footer-links a { color: var(--wb-footer-dim); font-weight: 600; text-decoration: none; }
     .wb-footer a:hover { color: var(--wb-footer-text); text-decoration: none; }
@@ -591,12 +688,12 @@
         <li>
           <a href="https://huggingface.co/webbrain-one/webbrain-vl-2-450M" target="_blank" rel="noopener"><code>webbrain-vl-2-450M</code></a>
           <span class="repo-note">WebBrain VL 2, from LFM2.5-VL-450M</span>
-          <span class="repo-stats">93 downloads · 5 likes</span>
+          <span class="repo-stats">83 downloads · 6 likes</span>
         </li>
         <li>
           <a href="https://huggingface.co/webbrain-one/webbrain-vl-2-450M-onnx" target="_blank" rel="noopener"><code>webbrain-vl-2-450M-onnx</code></a>
           <span class="repo-note">ONNX build that ships in the extension</span>
-          <span class="repo-stats">370 downloads · 0 likes</span>
+          <span class="repo-stats">192 downloads · 0 likes</span>
         </li>
       </ul>
     </section>
@@ -606,7 +703,7 @@
         <li>
           <a href="https://huggingface.co/datasets/webbrain-one/webbrain-vl-2-450M-dataset" target="_blank" rel="noopener"><code>webbrain-vl-2-450M-dataset</code></a>
           <span class="repo-note">50,000 browser screenshots with six-section observations</span>
-          <span class="repo-stats">587 downloads · 2 likes</span>
+          <span class="repo-stats">574 downloads · 2 likes</span>
         </li>
       </ul>
     </section>
@@ -633,12 +730,31 @@
     <div class="wb-footer-row">
       <div class="wb-footer-links">
         <a href="/">Browser extension</a>
+      <details class="wb-footer-usecases">
+        <summary>Use cases<span class="wb-footer-usecases-caret" aria-hidden="true">▴</span></summary>
+        <div class="wb-footer-usecases-list">
+          <a href="/support-email-actions/" lang="en" dir="ltr">Put a support email into action</a>
+          <a href="/ai-coupon-finder/" lang="en" dir="ltr">Find coupon codes in one click</a>
+          <a href="/ai-grocery-shopping/" lang="en" dir="ltr">Turn a meal idea into a grocery cart</a>
+          <a href="/use-cases/summarize-python-packages/" lang="en" dir="ltr">Summarize a Python package on PyPI</a>
+          <a href="/use-cases/make-flashcards-from-wikipedia/" lang="en" dir="ltr">Make flashcards from a Wikipedia article</a>
+          <a href="/use-cases/summarize-court-opinions/" lang="en" dir="ltr">Summarize a court opinion on Justia</a>
+          <a href="/use-cases/read-sec-filings/" lang="en" dir="ltr">Check net sales in a 10-K filing on SEC EDGAR</a>
+          <a href="/use-cases/summarize-pubchem-compounds/" lang="en" dir="ltr">Summarize a PubChem compound</a>
+          <a href="/use-cases/read-patent-claims/" lang="en" dir="ltr">Read patent claims in plain English</a>
+          <a href="/use-cases/extract-job-requirements/" lang="en" dir="ltr">Extract salary and job requirements</a>
+          <a href="/use-cases/summarize-property-listings/" lang="en" dir="ltr">Summarize a property listing</a>
+          <a href="/use-cases/trace-news-sources/" lang="en" dir="ltr">Trace a news story to its source</a>
+          <a href="/use-cases/check-hotel-cancellation-rules/" lang="en" dir="ltr">Check hotel cancellation rules</a>
+        </div>
+      </details>
         <a href="/websites/">For websites</a>
-        <a href="/companion/">Desktop Companion</a>
+        <a href="/desktop/">Desktop</a>
         <a href="/research/">Research</a>
         <a href="/docs/">Docs</a>
         <a href="/docs/faq/">FAQ</a>
         <a href="/blog/">Blog</a>
+        <a href="/ambassadors/">Ambassadors</a>
         <a href="/privacy">Privacy Policy</a>
         <a href="https://github.com/webbrain-one/webbrain/issues" target="_blank" rel="noopener">Report Bug</a>
         <a href="https://github.com/webbrain-one/webbrain/blob/main/LICENSE" target="_blank" rel="noopener">GPL-3.0 License</a>
@@ -668,7 +784,19 @@
       }
     }
     btn.addEventListener('click', function () {
-      setTheme(root.getAttribute('data-theme') === 'light' ? 'dark' : 'light', true);
+      var next = root.getAttribute('data-theme') === 'light' ? 'dark' : 'light';
+      setTheme(next, true);
+      var incoming = btn.querySelector(next === 'light' ? '.icon-moon' : '.icon-sun');
+      var outgoing = btn.querySelector(next === 'light' ? '.icon-sun' : '.icon-moon');
+      [incoming, outgoing].forEach(function (el) {
+        el.classList.remove('icon-rise-in', 'icon-set-out');
+        void el.offsetWidth;
+      });
+      incoming.classList.add('icon-rise-in');
+      outgoing.classList.add('icon-set-out');
+    });
+    btn.addEventListener('animationend', function (e) {
+      e.target.classList.remove('icon-rise-in', 'icon-set-out');
     });
     var mq = window.matchMedia('(prefers-color-scheme: light)');
     function onMQ(e) {

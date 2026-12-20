@@ -202,9 +202,19 @@ export function validateToolArguments(toolName, args, parameters) {
     const detail = [
       missingNames.length ? `Missing required argument(s): ${missingNames.join(', ')}.` : '',
       invalidNames.length ? `Invalid or undeclared argument(s): ${invalidNames.join(', ')}.` : '',
+      toolName === 'clarify' && invalidNames.includes('$.prompt')
+        ? 'Use question for the question shown to the user and remove prompt. To wait for a personal value, set require_explicit_answer:true.'
+        : '',
       enumGuidance,
     ].filter(Boolean).join(' ');
     return validationFailure(toolName, failures, detail);
+  }
+  if (toolName === 'click_at') {
+    const marked = Object.hasOwn(args, 'mark');
+    const hasPoint = ['x', 'y', 'image'].some(key => Object.hasOwn(args, key));
+    if (marked ? hasPoint || !/^[fp][1-9]\d{0,5}:[1-9]\d?$/.test(args.mark) : args.x == null || args.y == null) {
+      return validationFailure(toolName, ['$'], 'Give either a current mark alone or both x and y.');
+    }
   }
   if (toolName === 'get_accessibility_tree') {
     const refs = [['$.ref_id', normalizedArgs.ref_id],

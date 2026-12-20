@@ -37,7 +37,7 @@
   <meta name="twitter:card" content="summary_large_image">
   <link rel="icon" href="/favicon.png">
   <script>try{document.documentElement.dataset.theme=localStorage.getItem('webbrain-theme')||'dark'}catch(_){}</script>
-  <link rel="stylesheet" href="/docs/assets/docs.css?v=20261106">
+  <link rel="stylesheet" href="/docs/assets/docs.css?v=20261213">
   <!-- Site footer styles: start -->
   <style>
     .wb-footer {
@@ -69,6 +69,35 @@
     .wb-footer-copy { margin: 0; }
     .wb-footer-copy a { color: var(--wb-footer-text); font-weight: 650; text-decoration: none; }
     .wb-footer-links { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 18px; }
+    /* "Use cases" drop-up: a footer link that opens the list of use-case pages. */
+    .wb-footer-usecases { position: relative; }
+    .wb-footer-usecases > summary {
+      list-style: none; cursor: pointer; color: var(--wb-footer-dim); font-weight: 600;
+      display: inline-flex; align-items: center; gap: 6px;
+    }
+    .wb-footer-usecases > summary::-webkit-details-marker { display: none; }
+    .wb-footer-usecases > summary:hover { color: var(--wb-footer-text); }
+    .wb-footer-usecases-caret { font-size: 10px; opacity: 0.7; }
+    .wb-footer-usecases[open] .wb-footer-usecases-caret { transform: rotate(180deg); }
+    .wb-footer-usecases-list {
+      position: absolute; bottom: calc(100% + 8px); inset-inline-start: 0; z-index: 20;
+      display: grid; width: 324px; max-height: 60vh; overflow-y: auto;
+      padding: 6px; border: 1px solid var(--wb-footer-line); border-radius: 12px;
+      background: var(--wb-footer-bg, var(--bg-card, #111827)); box-shadow: 0 10px 30px rgba(0,0,0,0.28);
+    }
+    /* Pages that define neither --wb-footer-bg nor --bg-card (e.g. the light
+       Desktop chooser) still need a light drop-up behind light-mode text. */
+    :root[data-theme="light"] .wb-footer-usecases-list {
+      background: var(--wb-footer-bg, var(--bg-card, #ffffff));
+    }
+    .wb-footer .wb-footer-usecases-list a {
+      padding: 7px 10px; border-radius: 7px; color: var(--wb-footer-text); font-size: 13px;
+    }
+    .wb-footer-usecases-list a:hover { background: var(--wb-footer-line); }
+    @media (max-width: 640px) {
+      .wb-footer-usecases[open] { flex-basis: 100%; }
+      .wb-footer-usecases-list { position: static; margin-top: 8px; width: auto; }
+    }
     .wb-footer-social { display: flex; align-items: center; gap: 8px; }
     .wb-footer-links a { color: var(--wb-footer-dim); font-weight: 600; text-decoration: none; }
     .wb-footer a:hover { color: var(--wb-footer-text); text-decoration: none; }
@@ -159,7 +188,7 @@
       "name": "Magagamit ko ba ang WebBrain nang ganap na offline?",
       "acceptedAnswer": {
         "@type": "Answer",
-        "text": "Oo. Ang default na provider ng WebBrain ay ang llama.cpp na nagpapatakbo ng lokal na AI model sa iyong computer. Walang kailangang API key, walang kailangang internet para sa AI, at walang dataong umaalis sa iyong makina. Mag-download lang ng GGUF model, simulan ang llama-server, at meron ka nang isang ganap na pribadong AI browser agent. Maaari mo ring gamitin ang Ollama gamit ang OpenAI-compatible endpoint nito."
+        "text": "Compass, ang hosted service ng WebBrain, ang ginagamit bilang default. Para magpatakbo ng AI nang offline, mag-set up ng lokal na modelo gamit ang llama.cpp o Ollama. Gumamit din ng mga lokal na modelo para sa mga naka-enable na feature ng vision o pagpapasya upang sa device lang mangyari ang pagproseso."
       }
     },
     {
@@ -175,7 +204,7 @@
       "name": "Anong mga AI model ang sinusuportahan ng WebBrain?",
       "acceptedAnswer": {
         "@type": "Answer",
-        "text": "Sinusuportahan ng WebBrain ang apat na uri ng provider: llama.cpp (anumang lokal na GGUF model), OpenAI (GPT-4o, GPT-4, atbp.), Claude (Claude Opus, Sonnet, Haiku sa pamamagitan ng native API), at OpenRouter (access sa 100+ models mula sa iba't ibang provider). Anumang OpenAI-compatible na API endpoint ay gumagana, kaya magagamit mo rin ang mga serbisyong tulad ng Together AI, Groq, Mistral, o anumang lokal na server na may OpenAI-compatible interface."
+        "text": "Sinusuportahan ng WebBrain ang Compass, mga lokal na modelo sa pamamagitan ng llama.cpp o Ollama, mga cloud provider gaya ng OpenAI at Anthropic, at mga router gaya ng OpenRouter. Maaari ka ring kumonekta sa sarili mong OpenAI-compatible na endpoint."
       }
     },
     {
@@ -279,7 +308,7 @@
       "name": "Magagamit ko rin ba ito sa LM Studio?",
       "acceptedAnswer": {
         "@type": "Answer",
-        "text": "Oo. Ang read-only na network tools ng WebBrain — fetch_url at research_url — ay ipinapadala rin bilang standalone na LM Studio plugin sa webbrain/web-tools. I-install gamit ang lms clone webbrain/web-tools at i-on sa anumang LM Studio chat — anumang tool-capable na modelo ay maaaring tumawag sa dalawang tool na ito nang hindi mo kailangang i-install ang browser extension. Pure Node, walang headless browser. Source: lmstudio-plugin/."
+        "text": "Oo. Ang read-only na network tools ng WebBrain — fetch_url at research_url — ay ipinapadala rin bilang standalone na LM Studio plugin sa webbrain/web-tools. I-install gamit ang lms clone webbrain/web-tools at i-on sa anumang LM Studio chat — anumang tool-capable na modelo ay maaaring tumawag sa dalawang tool na ito nang hindi mo kailangang i-install ang browser extension. Pure Node, walang headless browser. Source: integrations/lmstudio-plugin/."
       }
     },
     {
@@ -303,7 +332,7 @@
       "name": "Paano gumagana ang Profile auto-fill, at ligtas ba ito?",
       "acceptedAnswer": {
         "@type": "Answer",
-        "text": "Ang Profile auto-fill ay isang opsyonal na tampok sa Settings → Memory. Maglalagay ka ng maikling bio — pangalan, work email, kumpanya, at isang isahang-gamit na password para sa mga low-stakes na signup — at i-on ito. Kapag naka-enable, idinaragdag ng WebBrain ang text na iyon sa system prompt ng ahente para makapag-puno ito ng signup forms nang hindi nagtatanong tuwing kailangan. Ang text ay nakaimbak bilang plain text sa local storage ng iyong browser. Hindi ito ipinapadala sa proyektong WebBrain, ngunit ipinapadala ito sa kung anong LLM provider ang iyong na-configure sa bawat turn, bilang bahagi ng system prompt. Naka-off bilang default. Huwag maglagay ng mga password para sa mahahalagang account (Google, Apple, iCloud, banking, work SSO, primary email) dito. Dapat gumamit ng 2FA ang mga account na iyon at hindi naman dapat ipinapasa sa isang ahente. Ang inilaang gamit ay isang isahang-gamit na password na ginagamit mo ulit para sa mga newsletter signup at libreng trial."
+        "text": "Nakakatulong sa pagpuno ng mga form ang opsyonal na impormasyon sa profile, gaya ng pangalan o email sa trabaho. Naka-off bilang default. Kapag naka-on, iniimbak ang teksto ng profile sa browser nang walang encryption at isinasama bilang konteksto sa mga kahilingan sa napiling model provider, kasama ang hosted na WebBrain Compass kung iyon ang pinili. Huwag maglagay ng totoong password, password na ginagamit muli, o iba pang lihim. Ang opsyonal na cloud sync ay nag-e-encrypt ng profile bago i-upload at hiwalay sa mga kahilingan sa modelo."
       }
     },
     {
@@ -367,6 +396,41 @@
   </script>
   <style>
     [hidden] { display: none !important; }
+    /* Theme toggle button: sun/moon swap — on toggle the outgoing glyph
+       sinks down and fades out while the incoming one rises into place. */
+    [data-theme-toggle] { position: relative; overflow: hidden; }
+    [data-theme-toggle] .icon-sun,
+    [data-theme-toggle] .icon-moon {
+      position: absolute; top: 50%; left: 50%; line-height: 1;
+      transition: transform 0.35s ease, opacity 0.35s ease;
+    }
+    [data-theme-toggle] .icon-sun { transform: translate(-50%, -50%); opacity: 1; }
+    [data-theme-toggle] .icon-moon { transform: translate(-50%, calc(-50% + 18px)); opacity: 0; }
+    :root[data-theme="light"] [data-theme-toggle] .icon-sun { transform: translate(-50%, calc(-50% + 18px)); opacity: 0; }
+    :root[data-theme="light"] [data-theme-toggle] .icon-moon { transform: translate(-50%, -50%); opacity: 1; }
+    /* Real rise and set, always left to right: the incoming glyph rises from
+       bottom-left, over the top, into the center while the outgoing one
+       leaves center, over the top, and sets at bottom-right. */
+    [data-theme-toggle] .icon-rise-in { animation: icon-rise-in 0.45s ease forwards; }
+    [data-theme-toggle] .icon-set-out { animation: icon-set-out 0.45s ease forwards; }
+    @keyframes icon-rise-in {
+      0% { transform: translate(calc(-50% - 11px), calc(-50% + 12px)); opacity: 0; }
+      45% { opacity: 1; }
+      55% { transform: translate(calc(-50% - 4px), calc(-50% - 9px)); }
+      100% { transform: translate(-50%, -50%); opacity: 1; }
+    }
+    @keyframes icon-set-out {
+      0% { transform: translate(-50%, -50%); opacity: 1; }
+      45% { opacity: 1; }
+      55% { transform: translate(calc(-50% + 4px), calc(-50% - 9px)); }
+      100% { transform: translate(calc(-50% + 11px), calc(-50% + 12px)); opacity: 0; }
+    }
+    @media (prefers-reduced-motion: reduce) {
+      [data-theme-toggle] .icon-sun, [data-theme-toggle] .icon-moon { transition: none; }
+      [data-theme-toggle] .icon-rise-in, [data-theme-toggle] .icon-set-out { animation: none; }
+      [data-theme-toggle] .icon-moon,
+      :root[data-theme="light"] [data-theme-toggle] .icon-sun { transform: translate(-50%, -50%); }
+    }
     .visually-hidden {
       position: absolute !important;
       width: 1px;
@@ -378,7 +442,7 @@
       white-space: nowrap;
       border: 0;
     }
-    .faq-shell { grid-template-columns: 238px minmax(0, 820px); justify-content: center; }
+    .faq-shell { grid-template-columns: 224px minmax(0, 820px); justify-content: center; }
     .faq-language {
       position: relative;
       display: inline-flex;
@@ -407,39 +471,72 @@
       color: var(--faint);
       pointer-events: none;
     }
+    /* WebBrain-vs-frameworks comparison table inside the FAQ answer. */
+    .faq-compare { margin-top: 18px; }
+    .faq-compare-heading { margin: 0 0 12px; font-size: 1rem; font-weight: 700; color: var(--ink); }
+    .compare-table-wrap { overflow-x: auto; }
+    .compare-table {
+      width: 100%;
+      border-collapse: collapse;
+      background: var(--panel);
+      border: 1px solid var(--line);
+      border-radius: 10px;
+      overflow: hidden;
+      font-size: 13px;
+    }
+    .compare-table th,
+    .compare-table td {
+      padding: 10px 12px;
+      text-align: start;
+      border-bottom: 1px solid var(--line);
+      vertical-align: top;
+      color: var(--muted);
+    }
+    .compare-table thead th {
+      font-size: 12px;
+      font-weight: 600;
+      color: var(--faint);
+      text-transform: uppercase;
+      letter-spacing: 0.5px;
+      background: color-mix(in srgb, var(--panel) 70%, var(--line));
+    }
+    .compare-table thead th.highlight { color: var(--accent); }
+    .compare-table td.highlight { color: var(--ink); font-weight: 600; }
+    .compare-table tbody tr:last-child th,
+    .compare-table tbody tr:last-child td { border-bottom: 0; }
     .sidebar-link-note {
       float: inline-end;
       color: var(--faint);
       font-family: "SFMono-Regular", Consolas, monospace;
       font-size: 10px;
     }
-    .faq-hero { padding-bottom: 30px; }
+    .faq-hero { padding-bottom: 22px; }
     .faq-search {
       position: relative;
       display: block;
       max-width: 640px;
-      margin-top: 26px;
+      margin-top: 18px;
     }
     .faq-search svg {
       position: absolute;
-      inset-inline-start: 18px;
-      top: 17px;
-      width: 19px;
-      height: 19px;
+      inset-inline-start: 14px;
+      top: 13px;
+      width: 16px;
+      height: 16px;
       color: var(--signal);
       pointer-events: none;
     }
     .faq-search input {
       width: 100%;
-      height: 54px;
-      padding: 0 46px;
+      height: 44px;
+      padding: 0 42px;
       border: 1px solid var(--line-strong);
-      border-radius: 14px;
+      border-radius: 10px;
       background: linear-gradient(145deg, var(--panel), var(--panel-2));
-      box-shadow: 0 14px 44px rgba(0, 0, 0, 0.16);
+      box-shadow: 0 10px 32px rgba(0, 0, 0, 0.14);
       color: var(--ink);
       font: inherit;
-      font-size: 15px;
+      font-size: 14px;
       outline: none;
     }
     .faq-search input:focus {
@@ -449,29 +546,29 @@
     .faq-search input::placeholder { color: var(--faint); }
     .faq-search kbd {
       position: absolute;
-      inset-inline-end: 14px;
-      top: 15px;
+      inset-inline-end: 10px;
+      top: 12px;
       color: var(--faint);
       pointer-events: none;
     }
     .faq-empty {
-      margin: 34px 0;
-      padding: 18px 20px;
+      margin: 24px 0;
+      padding: 14px 16px;
       border: 1px dashed var(--line-strong);
       border-radius: var(--radius-sm);
       color: var(--muted);
       text-align: center;
     }
-    .faq-topic { padding: 38px 0 2px; scroll-margin-top: calc(var(--header-h) + 22px); }
+    .faq-topic { padding: 26px 0 2px; scroll-margin-top: calc(var(--header-h) + 16px); }
     .faq-topic + .faq-topic { border-top: 1px solid var(--line); }
     .faq-topic-header {
       display: flex;
       align-items: center;
       justify-content: space-between;
-      gap: 18px;
-      margin-bottom: 14px;
+      gap: 14px;
+      margin-bottom: 10px;
     }
-    .faq-topic-header h2 { margin: 0; font-size: 25px; }
+    .faq-topic-header h2 { margin: 0; font-size: 21px; }
     .faq-topic-header > span {
       min-width: 30px;
       padding: 3px 9px;
@@ -491,9 +588,9 @@
       display: flex;
       align-items: center;
       justify-content: space-between;
-      gap: 22px;
-      min-height: 66px;
-      padding: 15px 4px;
+      gap: 16px;
+      min-height: 52px;
+      padding: 11px 4px;
       color: var(--ink);
       font-weight: 720;
       line-height: 1.4;
@@ -525,18 +622,18 @@
     .faq-question[open] .faq-question-mark { border-color: var(--signal); background: var(--signal-soft); }
     .faq-question[open] .faq-question-mark::after { transform: rotate(0); }
     .faq-answer {
-      padding: 0 44px 20px 4px;
+      padding: 0 36px 14px 4px;
       color: var(--muted);
-      font-size: 15px;
+      font-size: 14px;
     }
-    [dir="rtl"] .faq-answer { padding: 0 4px 20px 44px; }
-    .faq-answer p { margin: 0 0 14px; color: var(--muted); }
+    [dir="rtl"] .faq-answer { padding: 0 4px 14px 36px; }
+    .faq-answer p { margin: 0 0 10px; color: var(--muted); }
     .faq-answer p:last-child { margin-bottom: 0; }
     .faq-answer strong { color: var(--ink); }
     .faq-answer ul, .faq-answer ol { padding-inline-start: 22px; }
     .faq-answer a { overflow-wrap: anywhere; }
     @media (max-width: 1080px) {
-      .faq-shell { grid-template-columns: 220px minmax(0, 1fr); }
+      .faq-shell { grid-template-columns: 210px minmax(0, 1fr); }
     }
     @media (max-width: 780px) {
       .faq-shell { display: block; }
@@ -549,7 +646,7 @@
       .faq-search kbd { display: none; }
       .faq-search input { padding-inline-end: 18px; }
       .faq-topic-header h2 { font-size: 22px; }
-      .faq-question summary { min-height: 62px; font-size: 15px; }
+      .faq-question summary { min-height: 52px; font-size: 14px; }
     }
   </style>
 </head>
@@ -568,7 +665,7 @@
           <span class="visually-hidden">Pumili ng wika</span>
           <select data-faq-language aria-label="Pumili ng wika"><option value="en">English</option><option value="hi">हिन्दी</option><option value="es">Español</option><option value="fr">Français</option><option value="tr">Türkçe</option><option value="zh">中文</option><option value="ru">Русский</option><option value="uk">Українська</option><option value="ar">العربية</option><option value="ja">日本語</option><option value="ko">한국어</option><option value="id">Bahasa Indonesia</option><option value="th">ไทย</option><option value="ms">Bahasa Melayu</option><option value="tl" selected>Filipino</option><option value="he">עברית</option><option value="pt">Português</option><option value="vi">Tiếng Việt</option><option value="bn">বাংলা</option><option value="fa">فارسی</option><option value="nl">Nederlands</option><option value="de">Deutsch</option></select>
         </label>
-        <button class="icon-button" type="button" data-theme-toggle aria-label="I-toggle ang maliwanag / madilim na tema">☀</button>
+        <button class="icon-button" type="button" data-theme-toggle aria-label="I-toggle ang maliwanag / madilim na tema"><span class="icon-sun" aria-hidden="true">☀</span><span class="icon-moon" aria-hidden="true">☾</span></button>
         <button class="sidebar-toggle" type="button" data-sidebar-toggle aria-expanded="false" aria-label="Mga paksa">☰</button>
       </div>
     </div>
@@ -615,7 +712,32 @@
       </details>
       <details class="faq-question" id="vs-frameworks" data-faq-item>
         <summary><span>Paano ihahambing ang WebBrain sa OpenClaw, Browser-Use, at iba pang AI agent framework?</span><span class="faq-question-mark" aria-hidden="true"></span></summary>
-        <div class="faq-answer"><p>Magkaibang kategorya ng tool ang mga ito. Ang WebBrain ay isang browser extension — iinstall mo ito sa Chrome o Firefox at makikipag-usap sa side panel, walang coding na kinakailangan. Ang mga framework tulad ng OpenClaw at Browser-Use ay mga developer SDK para sa paggawa ng automated browser pipelines sa Python, kadalasang gumagamit ng headless browser at CDP. Isipin mo na lang: ang WebBrain ay para sa pang-araw-araw na pagba-browse kasama ang AI assistant; ang mga agent framework ay para sa paggawa ng scraping bot at test automation. Maaari mong gamitin ang dalawa — komplementaryo ang mga ito.</p></div>
+        <div class="faq-answer"><p>Magkaibang kategorya ng tool ang mga ito. Ang WebBrain ay isang browser extension — iinstall mo ito sa Chrome o Firefox at makikipag-usap sa side panel, walang coding na kinakailangan. Ang mga framework tulad ng OpenClaw at Browser-Use ay mga developer SDK para sa paggawa ng automated browser pipelines sa Python, kadalasang gumagamit ng headless browser at CDP. Isipin mo na lang: ang WebBrain ay para sa pang-araw-araw na pagba-browse kasama ang AI assistant; ang mga agent framework ay para sa paggawa ng scraping bot at test automation. Maaari mong gamitin ang dalawa — komplementaryo ang mga ito.</p>
+        <div class="faq-compare">
+          <h4 class="faq-compare-heading">vs. AI Agent Frameworks <span style="font-weight:400; font-size:13px;">(ibang kategorya)</span></h4>
+          <div class="compare-table-wrap">
+            <table class="compare-table">
+              <thead>
+                <tr>
+                  <th>Aspeto</th>
+                  <th class="highlight">WebBrain</th>
+                  <th>OpenClaw / Browser-Use / atbp.</th>
+                </tr>
+              </thead>
+              <tbody>
+            <tr><td>Ano ito?</td><td class="highlight">Browser extension (gamit ng end-user)</td><td>Agent framework / SDK (gamit ng developer)</td></tr>
+            <tr><td>Target user</td><td class="highlight">Sino man — walang coding</td><td>Mga developer na gumagawa ng automation</td></tr>
+            <tr><td>Pagi-install</td><td class="highlight">One-click browser install</td><td>Kailangan ng Python/Docker setup</td></tr>
+            <tr><td>UI</td><td class="highlight">Built-in na side panel chat</td><td>Walang UI — code o API lamang</td></tr>
+            <tr><td>Kontrol sa browser</td><td>Content script (magaan)</td><td>CDP / Playwright (buong kontrol)</td></tr>
+            <tr><td>Multi-tab workflows</td><td>Bawat-tab na conversation</td><td>Programmable multi-tab orchestration</td></tr>
+            <tr><td>Headless mode</td><td>Hindi — tumatakbo sa iyong browser</td><td>Oo — headless automation</td></tr>
+            <tr><td>Kakayahang palawakin</td><td>Magdagdag ng custom LLM providers</td><td>Buong Python SDK, mga custom na tool</td></tr>
+            <tr><td>Pinakamabuti para sa</td><td class="highlight">Pang-araw-araw na AI assistant sa browsing</td><td>Mga automated scraping / testing pipelines</td></tr>
+              </tbody>
+            </table>
+          </div>
+        </div></div>
       </details>
       <details class="faq-question" id="workflow-editor" data-faq-item>
         <summary><span>Maaari ba akong mag-edit ng workflow ng WebBrain?</span><span class="faq-question-mark" aria-hidden="true"></span></summary>
@@ -671,7 +793,7 @@
       </header>
       <details class="faq-question" id="offline" data-faq-item>
         <summary><span>Magagamit ko ba ang WebBrain nang ganap na offline?</span><span class="faq-question-mark" aria-hidden="true"></span></summary>
-        <div class="faq-answer"><p>Oo. Ang default na provider ng WebBrain ay ang llama.cpp na nagpapatakbo ng lokal na AI model sa iyong computer. Walang kailangang API key, walang kailangang internet para sa AI, at walang dataong umaalis sa iyong makina. Mag-download lang ng GGUF model, simulan ang llama-server, at meron ka nang isang ganap na pribadong AI browser agent. Maaari mo ring gamitin ang Ollama gamit ang OpenAI-compatible endpoint nito.</p></div>
+        <div class="faq-answer"><p>Compass, ang hosted service ng WebBrain, ang ginagamit bilang default. Para magpatakbo ng AI nang offline, mag-set up ng lokal na modelo gamit ang llama.cpp o Ollama. Gumamit din ng mga lokal na modelo para sa mga naka-enable na feature ng vision o pagpapasya upang sa device lang mangyari ang pagproseso.</p></div>
       </details>
       <details class="faq-question" id="emergency-box" data-faq-item>
         <summary><span>Ano ang Kahon ng Emergency, at paano gumagana ang offline RAG?</span><span class="faq-question-mark" aria-hidden="true"></span></summary>
@@ -679,7 +801,7 @@
       </details>
       <details class="faq-question" id="models-supported" data-faq-item>
         <summary><span>Anong mga AI model ang sinusuportahan ng WebBrain?</span><span class="faq-question-mark" aria-hidden="true"></span></summary>
-        <div class="faq-answer"><p>Sinusuportahan ng WebBrain ang apat na uri ng provider: llama.cpp (anumang lokal na GGUF model), OpenAI (GPT-4o, GPT-4, atbp.), Claude (Claude Opus, Sonnet, Haiku sa pamamagitan ng native API), at OpenRouter (access sa 100+ models mula sa iba't ibang provider). Anumang OpenAI-compatible na API endpoint ay gumagana, kaya magagamit mo rin ang mga serbisyong tulad ng Together AI, Groq, Mistral, o anumang lokal na server na may OpenAI-compatible interface.</p></div>
+        <div class="faq-answer"><p>Sinusuportahan ng WebBrain ang Compass, mga lokal na modelo sa pamamagitan ng llama.cpp o Ollama, mga cloud provider gaya ng OpenAI at Anthropic, at mga router gaya ng OpenRouter. Maaari ka ring kumonekta sa sarili mong OpenAI-compatible na endpoint.</p></div>
       </details>
       <details class="faq-question" id="recommended-model" data-faq-item>
         <summary><span>Ano ang pinakamahusay na inirerekomenda na modelo?</span><span class="faq-question-mark" aria-hidden="true"></span></summary>
@@ -699,7 +821,7 @@
       </details>
       <details class="faq-question" id="lm-studio" data-faq-item>
         <summary><span>Magagamit ko rin ba ito sa LM Studio?</span><span class="faq-question-mark" aria-hidden="true"></span></summary>
-        <div class="faq-answer"><p>Oo. Ang read-only na network tools ng WebBrain — <code>fetch_url</code> at <code>research_url</code> — ay ipinapadala rin bilang standalone na <a href="https://lmstudio.ai" target="_blank">LM Studio</a> plugin sa <a href="https://lmstudio.ai/webbrain/web-tools" target="_blank">webbrain/web-tools</a>. I-install gamit ang <code>lms clone webbrain/web-tools</code> at i-on sa anumang LM Studio chat — anumang tool-capable na modelo ay maaaring tumawag sa dalawang tool na ito nang hindi mo kailangang i-install ang browser extension. Pure Node, walang headless browser. Source: <a href="https://github.com/webbrain-one/webbrain/tree/main/lmstudio-plugin" target="_blank">lmstudio-plugin/</a>.</p></div>
+        <div class="faq-answer"><p>Oo. Ang read-only na network tools ng WebBrain — <code>fetch_url</code> at <code>research_url</code> — ay ipinapadala rin bilang standalone na <a href="https://lmstudio.ai" target="_blank">LM Studio</a> plugin sa <a href="https://lmstudio.ai/webbrain/web-tools" target="_blank">webbrain/web-tools</a>. I-install gamit ang <code>lms clone webbrain/web-tools</code> at i-on sa anumang LM Studio chat — anumang tool-capable na modelo ay maaaring tumawag sa dalawang tool na ito nang hindi mo kailangang i-install ang browser extension. Pure Node, walang headless browser. Source: <a href="https://github.com/webbrain-one/webbrain/tree/main/integrations/lmstudio-plugin" target="_blank">integrations/lmstudio-plugin/</a>.</p></div>
       </details>
     </section>
     <section class="faq-topic" id="topic-browsers" data-faq-topic>
@@ -751,7 +873,7 @@
       </details>
       <details class="faq-question" id="profile" data-faq-item>
         <summary><span>Paano gumagana ang Profile auto-fill, at ligtas ba ito?</span><span class="faq-question-mark" aria-hidden="true"></span></summary>
-        <div class="faq-answer"><p>Ang Profile auto-fill ay isang opsyonal na tampok sa <strong>Settings → Memory</strong>. Maglalagay ka ng maikling bio — pangalan, work email, kumpanya, at isang <em>isahang-gamit</em> na password para sa mga low-stakes na signup — at i-on ito. Kapag naka-enable, idinaragdag ng WebBrain ang text na iyon sa system prompt ng ahente para makapag-puno ito ng signup forms nang hindi nagtatanong tuwing kailangan.</p><p>Ang text ay nakaimbak <strong>bilang plain text</strong> sa local storage ng iyong browser. <strong>Hindi</strong> ito ipinapadala sa proyektong WebBrain, ngunit <strong>ipinapadala</strong> ito sa kung anong LLM provider ang iyong na-configure sa bawat turn, bilang bahagi ng system prompt. Naka-off bilang default.</p><p><strong>Huwag maglagay ng mga password para sa mahahalagang account</strong> (Google, Apple, iCloud, banking, work SSO, primary email) dito. Dapat gumamit ng 2FA ang mga account na iyon at hindi naman dapat ipinapasa sa isang ahente. Ang inilaang gamit ay isang isahang-gamit na password na ginagamit mo ulit para sa mga newsletter signup at libreng trial.</p></div>
+        <div class="faq-answer"><p>Nakakatulong sa pagpuno ng mga form ang opsyonal na impormasyon sa profile, gaya ng pangalan o email sa trabaho.</p><p>Naka-off bilang default. Kapag naka-on, iniimbak ang teksto ng profile sa browser nang walang encryption at isinasama bilang konteksto sa mga kahilingan sa napiling model provider, kasama ang hosted na WebBrain Compass kung iyon ang pinili. Huwag maglagay ng totoong password, password na ginagamit muli, o iba pang lihim.</p><p>Ang opsyonal na cloud sync ay nag-e-encrypt ng profile bago i-upload at hiwalay sa mga kahilingan sa modelo.</p></div>
       </details>
       <details class="faq-question" id="screenshot-redaction" data-faq-item>
         <summary><span>Ginagarantiyahan ba ng setting na Pagbura sa screenshot na hindi kailanman maaabot ng cloud vision model ang aking pribadong data?</span><span class="faq-question-mark" aria-hidden="true"></span></summary>
@@ -779,12 +901,31 @@
     <div class="wb-footer-row">
       <div class="wb-footer-links">
         <a href="/tl/">Browser extension</a>
+      <details class="wb-footer-usecases">
+        <summary>Mga halimbawa ng paggamit<span class="wb-footer-usecases-caret" aria-hidden="true">▴</span></summary>
+        <div class="wb-footer-usecases-list">
+          <a href="/support-email-actions/tl/" lang="tl" dir="auto">Sundin ang mga tagubilin sa email ng support</a>
+          <a href="/ai-coupon-finder/tl/" lang="tl" dir="auto">Maghanap ng coupon code sa isang click</a>
+          <a href="/ai-grocery-shopping/tl/" lang="tl" dir="auto">Mula sa naisip mong lutuin hanggang sa cart</a>
+          <a href="/use-cases/summarize-python-packages/tl/" lang="tl" dir="auto">Magbuod ng Python package sa PyPI</a>
+          <a href="/use-cases/make-flashcards-from-wikipedia/tl/" lang="tl" dir="auto">Gumawa ng flashcards mula sa artikulo sa Wikipedia</a>
+          <a href="/use-cases/summarize-court-opinions/tl/" lang="tl" dir="auto">Magbuod ng court opinion sa Justia</a>
+          <a href="/use-cases/read-sec-filings/tl/" lang="tl" dir="auto">Suriin ang net sales sa 10-K filing sa SEC EDGAR</a>
+          <a href="/use-cases/summarize-pubchem-compounds/tl/" lang="tl" dir="auto">Magbuod ng PubChem compound</a>
+          <a href="/use-cases/read-patent-claims/tl/" lang="tl" dir="auto">Basahin ang mga patent claim sa simpleng English</a>
+          <a href="/use-cases/extract-job-requirements/tl/" lang="tl" dir="auto">Kunin ang sahod at mga requirement ng trabaho</a>
+          <a href="/use-cases/summarize-property-listings/tl/" lang="tl" dir="auto">Magbuod ng property listing</a>
+          <a href="/use-cases/trace-news-sources/tl/" lang="tl" dir="auto">Sundan ang kwento sa balita hanggang sa source nito</a>
+          <a href="/use-cases/check-hotel-cancellation-rules/tl/" lang="tl" dir="auto">Suriin ang patakaran sa pagkansela ng hotel</a>
+        </div>
+      </details>
         <a href="/websites/">Para sa mga website</a>
-        <a href="/companion/tl/">Desktop Companion</a>
+        <a href="/desktop/tl/">Desktop</a>
         <a href="/research/">Pananaliksik</a>
         <a href="/docs/tl/">Docs</a>
         <a href="/docs/tl/faq/">FAQ</a>
         <a href="/blog/">Blog</a>
+        <a href="/ambassadors/">Mga Ambassador</a>
         <a href="/privacy">Patakaran sa Privacy</a>
         <a href="https://github.com/webbrain-one/webbrain/issues" target="_blank" rel="noopener">Mag-ulat ng Bug</a>
         <a href="https://github.com/webbrain-one/webbrain/blob/main/LICENSE" target="_blank" rel="noopener">GPL-3.0 License</a>
@@ -815,12 +956,23 @@
 
       function setTheme(theme, persist) {
         root.dataset.theme = theme;
-        themeButton.textContent = theme === 'dark' ? '☀' : '☾';
         if (persist) try { localStorage.setItem('webbrain-theme', theme); } catch (_) {}
       }
       setTheme(root.dataset.theme === 'light' ? 'light' : 'dark', false);
       themeButton.addEventListener('click', function () {
-        setTheme(root.dataset.theme === 'light' ? 'dark' : 'light', true);
+        const next = root.dataset.theme === 'light' ? 'dark' : 'light';
+        setTheme(next, true);
+        const incoming = themeButton.querySelector(next === 'light' ? '.icon-moon' : '.icon-sun');
+        const outgoing = themeButton.querySelector(next === 'light' ? '.icon-sun' : '.icon-moon');
+        [incoming, outgoing].forEach(function (el) {
+          el.classList.remove('icon-rise-in', 'icon-set-out');
+          void el.offsetWidth;
+        });
+        incoming.classList.add('icon-rise-in');
+        outgoing.classList.add('icon-set-out');
+      });
+      themeButton.addEventListener('animationend', function (e) {
+        e.target.classList.remove('icon-rise-in', 'icon-set-out');
       });
 
       languageSelect.addEventListener('change', function () {

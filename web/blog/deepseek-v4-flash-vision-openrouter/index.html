@@ -419,6 +419,58 @@
       font-size: 15px;
       line-height: 1.6;
     }
+    .post-tags {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+      margin: 0;
+      padding: 0;
+      list-style: none;
+    }
+    .post-tags--page { margin: 4px 0 22px; }
+    .tag-pill {
+      --tag-c: var(--accent2);
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      font-size: 12px;
+      font-weight: 600;
+      line-height: 1.35;
+      padding: 4px 10px;
+      border: 1px solid color-mix(in srgb, var(--tag-c) 32%, transparent);
+      border-radius: 999px;
+      background: color-mix(in srgb, var(--tag-c) 12%, transparent);
+      color: color-mix(in srgb, var(--tag-c) 78%, var(--text));
+      text-decoration: none;
+      white-space: nowrap;
+      transition: background 0.16s, border-color 0.16s, color 0.16s;
+    }
+    .tag-pill:hover {
+      text-decoration: none;
+      background: color-mix(in srgb, var(--tag-c) 22%, transparent);
+      border-color: color-mix(in srgb, var(--tag-c) 48%, transparent);
+      color: color-mix(in srgb, var(--tag-c) 88%, var(--text));
+    }
+    .tag-pill:focus-visible {
+      outline: 2px solid var(--accent2);
+      outline-offset: 2px;
+    }
+    .tag-pill-icon {
+      width: 14px;
+      height: 14px;
+      max-width: none;
+      margin: 0;
+      border: 0;
+      border-radius: 0;
+      flex: 0 0 auto;
+      object-fit: contain;
+    }
+    .tag-pill[data-shade="0"] { --tag-c: #a78bfa; }
+    .tag-pill[data-shade="1"] { --tag-c: #7dd3fc; }
+    .tag-pill[data-shade="2"] { --tag-c: #5eead4; }
+    .tag-pill[data-shade="3"] { --tag-c: #fcd34d; }
+    .tag-pill[data-shade="4"] { --tag-c: #f9a8d4; }
+    .tag-pill[data-shade="5"] { --tag-c: #93c5fd; }
     @media (max-width: 700px) {
       :root { --wb-footer-width: calc(100% - 40px); }
       body { font-size: 16px; }
@@ -469,6 +521,35 @@
     .wb-footer-copy { margin: 0; }
     .wb-footer-copy a { color: var(--wb-footer-text); font-weight: 650; text-decoration: none; }
     .wb-footer-links { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 18px; }
+    /* "Use cases" drop-up: a footer link that opens the list of use-case pages. */
+    .wb-footer-usecases { position: relative; }
+    .wb-footer-usecases > summary {
+      list-style: none; cursor: pointer; color: var(--wb-footer-dim); font-weight: 600;
+      display: inline-flex; align-items: center; gap: 6px;
+    }
+    .wb-footer-usecases > summary::-webkit-details-marker { display: none; }
+    .wb-footer-usecases > summary:hover { color: var(--wb-footer-text); }
+    .wb-footer-usecases-caret { font-size: 10px; opacity: 0.7; }
+    .wb-footer-usecases[open] .wb-footer-usecases-caret { transform: rotate(180deg); }
+    .wb-footer-usecases-list {
+      position: absolute; bottom: calc(100% + 8px); inset-inline-start: 0; z-index: 20;
+      display: grid; width: 324px; max-height: 60vh; overflow-y: auto;
+      padding: 6px; border: 1px solid var(--wb-footer-line); border-radius: 12px;
+      background: var(--wb-footer-bg, var(--bg-card, #111827)); box-shadow: 0 10px 30px rgba(0,0,0,0.28);
+    }
+    /* Pages that define neither --wb-footer-bg nor --bg-card (e.g. the light
+       Desktop chooser) still need a light drop-up behind light-mode text. */
+    :root[data-theme="light"] .wb-footer-usecases-list {
+      background: var(--wb-footer-bg, var(--bg-card, #ffffff));
+    }
+    .wb-footer .wb-footer-usecases-list a {
+      padding: 7px 10px; border-radius: 7px; color: var(--wb-footer-text); font-size: 13px;
+    }
+    .wb-footer-usecases-list a:hover { background: var(--wb-footer-line); }
+    @media (max-width: 640px) {
+      .wb-footer-usecases[open] { flex-basis: 100%; }
+      .wb-footer-usecases-list { position: static; margin-top: 8px; width: auto; }
+    }
     .wb-footer-social { display: flex; align-items: center; gap: 8px; }
     .wb-footer-links a { color: var(--wb-footer-dim); font-weight: 600; text-decoration: none; }
     .wb-footer a:hover { color: var(--wb-footer-text); text-decoration: none; }
@@ -561,6 +642,11 @@
     <div class="meta">August 27, 2026 &middot; 9 min read &middot; <a href="/blog">&larr; All posts</a></div>
     <h1>DeepSeek V4 Flash Vision Exp tested: a great planner with experimental eyes</h1>
     <p class="lede"><strong>DeepSeek&#39;s experimental multimodal route is a better browser planner than its name suggests—and a weaker vision model than the name might imply.</strong> We sent <code>deepseek/deepseek-v4-flash-vision-exp</code> through WebBrain&#39;s 100-case Chrome planning corpus and 100 production-prompt screenshots on OpenRouter. All 200 requests completed. DeepSeek produced more canonical first actions than Qwen3.8 Flash or GLM-5.3 Flash, matched Qwen&#39;s excellent planner latency, and delivered the best p95. On screenshots it was the fastest of the three, yet strict quality fell to <strong>68/100</strong>, eleven passes behind Qwen. This is a strong agentic text model with useful experimental eyes—not yet the best all-purpose multimodal default.</p>
+    <ul class="post-tags post-tags--page" aria-label="Tags">
+      <li><a class="tag-pill" data-shade="5" href="/blog/tag/deepseek-v4-flash-vision-exp" aria-label="Posts tagged DeepSeek V4 Flash Vision Exp"><img class="tag-pill-icon" src="/assets/providers/deepseek.svg" alt="" width="14" height="14" loading="lazy" decoding="async" aria-hidden="true">DeepSeek V4 Flash Vision Exp</a></li>
+      <li><a class="tag-pill" data-shade="4" href="/blog/tag/deepseek-v4-flash-0731" aria-label="Posts tagged DeepSeek V4 Flash 0731"><img class="tag-pill-icon" src="/assets/providers/deepseek.svg" alt="" width="14" height="14" loading="lazy" decoding="async" aria-hidden="true">DeepSeek V4 Flash 0731</a></li>
+      <li><a class="tag-pill" data-shade="4" href="/blog/tag/ai-api-pricing" aria-label="Posts tagged AI API pricing">AI API pricing</a></li>
+    </ul>
 <h2 id="the-short-verdict">The short verdict</h2>
 <p>DeepSeek V4 Flash Vision Exp splits cleanly into two personalities:</p>
 <div class="table-wrap"><table><thead><tr><th>Role</th><th>DeepSeek result</th><th>Position among the three Flash models</th></tr></thead><tbody><tr><td>Text planning</td><td><strong>45</strong> ideal-name-or-terminal outcomes; <strong>16</strong> exact ideals</td><td><strong>Best routing conformity</strong></td></tr><tr><td>Planner latency</td><td>2.60s median; <strong>8.55s p95</strong></td><td>Essentially tied with Qwen at the median; best tail latency</td></tr><tr><td>Browser vision</td><td>68 strict passes; 89.5% mean rubric</td><td>Third, behind Qwen&#39;s 79 and GLM&#39;s 76</td></tr><tr><td>Vision latency</td><td><strong>5.13s median; 7.60s p95</strong></td><td><strong>Fastest</strong></td></tr><tr><td>Observed cost</td><td>$0.0942 for all 200 calls</td><td>Slightly below Qwen in our run; above promotional GLM</td></tr></tbody></table></div>
@@ -609,7 +695,7 @@
 <h2 id="raw-results">Raw results</h2>
 <pre><code class="language-text">test/llm/results/2026-08-27-openrouter-full_chrome_deepseek_deepseek-v4-flash-vision-exp
 test/vision/results/2026-08-27-openrouter-full_deepseek_deepseek-v4-flash-vision-exp_production</code></pre>
-<p>The benchmark harness, screenshots, rubrics, and complete result files live in <a href="https://github.com/esokullu/webbrain/tree/main/test/llm" target="_blank" rel="noopener"><code>test/llm</code></a> and <a href="https://github.com/esokullu/webbrain/tree/main/test/vision" target="_blank" rel="noopener"><code>test/vision</code></a>. The directly comparable Qwen3.8 Flash and GLM-5.3 Flash analysis is in <a href="/blog/qwen38-flash-vs-glm53-flash">our previous post</a>.</p>
+<p>The benchmark harness, screenshots, rubrics, and complete result files live in <a href="https://github.com/webbrain-one/webbrain/tree/main/test/llm" target="_blank" rel="noopener"><code>test/llm</code></a> and <a href="https://github.com/webbrain-one/webbrain/tree/main/test/vision" target="_blank" rel="noopener"><code>test/vision</code></a>. The directly comparable Qwen3.8 Flash and GLM-5.3 Flash analysis is in <a href="/blog/qwen38-flash-vs-glm53-flash">our previous post</a>.</p>
 <p>Tags: #DeepSeekV4 #DeepSeekFlash #OpenRouter #MultimodalAI #MixtureOfExperts #VisionLanguageModel #ToolCalling #BrowserAgent #WebBrain</p>
 
     <div class="author-box">
@@ -627,12 +713,31 @@ test/vision/results/2026-08-27-openrouter-full_deepseek_deepseek-v4-flash-vision
     <div class="wb-footer-row">
       <div class="wb-footer-links">
         <a href="/">Browser extension</a>
+      <details class="wb-footer-usecases">
+        <summary>Use cases<span class="wb-footer-usecases-caret" aria-hidden="true">▴</span></summary>
+        <div class="wb-footer-usecases-list">
+          <a href="/support-email-actions/" lang="en" dir="ltr">Put a support email into action</a>
+          <a href="/ai-coupon-finder/" lang="en" dir="ltr">Find coupon codes in one click</a>
+          <a href="/ai-grocery-shopping/" lang="en" dir="ltr">Turn a meal idea into a grocery cart</a>
+          <a href="/use-cases/summarize-python-packages/" lang="en" dir="ltr">Summarize a Python package on PyPI</a>
+          <a href="/use-cases/make-flashcards-from-wikipedia/" lang="en" dir="ltr">Make flashcards from a Wikipedia article</a>
+          <a href="/use-cases/summarize-court-opinions/" lang="en" dir="ltr">Summarize a court opinion on Justia</a>
+          <a href="/use-cases/read-sec-filings/" lang="en" dir="ltr">Check net sales in a 10-K filing on SEC EDGAR</a>
+          <a href="/use-cases/summarize-pubchem-compounds/" lang="en" dir="ltr">Summarize a PubChem compound</a>
+          <a href="/use-cases/read-patent-claims/" lang="en" dir="ltr">Read patent claims in plain English</a>
+          <a href="/use-cases/extract-job-requirements/" lang="en" dir="ltr">Extract salary and job requirements</a>
+          <a href="/use-cases/summarize-property-listings/" lang="en" dir="ltr">Summarize a property listing</a>
+          <a href="/use-cases/trace-news-sources/" lang="en" dir="ltr">Trace a news story to its source</a>
+          <a href="/use-cases/check-hotel-cancellation-rules/" lang="en" dir="ltr">Check hotel cancellation rules</a>
+        </div>
+      </details>
         <a href="/websites/">For websites</a>
-        <a href="/companion/">Desktop Companion</a>
+        <a href="/desktop/">Desktop</a>
         <a href="/research/">Research</a>
         <a href="/docs/">Docs</a>
         <a href="/docs/faq/">FAQ</a>
         <a href="/blog/">Blog</a>
+        <a href="/ambassadors/">Ambassadors</a>
         <a href="/privacy">Privacy Policy</a>
         <a href="https://github.com/webbrain-one/webbrain/issues" target="_blank" rel="noopener">Report Bug</a>
         <a href="https://github.com/webbrain-one/webbrain/blob/main/LICENSE" target="_blank" rel="noopener">GPL-3.0 License</a>

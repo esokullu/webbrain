@@ -7,7 +7,7 @@
   <meta name="description" content="将 Codex、Claude Code、Cursor、OpenClaw、OpenCode 或其他 stdio MCP 客户端连接到你已登录的 Chromium 浏览器中的 WebBrain，然后安全地运行、提取、监控、澄清和停止浏览器任务。">
   <link rel="canonical" href="https://webbrain.one/docs/zh/mcp/"><link rel="alternate" hreflang="en" href="https://webbrain.one/docs/mcp/"><link rel="alternate" hreflang="hi" href="https://webbrain.one/docs/hi/mcp/"><link rel="alternate" hreflang="zh" href="https://webbrain.one/docs/zh/mcp/"><link rel="alternate" hreflang="ar" href="https://webbrain.one/docs/ar/mcp/"><link rel="alternate" hreflang="nl" href="https://webbrain.one/docs/nl/mcp/"><link rel="alternate" hreflang="tl" href="https://webbrain.one/docs/tl/mcp/"><link rel="alternate" hreflang="fr" href="https://webbrain.one/docs/fr/mcp/"><link rel="alternate" hreflang="de" href="https://webbrain.one/docs/de/mcp/"><link rel="alternate" hreflang="id" href="https://webbrain.one/docs/id/mcp/"><link rel="alternate" hreflang="es" href="https://webbrain.one/docs/es/mcp/"><link rel="alternate" hreflang="tr" href="https://webbrain.one/docs/tr/mcp/"><link rel="alternate" hreflang="x-default" href="https://webbrain.one/docs/mcp/"><link rel="icon" href="/favicon.png">
   <script>try{document.documentElement.dataset.theme=localStorage.getItem('webbrain-theme')||'dark'}catch(_){}</script>
-  <link rel="stylesheet" href="/docs/assets/docs.css?v=20261107">
+  <link rel="stylesheet" href="/docs/assets/docs.css?v=20261213">
   <!-- Plausible analytics: start -->
   <!-- Privacy-friendly analytics by Plausible -->
   <script async src="https://157.230.3.9.sslip.io/js/pa-omp0F7DsOXM4sGKR50l7S.js"></script>
@@ -47,6 +47,35 @@
     .wb-footer-copy { margin: 0; }
     .wb-footer-copy a { color: var(--wb-footer-text); font-weight: 650; text-decoration: none; }
     .wb-footer-links { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 18px; }
+    /* "Use cases" drop-up: a footer link that opens the list of use-case pages. */
+    .wb-footer-usecases { position: relative; }
+    .wb-footer-usecases > summary {
+      list-style: none; cursor: pointer; color: var(--wb-footer-dim); font-weight: 600;
+      display: inline-flex; align-items: center; gap: 6px;
+    }
+    .wb-footer-usecases > summary::-webkit-details-marker { display: none; }
+    .wb-footer-usecases > summary:hover { color: var(--wb-footer-text); }
+    .wb-footer-usecases-caret { font-size: 10px; opacity: 0.7; }
+    .wb-footer-usecases[open] .wb-footer-usecases-caret { transform: rotate(180deg); }
+    .wb-footer-usecases-list {
+      position: absolute; bottom: calc(100% + 8px); inset-inline-start: 0; z-index: 20;
+      display: grid; width: 324px; max-height: 60vh; overflow-y: auto;
+      padding: 6px; border: 1px solid var(--wb-footer-line); border-radius: 12px;
+      background: var(--wb-footer-bg, var(--bg-card, #111827)); box-shadow: 0 10px 30px rgba(0,0,0,0.28);
+    }
+    /* Pages that define neither --wb-footer-bg nor --bg-card (e.g. the light
+       Desktop chooser) still need a light drop-up behind light-mode text. */
+    :root[data-theme="light"] .wb-footer-usecases-list {
+      background: var(--wb-footer-bg, var(--bg-card, #ffffff));
+    }
+    .wb-footer .wb-footer-usecases-list a {
+      padding: 7px 10px; border-radius: 7px; color: var(--wb-footer-text); font-size: 13px;
+    }
+    .wb-footer-usecases-list a:hover { background: var(--wb-footer-line); }
+    @media (max-width: 640px) {
+      .wb-footer-usecases[open] { flex-basis: 100%; }
+      .wb-footer-usecases-list { position: static; margin-top: 8px; width: auto; }
+    }
     .wb-footer-social { display: flex; align-items: center; gap: 8px; }
     .wb-footer-links a { color: var(--wb-footer-dim); font-weight: 600; text-decoration: none; }
     .wb-footer a:hover { color: var(--wb-footer-text); text-decoration: none; }
@@ -68,7 +97,7 @@
   <header class="site-header"><div class="header-inner"><a class="brand" href="/"><img src="/logo-github.png" alt=""><span>WebBrain</span><span class="brand-docs">用户指南</span></a><nav class="top-nav" aria-label="主导航"><a href="/">首页</a><a href="/docs/zh/" aria-current="page">文档</a><a href="/blog/">博客</a><a href="https://github.com/webbrain-one/webbrain">GitHub</a></nav><div class="header-tools"><label class="lang-switch"><select data-docs-language aria-label="切换语言"><option value="/docs/mcp/">English</option><option value="/docs/hi/mcp/">हिन्दी</option><option value="/docs/zh/mcp/" selected>中文</option><option value="/docs/ar/mcp/">العربية</option><option value="/docs/nl/mcp/">Nederlands</option><option value="/docs/tl/mcp/">Filipino</option><option value="/docs/fr/mcp/">Français</option><option value="/docs/de/mcp/">Deutsch</option><option value="/docs/id/mcp/">Bahasa Indonesia</option><option value="/docs/es/mcp/">Español</option><option value="/docs/tr/mcp/">Türkçe</option></select></label><button class="icon-button" type="button" data-theme-toggle aria-label="切换主题">☀</button><button class="sidebar-toggle" type="button" data-sidebar-toggle aria-expanded="false" aria-label="打开文档菜单">☰</button></div></div></header>
 
   <div class="docs-shell">
-    <aside class="docs-sidebar" aria-label="文档目录"><div class="sidebar-group"><div class="sidebar-label">从这里开始</div><nav><a href="/docs/zh/">概览</a><a href="/docs/zh/faq/">常见问题</a></nav></div><div class="sidebar-group"><div class="sidebar-label">使用 WebBrain</div><nav><a href="/docs/zh/settings/">设置说明</a><a href="/docs/zh/providers/">提供商与模型</a><a href="/companion/">WebBrain Companion</a><a href="/docs/zh/safety/">模式、安全与隐私</a><a href="/docs/zh/formats/">导出与工作流</a><a href="/docs/zh/mcp/" aria-current="page">MCP 服务器</a><a href="/docs/zh/lm-studio/">LM Studio 插件</a><a href="/docs/zh/ollama/">Ollama</a></nav></div><div class="sidebar-group"><div class="sidebar-label">MCP 源码</div><nav><a href="https://github.com/webbrain-one/webbrain/tree/main/mcp-server">服务端包 ↗</a><a href="https://www.npmjs.com/package/@webbrain/mcp-server">npm 包 ↗</a><a href="/blog/mcp-server-introduction">发布公告 ↗</a></nav></div><div class="sidebar-group"><div class="sidebar-label">社区</div><nav><a href="https://discord.gg/cgC325ssfw">Discord 支持</a></nav></div></aside>
+    <aside class="docs-sidebar" aria-label="文档目录"><div class="sidebar-group"><div class="sidebar-label">从这里开始</div><nav><a href="/docs/zh/">概览</a><a href="/docs/zh/faq/">常见问题</a></nav></div><div class="sidebar-group"><div class="sidebar-label">使用 WebBrain</div><nav><a href="/docs/zh/settings/">设置说明</a><a href="/docs/zh/shortcuts/">键盘快捷键</a><a href="/docs/zh/providers/">提供商与模型</a><a href="/companion/">WebBrain Companion</a><a href="/docs/zh/safety/">模式、安全与隐私</a><a href="/docs/zh/formats/">导出与工作流</a><a href="/docs/zh/mcp/" aria-current="page">MCP 服务器</a><a href="/docs/zh/lm-studio/">LM Studio 插件</a><a href="/docs/zh/ollama/">Ollama</a></nav></div><div class="sidebar-group"><div class="sidebar-label">MCP 源码</div><nav><a href="https://github.com/webbrain-one/webbrain/tree/main/integrations/mcp-server">服务端包 ↗</a><a href="https://www.npmjs.com/package/@webbrain/mcp-server">npm 包 ↗</a><a href="/blog/mcp-server-introduction">发布公告 ↗</a></nav></div><div class="sidebar-group"><div class="sidebar-label">社区</div><nav><a href="https://discord.gg/cgC325ssfw">Discord 支持</a></nav></div></aside>
 
     <main class="doc-main" id="main">
       <div class="breadcrumb"><a href="/docs/zh/">文档</a> / MCP 服务器</div>
@@ -99,7 +128,7 @@ tool_timeout_sec = 360</code></pre><p>更改文件后重启应用或 IDE 扩展�
   --command npx \
   --arg -y \
   --arg @webbrain/mcp-server \
-  --timeout 360</code></pre><p><code>mcp add</code> 会在保存前探测 stdio 服务器。运行 <code>openclaw mcp status --verbose</code> 检查已保存的定义。普通的 <code>coding</code> 和 <code>messaging</code> 工具配置文件包含已配置的 MCP 服务器；<code>minimal</code> 配置文件、显式 <code>bundle-mcp</code> 拒绝或沙箱工具策略可能会隐藏它们。参阅 <a href="https://docs.openclaw.ai/cli/mcp">OpenClaw MCP 指南</a> 了解当前注册表和策略详情。</p><h3>手动运行</h3><p>手动启动对于诊断监听器很有用，但在正常使用 MCP 时不需要：</p><pre class="code-block"><code>npx -y @webbrain/mcp-server</code></pre><p>保持该终端打开。关闭它会关闭桥接监听器。从源码检出时，在 <code>mcp-server/</code> 内运行 <code>npm install</code>、<code>npm run build</code>，然后 <code>npm start</code>。</p></section>
+  --timeout 360</code></pre><p><code>mcp add</code> 会在保存前探测 stdio 服务器。运行 <code>openclaw mcp status --verbose</code> 检查已保存的定义。普通的 <code>coding</code> 和 <code>messaging</code> 工具配置文件包含已配置的 MCP 服务器；<code>minimal</code> 配置文件、显式 <code>bundle-mcp</code> 拒绝或沙箱工具策略可能会隐藏它们。参阅 <a href="https://docs.openclaw.ai/cli/mcp">OpenClaw MCP 指南</a> 了解当前注册表和策略详情。</p><h3>手动运行</h3><p>手动启动对于诊断监听器很有用，但在正常使用 MCP 时不需要：</p><pre class="code-block"><code>npx -y @webbrain/mcp-server</code></pre><p>保持该终端打开。关闭它会关闭桥接监听器。从源码检出时，在 <code>integrations/mcp-server/</code> 内运行 <code>npm install</code>、<code>npm run build</code>，然后 <code>npm start</code>。</p></section>
 
       <section class="doc-section" id="browser"><div class="eyebrow">步骤 2</div><h2>将 WebBrain 指向本地监听器</h2><ol class="step-list"><li><strong>启动或重启你的 MCP 客户端。</strong>其 WebBrain 服务器必须在扩展连接之前运行。</li><li><strong>打开 WebBrain 设置。</strong>进入<strong>设置 → Bridge</strong>。</li><li><strong>设置精确的 URL。</strong>输入 <code>ws://127.0.0.1:17374/extension</code>。</li><li><strong>粘贴配对密钥。</strong>在终端运行 <code>npx -y @webbrain/mcp-server pairing-key</code>（或打开 <code>~/.webbrain/bridge-key</code>），将密钥粘贴到<strong>配对密钥</strong>字段。服务器只信任能证明持有该密钥的浏览器。如果没有该字段，请先更新 WebBrain。</li><li><strong>启用云桥接。</strong>状态应从"正在连接"变为"已连接"。名称是历史原因：此目标是本地的。</li><li><strong>验证端到端连接。</strong>要求 MCP 客户端调用 <code>webbrain_connection</code>。"Connected" 证明客户端、本地服务器、WebSocket 监听器和扩展握手均已就绪。</li></ol><div class="callout"><strong class="callout-title">同一时间只能连接一个桥接目标</strong><p>扩展持有一个出站桥接套接字：WebBrain Cloud 在 <code>17373</code>、此 MCP 服务器在 <code>17374</code>，或 LM Studio 插件在 <code>17375</code>。更改 URL 会切换目标，而不会多路复用。</p></div></section>
 
@@ -173,12 +202,31 @@ webbrain_status(run_id: "mcp_…")</code></pre><p>WebBrain 运行超时会将控
     <div class="wb-footer-row">
       <div class="wb-footer-links">
         <a href="/zh/">浏览器扩展</a>
-        <a href="/websites/">面向网站</a>
-        <a href="/companion/zh/">桌面 Companion</a>
+      <details class="wb-footer-usecases">
+        <summary>使用场景<span class="wb-footer-usecases-caret" aria-hidden="true">▴</span></summary>
+        <div class="wb-footer-usecases-list">
+          <a href="/support-email-actions/zh/" lang="zh" dir="auto">按客服邮件里的说明操作</a>
+          <a href="/ai-coupon-finder/zh/" lang="zh" dir="auto">一键查找优惠码</a>
+          <a href="/ai-grocery-shopping/zh/" lang="zh" dir="auto">想好吃什么，食材放进购物车</a>
+          <a href="/use-cases/summarize-python-packages/zh/" lang="zh" dir="auto">在 PyPI 上汇总一个 Python 软件包</a>
+          <a href="/use-cases/make-flashcards-from-wikipedia/zh/" lang="zh" dir="auto">从 Wikipedia 文章制作闪卡</a>
+          <a href="/use-cases/summarize-court-opinions/zh/" lang="zh" dir="auto">在 Justia 上汇总一份法院意见</a>
+          <a href="/use-cases/read-sec-filings/zh/" lang="zh" dir="auto">核对 SEC EDGAR 上 10-K 文件的净销售额</a>
+          <a href="/use-cases/summarize-pubchem-compounds/zh/" lang="zh" dir="auto">汇总一个 PubChem 化合物</a>
+          <a href="/use-cases/read-patent-claims/zh/" lang="zh" dir="auto">用通俗语言读懂专利权利要求</a>
+          <a href="/use-cases/extract-job-requirements/zh/" lang="zh" dir="auto">提取薪资和职位要求</a>
+          <a href="/use-cases/summarize-property-listings/zh/" lang="zh" dir="auto">汇总一份房源信息</a>
+          <a href="/use-cases/trace-news-sources/zh/" lang="zh" dir="auto">追溯一条新闻到它的来源</a>
+          <a href="/use-cases/check-hotel-cancellation-rules/zh/" lang="zh" dir="auto">核对酒店取消规则</a>
+        </div>
+      </details>
+        <a href="/websites/zh/">面向网站</a>
+        <a href="/desktop/zh/">桌面版</a>
         <a href="/research/">研究</a>
         <a href="/docs/zh/">文档</a>
         <a href="/docs/zh/faq/">常见问题</a>
         <a href="/blog/">博客</a>
+        <a href="/ambassadors/">大使</a>
         <a href="/privacy">隐私政策</a>
         <a href="https://github.com/webbrain-one/webbrain/issues" target="_blank" rel="noopener">报告 Bug</a>
         <a href="https://github.com/webbrain-one/webbrain/blob/main/LICENSE" target="_blank" rel="noopener">GPL-3.0 许可</a>

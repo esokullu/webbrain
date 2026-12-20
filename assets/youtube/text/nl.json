@@ -1,0 +1,107 @@
+{
+  "disclosure": "Deze demo gebruikt een door AI gegenereerde stem. We hebben sommige wachttijden ingekort.",
+  "videos": {
+    "733": {
+      "title": "Zo vind je de GitHub-commit van een Python-pakket op PyPI",
+      "tags": ["Python-pakketten", "PyPI", "Requests 2.34.2", "broncode controleren", "GitHub-commit", "PyPI Trusted Publishing"],
+      "cues": [
+        "Welke commit hoort bij Requests 2.34.2?",
+        "Kies op PyPI voor ‘Vat deze bibliotheek samen’.",
+        "WebBrain vond de repository en de commit voor beide bestanden van deze versie.",
+        "Vergelijk de hash met die van de publicatie op PyPI. Alle 40 tekens komen overeen."
+      ]
+    },
+    "734": {
+      "title": "Flitskaarten maken van een Wikipedia-artikel over fotosynthese",
+      "tags": ["Flitskaarten maken", "Wikipedia", "fotosynthese", "biologie leren", "actief ophalen", "flashcards"],
+      "cues": [
+        "Maak flitskaarten van het Wikipedia-artikel over fotosynthese.",
+        "Waarom zien planten er groen uit? Denk even na en bekijk het antwoord.",
+        "Bladgroen kaatst groen licht terug. Ga voor de volgende vraag één kaart verder.",
+        "Schakel over naar de tabel om van elke kaart de vraag en het antwoord te zien."
+      ],
+      "note": "In deze preview zie je een voorbeeldset in de flitskaartenweergave van WebBrain."
+    },
+    "735": {
+      "title": "Brown v. Board of Education – Zo vind je de motivering van de uitspraak",
+      "tags": ["Jurisprudentie zoeken", "rechterlijke uitspraak", "Brown v. Board of Education", "Justia", "juridisch onderzoek", "rassenscheiding op school"],
+      "cues": [
+        "Waarom oordeelde het hof zo? Open de uitspraak in de zaak Brown.",
+        "Zoek met WebBrain de procespartijen en de uitspraak op.",
+        "Op pagina 495 staat de passage over rassenscheiding op scholen.",
+        "Lees de hele alinea in de oorspronkelijke uitspraak voordat je er een zin uit citeert."
+      ]
+    },
+    "736": {
+      "title": "Zo vind je Apples netto-omzet in het 10-K-jaarverslag van 2024",
+      "tags": ["Jaarverslag Apple", "netto-omzet", "10-K lezen", "SEC EDGAR", "jaarcijfers controleren", "boekjaar 2024"],
+      "cues": [
+        "Hoeveel netto-omzet boekte Apple in het boekjaar 2024?",
+        "Laat WebBrain het jaarverslag samenvatten en controleer het boekjaar.",
+        "Op pagina 29 staan de bedragen in miljoenen dollars.",
+        "Kijk nu naar de totale netto-omzet. Dat is iets meer dan 391 miljard dollar."
+      ]
+    },
+    "737": {
+      "title": "Cafeïne op PubChem – Zo vind je de molecuulformule en molecuulmassa",
+      "tags": ["PubChem", "molecuulformule van cafeïne", "molecuulmassa", "CID 2519", "scheikunde leren", "C8H10N4O2"],
+      "cues": [
+        "Wat is de molecuulmassa van cafeïne? Open de pagina op PubChem.",
+        "Kies ‘Vat deze stof samen’ en vergelijk de registratienummers.",
+        "WebBrain toont de formule en een massa van 194,19 gram per mol.",
+        "Vergelijk beide met de bron. Noteer bij het getal ook de eenheid."
+      ]
+    },
+    "738": {
+      "title": "Een octrooi lezen – Hoe klikken de bouwsteentjes uit 1961 vast?",
+      "tags": ["Octrooi lezen", "octrooiconclusies", "Google Patents", "technische tekeningen", "bouwsteentjes", "US3005282A"],
+      "cues": [
+        "Hoe blijven deze bouwsteentjes vastzitten? Open het octrooi uit 1961.",
+        "Vraag WebBrain om een samenvatting. Zoek de eerste octrooiconclusie.",
+        "Die beschrijft hoe een nop vastklemt tussen een buisje en een zijwand.",
+        "Kijk naar figuur twee. Telkens vier noppen klemmen een buisje in het midden vast."
+      ]
+    },
+    "739": {
+      "title": "Wat verdient een softwareontwikkelaar bij Vercel in San Francisco?",
+      "tags": ["salaris softwareontwikkelaar", "vacature Vercel", "werken in San Francisco", "hybride werken", "arbeidsvoorwaarden", "Greenhouse"],
+      "cues": [
+        "Wat verdient een softwareontwikkelaar in deze baan in San Francisco?",
+        "Laat WebBrain de salarisschaal, eisen en extra’s opzoeken.",
+        "Je werkt hybride en bent drie dagen per week op kantoor.",
+        "De vacature noemt voor San Francisco een basissalaris van 196.000 tot 294.000 dollar."
+      ]
+    },
+    "740": {
+      "title": "Zo vind je de jaarlijkse servicekosten van een woning op Rightmove",
+      "tags": ["Rightmove", "servicekosten", "appartement kopen", "woning in Engeland", "jaarlijkse woonlasten", "service charge"],
+      "cues": [
+        "De vraagprijs kennen we. Wat betaal je jaarlijks aan servicekosten?",
+        "Bekijk met WebBrain de kosten in de advertentie op Rightmove.",
+        "De servicekosten bedragen ongeveer drieduizend vijfhonderd Britse pond.",
+        "Controleer de precieze woorden in de advertentie. Dit is een schatting voor het hele jaar."
+      ]
+    },
+    "741": {
+      "title": "Zo check je een bericht over de ringen van Neptunus bij NASA",
+      "tags": ["Feiten controleren", "nieuwsbron achterhalen", "ringen van Neptunus", "James Webb", "NASA-persbericht", "The Guardian"],
+      "cues": [
+        "Wanneer zagen we de ringen van Neptunus voor het laatst zo scherp?",
+        "Vraag WebBrain om de oorspronkelijke bron van dit nieuwsbericht.",
+        "Open het persbericht van NASA en vergelijk de publicatiedata.",
+        "Volgens NASA was dat ruim dertig jaar geleden. De krant schrijft dus terecht over decennia."
+      ]
+    },
+    "742": {
+      "title": "Betaalt Travelodge ook ontbijt en wifi terug bij annulering?",
+      "tags": ["hotel annuleren", "Travelodge", "terugbetaling", "vooruitbetaald ontbijt", "betaalde wifi", "boekingsvoorwaarden"],
+      "cues": [
+        "Travelodge belooft het hele bedrag terug. Ook voor ontbijt en wifi?",
+        "Laat WebBrain de regels voor terugbetaling in de voorwaarden opzoeken.",
+        "Annuleer vóór twaalf uur op de aankomstdag voor restitutie van kamer en vooruitbetaald ontbijt.",
+        "Betaalde wifi valt erbuiten. Die uitzondering staat bij de extra diensten."
+      ],
+      "note": "Deze bewerkte video toont een begeleide WebBrain-sessie op de openbare website van Travelodge. Een lokaal model koos de link naar de voorwaarden en baseerde het antwoord op de gevonden bepalingen."
+    }
+  }
+}

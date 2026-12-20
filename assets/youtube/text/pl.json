@@ -1,0 +1,107 @@
+{
+  "disclosure": "W tym nagraniu słychać głos wygenerowany przez sztuczną inteligencję. W kilku miejscach skróciliśmy czas oczekiwania.",
+  "videos": {
+    "733": {
+      "title": "Jak znaleźć commit pakietu Pythona z PyPI na GitHubie?",
+      "tags": ["Pakiety Pythona", "biblioteka Requests 2.34.2", "PyPI", "kod źródłowy", "commit na GitHubie", "PyPI Trusted Publishing"],
+      "cues": [
+        "Z którego commitu powstała wersja Requests 2.34.2?",
+        "Na stronie PyPI wybierz „Streść tę bibliotekę”.",
+        "WebBrain znalazł repozytorium i wspólny commit obu plików wydania.",
+        "Porównaj hash z danymi publikacji na PyPI. Zgadza się każdy z 40 znaków."
+      ]
+    },
+    "734": {
+      "title": "Jak zrobić fiszki z artykułu o fotosyntezie w Wikipedii?",
+      "tags": ["Tworzenie fiszek", "Wikipedia", "fotosynteza", "powtórka z biologii", "aktywne przypominanie", "nauka z fiszkami"],
+      "cues": [
+        "Zamień artykuł z Wikipedii o fotosyntezie w fiszki.",
+        "Dlaczego rośliny są zielone? Zastanów się, zanim odsłonisz odpowiedź.",
+        "Chlorofil odbija zielone światło. Przejdź do kolejnej fiszki i spróbuj ponownie.",
+        "Włącz widok tabeli, żeby zobaczyć pytania i odpowiedzi ze wszystkich fiszek."
+      ],
+      "note": "W podglądzie widać przykładowy zestaw fiszek w interfejsie WebBrain."
+    },
+    "735": {
+      "title": "Jak znaleźć uzasadnienie wyroku w sprawie Brown v. Board of Education?",
+      "tags": ["Uzasadnienie wyroku", "Brown v. Board of Education", "analiza orzeczeń", "Sąd Najwyższy USA", "Justia", "segregacja rasowa w szkołach"],
+      "cues": [
+        "Dlaczego sąd tak orzekł? Otwórzmy wyrok w sprawie Browna.",
+        "W podsumowaniu WebBrain sprawdźmy strony sporu i rozstrzygnięcie sądu.",
+        "Na stronie 495 znajdź fragment o segregacji rasowej w szkołach.",
+        "Zanim zacytujesz te słowa, wróć do oryginału wyroku i przeczytaj cały akapit."
+      ]
+    },
+    "736": {
+      "title": "Gdzie znaleźć sprzedaż netto Apple w raporcie 10-K za 2024 rok?",
+      "tags": ["Raport roczny Apple", "sprzedaż netto", "formularz 10-K", "SEC EDGAR", "analiza finansowa", "rok obrotowy 2024"],
+      "cues": [
+        "Ile wyniosła sprzedaż netto Apple w roku obrotowym 2024?",
+        "Poproś WebBrain o streszczenie raportu rocznego i sprawdź okres sprawozdawczy.",
+        "Na stronie 29 wszystkie kwoty podano w milionach dolarów.",
+        "Spójrz na łączną wartość sprzedaży netto. To nieco ponad 391 miliardów dolarów."
+      ]
+    },
+    "737": {
+      "title": "Jak sprawdzić wzór sumaryczny i masę cząsteczkową kofeiny w PubChem?",
+      "tags": ["PubChem", "wzór sumaryczny kofeiny", "masa cząsteczkowa", "CID 2519", "notatki z chemii", "C8H10N4O2"],
+      "cues": [
+        "Jaka jest masa cząsteczkowa kofeiny? Otwórz jej wpis w PubChem.",
+        "Wybierz „Streść opis związku” i porównaj numery wpisów.",
+        "WebBrain podaje wzór i masę molową równą 194,19 grama na mol.",
+        "Porównaj obie wartości z oryginałem. Przy liczbie zapisz też jednostkę."
+      ]
+    },
+    "738": {
+      "title": "Jak czytać zastrzeżenia patentowe na przykładzie klocków z 1961 roku?",
+      "tags": ["Zastrzeżenia patentowe", "rysunek techniczny", "Google Patents", "budowa klocków", "analiza patentu", "US3005282A"],
+      "cues": [
+        "Jak te klocki trzymają się razem? Otwórzmy patent z 1961 roku.",
+        "Poproś WebBrain o streszczenie. Znajdź pierwsze zastrzeżenie patentowe.",
+        "Opisuje ono wypustkę, która klinuje się między rurką a boczną ścianką.",
+        "Spójrz na rysunek drugi. Każda grupa czterech wypustek przytrzymuje rurkę pośrodku."
+      ]
+    },
+    "739": {
+      "title": "Ile zarabia programista w Vercel w San Francisco?",
+      "tags": ["widełki płacowe", "oferta pracy Vercel", "praca w San Francisco", "zarobki programisty", "praca hybrydowa", "Greenhouse"],
+      "cues": [
+        "Ile płacą programiście na tym stanowisku w San Francisco?",
+        "Poproś WebBrain o widełki płacowe, wymagania i benefity.",
+        "To praca hybrydowa. Trzy dni w tygodniu spędzasz w biurze.",
+        "Według oferty pensja podstawowa w San Francisco to od 196 do 294 tysięcy dolarów."
+      ]
+    },
+    "740": {
+      "title": "Jak znaleźć roczną opłatę za utrzymanie budynku w ofercie na Rightmove?",
+      "tags": ["Rightmove", "zakup mieszkania w Anglii", "opłaty eksploatacyjne", "service charge", "koszty mieszkania"],
+      "cues": [
+        "Znamy cenę mieszkania. Ile rocznie kosztuje utrzymanie budynku?",
+        "Sprawdźmy z WebBrain, jakie opłaty wymienia ogłoszenie na Rightmove.",
+        "Opłata za utrzymanie budynku wynosi około trzech i pół tysiąca funtów.",
+        "Sprawdź dokładne brzmienie ogłoszenia. Podana kwota to szacunkowy koszt za cały rok."
+      ]
+    },
+    "741": {
+      "title": "Jak zweryfikować doniesienia o pierścieniach Neptuna na stronie NASA?",
+      "tags": ["Weryfikacja informacji", "źródło wiadomości", "pierścienie Neptuna", "teleskop Jamesa Webba", "komunikat NASA", "The Guardian"],
+      "cues": [
+        "Kiedy ostatnio widzieliśmy pierścienie Neptuna tak wyraźnie jak teraz?",
+        "Poproś WebBrain o znalezienie źródła informacji podanej przez gazetę.",
+        "Otwórz oryginalny komunikat NASA i porównaj daty obu publikacji.",
+        "Według NASA minęło ponad trzydzieści lat. Gazeta słusznie pisze więc o kilku dekadach."
+      ]
+    },
+    "742": {
+      "title": "Czy po anulowaniu rezerwacji Travelodge zwraca też za śniadanie i Wi-Fi?",
+      "tags": ["anulowanie rezerwacji", "Travelodge", "warunki zwrotu", "opłacone śniadanie", "płatne Wi-Fi"],
+      "cues": [
+        "Travelodge obiecuje pełny zwrot. Czy obejmuje też śniadanie i Wi-Fi?",
+        "Poproś WebBrain o znalezienie zasad zwrotu w warunkach rezerwacji.",
+        "Odwołaj pobyt przed południem w dniu przyjazdu, by odzyskać przedpłatę za pokój i śniadanie.",
+        "Za płatne Wi-Fi nie ma zwrotu. Ten wyjątek opisano w sekcji o usługach dodatkowych."
+      ],
+      "note": "Film to zmontowany zapis sesji WebBrain przeprowadzonej ze wskazówkami na publicznej stronie Travelodge. Lokalny model wybrał link do warunków rezerwacji i odpowiedział na podstawie znalezionych zapisów."
+    }
+  }
+}

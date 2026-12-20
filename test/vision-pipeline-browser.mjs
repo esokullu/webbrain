@@ -502,6 +502,177 @@ test('content-script vision input (Firefox path) marks the element at the point 
   }
 });
 
+for (const [build, browserType] of [['chrome', chromium], ['firefox', firefox]]) {
+  test(`${build}: click marks distinguish adjacent rows at DPR 2 and reject a replaced target`, async () => {
+    const browser = await browserType.launch();
+    try {
+      const page = await browser.newPage({ viewport: { width: 967, height: 745 }, deviceScaleFactor: 2 });
+      await page.setContent(`<style>body{margin:0}button,a{display:block;box-sizing:border-box;width:180px;height:32px}
+        #menu{position:absolute;top:293px;left:80px}</style>
+        <button aria-label="Collection actions" style="position:absolute;left:819px;top:89px;width:32px;height:28px">⋮</button>
+        <div id="menu"><a href="#doi">Generate DOI</a><button onclick="this.textContent='Added'">Add to collection</button></div>`);
+      const { Agent } = await import(`../src/${build}/src/agent/agent.js`);
+      const { VisionSession } = await import(`../src/${build}/src/agent/vision-session.js`);
+      const { translateVisionClick } = await import(`../src/${build}/src/agent/vision-tools.js`);
+      const { visionDomProbeExpression } = await import(`../src/${build}/src/agent/vision-dom-probe.js`);
+      const agent = new Agent({});
+      agent._withIndicatorsHidden = (_tab, fn) => fn();
+      agent._visionPlatformDomProbe = (_tab, request) => page.evaluate(visionDomProbeExpression(request));
+      const session = new VisionSession({ coordinates: 'normalized' });
+      session.registerKeyframe({ imageWidth: 773, imageHeight: 596, cssWidth: 967, cssHeight: 745, devicePixelRatio: 2 });
+      agent._visionSessions = new Map([[1, session]]);
+      const frame = agent._visionImageMessage('screen', [{ dataUrl: 'data:image/png;base64,AA==' }], { kind: 'key', ids: ['f1'], epoch: 1 });
+      const [marked] = await agent._visionWithClickMarks(1, [frame], 'Add to collection', true);
+      const text = marked.content.at(-1).text;
+      assert.match(text, /f1:1 button "Collection actions"/);
+      assert.match(text, /f1:2 link "Generate DOI"/);
+      assert.match(text, /f1:3 button "Add to collection"/);
+      assert.deepEqual(translateVisionClick({ mark: 'f1:1' }, session).args, { x: 835, y: 103, coordinate_space: 'css' });
+      const mark = 'f1:3';
+      const click = translateVisionClick({ mark }, session);
+      assert.deepEqual(click.args, { x: 170, y: 341, coordinate_space: 'css' });
+      const check = () => agent._visionClickPreflight(1, { ...click.args, mark });
+      assert.equal((await check()).control.name, 'Add to collection');
+      await page.mouse.click(click.args.x, click.args.y);
+      assert.equal(await page.locator('#menu button').textContent(), 'Added');
+      assert.equal((await check()).refusal.visionCoordinateError, 'stale_mark');
+      assert.equal(session.forceKeyframe, true);
+    } finally {
+      await browser.close();
+    }
+  });
+
+  test(`${build}: visible toolbar and page actions stay numbered among many links even without a label match`, async () => {
+    const browser = await browserType.launch();
+    try {
+      const page = await browser.newPage({ viewport: { width: 1000, height: 700 } });
+      const { Agent } = await import(`../src/${build}/src/agent/agent.js`);
+      const { visionDomProbeExpression } = await import(`../src/${build}/src/agent/vision-dom-probe.js`);
+      const { candidateToVisionPoint } = await import(`../src/${build}/src/agent/decision-vision.js`);
+      const agent = new Agent({});
+      agent._withIndicatorsHidden = (_tab, fn) => fn();
+      agent._visionPlatformDomProbe = (_tab, request) => page.evaluate(visionDomProbeExpression(request));
+      const frame = { cssWidth: 1000, cssHeight: 700, width: 1500, height: 1050 };
+      const missing = [];
+      const check = async (html, count, labels, tasks = ['go ahead']) => {
+        await page.setContent(`<style>
+          section,nav { display:grid; grid-template-columns:repeat(10, 92px); gap:4px }
+          a,button { height:32px; line-height:30px }
+        </style>${html}`);
+        for (const task of tasks) {
+          const { candidates, meta } = await agent._visionLatestDecisionTargets(1, task);
+          assert.equal(meta.totalVisible, count + labels.length, 'all competing controls must be visible');
+          assert.equal(candidates.length, 24);
+          for (const label of labels) {
+            const target = candidates.find(c => c.label === label);
+            if (!target) {
+              missing.push(`${label} among ${count} controls for "${task}"`);
+              continue;
+            }
+            const point = candidateToVisionPoint(target, frame);
+            assert.equal(await page.evaluate(({ x, y }) => document.elementFromPoint(x / 1.5, y / 1.5).textContent, point), label);
+          }
+        }
+      };
+      const links = n => '<section>' + Array.from({ length: n }, (_, i) => `<a href="#${i}">File ${i}</a>`).join('') + '</section>';
+      for (const count of [32, 100]) {
+        await check(`<main><header role="toolbar"><button>Merge pull request</button></header>${links(count)}</main>`,
+          count, ['Merge pull request'], ['go ahead', 'Bunu birleştir', 'merge this']);
+      }
+      await check(`<main><header><button>Edit</button></header>${links(100)}<footer><button>Save draft</button></footer></main>`,
+        100, ['Edit', 'Save draft']);
+      await check(`<header><button>Export</button></header><main>${links(100)}</main>`, 100, ['Export']);
+      const menu = Array.from({ length: 100 }, (_, i) => `<button>Menu ${i}</button>`).join('');
+      await check(`<div role="banner"><a href="#export" role="button">Export</a>
+        <div role="toolbar"><a href="#branch">New branch</a></div></div><main><section>${menu}</section></main>`,
+        100, ['Export', 'New branch']);
+      await check(`<header><nav>${menu}</nav></header><main><button>Publish changes</button></main>`, 100, ['Publish changes']);
+      await check(`<header role="toolbar"><section>${menu}</section></header><main><button>Publish changes</button></main>`,
+        100, ['Publish changes']);
+      assert.deepEqual(missing, [], 'missing work controls');
+    } finally {
+      await browser.close();
+    }
+  });
+
+  test(`${build}: a cluttered review page keeps both the status link and requested control at their true points`, async () => {
+    const browser = await browserType.launch();
+    try {
+      const page = await browser.newPage({ viewport: { width: 1000, height: 700 } });
+      const links = Array.from({ length: 32 }, (_, i) => `<a href="#${i}">Page ${i}</a>`).join('');
+      const tools = Array.from({ length: 30 }, (_, i) => `<button>Tool ${i}</button>`).join('');
+      await page.setContent(`<style>
+        nav,main { display:grid; grid-template-columns:repeat(6, 150px); gap:6px; margin:12px }
+        a,button { height:32px; text-align:center; line-height:32px }
+      </style><nav>${links}<a id="review" href="#review">Review checks</a></nav>
+        <main><button disabled>Merge disabled</button><button hidden>Merge hidden</button>
+        <button id="first">Show changes</button>${tools}<button id="merge">Merge pull request</button></main>`);
+      const { Agent } = await import(`../src/${build}/src/agent/agent.js`);
+      const { visionDomProbeExpression } = await import(`../src/${build}/src/agent/vision-dom-probe.js`);
+      const { candidateToVisionPoint } = await import(`../src/${build}/src/agent/decision-vision.js`);
+      const agent = new Agent({});
+      agent._withIndicatorsHidden = (_tab, fn) => fn();
+      const probes = [];
+      agent._visionPlatformDomProbe = (_tab, request) => {
+        probes.push(request);
+        return page.evaluate(visionDomProbeExpression(request));
+      };
+      const generic = await agent._visionLatestDecisionTargets(1);
+      assert.ok(generic.candidates.some(c => c.label === 'Show changes'), 'navigation cannot crowd out the work area');
+      assert.ok(!generic.candidates.some(c => c.label === 'Merge pull request'), 'target starts outside the top 24');
+      const { candidates, meta } = await agent._visionLatestDecisionTargets(1, 'Check the review first. If approved, merge this.');
+      assert.equal(meta.totalVisible, 65);
+      assert.equal(candidates.length, 24);
+      assert.deepEqual(candidates.map(c => c.id), Array.from({ length: 24 }, (_, i) => String(i + 1)));
+      assert.ok(!candidates.some(c => /hidden|disabled/.test(c.label)));
+      for (const [label, expected] of [['Review checks', 'review'], ['Merge pull request', 'merge']]) {
+        const target = candidates.find(c => c.label === label);
+        assert.ok(target, label);
+        const point = candidateToVisionPoint(target, { cssWidth: 1000, cssHeight: 700, width: 1500, height: 1050 });
+        assert.equal(await page.evaluate(({ x, y }) => document.elementFromPoint(x / 1.5, y / 1.5).id, point), expected);
+      }
+      assert.deepEqual(probes[0], probes[1], 'task text never goes to the DOM probe');
+      await page.evaluate(() => document.querySelector('main').insertAdjacentHTML('beforeend', '<input type="password">'));
+      assert.equal((await agent._visionLatestDecisionTargets(1, 'merge')).meta.hasPasswordField, true);
+    } finally {
+      await browser.close();
+    }
+  });
+
+  test(`${build}: Set-of-Mark candidates include the page control under the active Stop button`, async () => {
+    const browser = await browserType.launch();
+    const apiName = build === 'chrome' ? 'chrome' : 'browser';
+    const previousApi = globalThis[apiName];
+    try {
+      const page = await browser.newPage({ viewport: { width: 1000, height: 700 } });
+      await page.setContent('<button style="position:fixed;left:50%;bottom:20px;transform:translateX(-50%);width:120px;height:40px">Continue</button>');
+      await page.evaluate(name => {
+        const api = window[name] ||= {};
+        api.runtime = { onMessage: { addListener(listener) {
+          window.sendIndicatorMessage = message => new Promise(resolve => listener(message, {}, resolve));
+        } } };
+      }, apiName);
+      await page.addScriptTag({ path: path.join(ROOT, 'src', build, 'src/content/agent-visual-indicator.js') });
+      const sendMessage = (_tab, message) => page.evaluate(msg => window.sendIndicatorMessage(msg), message);
+      await sendMessage(1, { type: 'WB_SHOW_AGENT_INDICATORS' });
+      const stopCoversPage = () => !!document.elementFromPoint(500, 660)?.closest('#webbrain-agent-stop-button');
+      await page.waitForFunction(stopCoversPage);
+      const { Agent } = await import(`../src/${build}/src/agent/agent.js`);
+      const { visionDomProbeExpression } = await import(`../src/${build}/src/agent/vision-dom-probe.js`);
+      globalThis[apiName] = { tabs: { sendMessage } };
+      const agent = new Agent({});
+      agent._visionPlatformDomProbe = (_tab, request) => page.evaluate(visionDomProbeExpression(request));
+      const result = await agent._visionLatestDecisionTargets(1);
+      assert.deepEqual(result.candidates.map(c => c.label), ['Continue']);
+      assert.deepEqual([result.candidates[0].cx, result.candidates[0].cy], [500, 660]);
+      await page.waitForFunction(stopCoversPage);
+    } finally {
+      globalThis[apiName] = previousApi;
+      await browser.close();
+    }
+  });
+}
+
 // WebBrain's own Stop button sits at the bottom centre while a run is active
 // and is hidden in every screenshot, so the model aims at the page under it.
 // Firefox's vision input (synthetic, or marked for trusted input) must reach
@@ -1372,11 +1543,102 @@ for (const [engineName, engine] of [['chromium', chromium], ['firefox', firefox]
         await page.setContent(`<!doctype html><style>body{margin:0}</style>
           <div style="position:fixed;inset:0;background:#eee">App</div>`);
         assert.equal((await one(50, 50)).dialogBackground, undefined, `${label}: no modal`);
+        await page.setContent('<main style="position:fixed;inset:0">Feed</main><div class="dropdown-menu" style="position:fixed;top:300px;left:794px;width:170px;background:white"><button class="dropdown-menu__item" style="width:100%;height:38px">Delete</button></div>');
+        const aimed = async (x, y) => (await page.evaluate(visionDomProbeExpression({ points: [{ x, y }], describeControl: true }))).points[0];
+        assert.equal((await aimed(855, 705)).outsideVisibleMenu, true, `${label}: missed the native popup`);
+        assert.equal((await aimed(855, 320)).outsideVisibleMenu, undefined, `${label}: clicked the menu item`);
+        await page.locator('.dropdown-menu').evaluate(menu => { menu.style.opacity = '0'; });
+        assert.equal((await aimed(855, 705)).outsideVisibleMenu, undefined, `${label}: invisible menu`);
         await page.setContent(`<!doctype html><style>body{margin:0}</style>
           <div role="dialog" aria-modal="true" style="position:fixed;inset:0;background:#0008;cursor:pointer"><div style="margin:200px auto;width:200px;height:100px;background:#fff;cursor:auto"></div></div>`);
         const closer = await one(20, 20);
         assert.equal(closer.clickable, true, `${label}: ${JSON.stringify(closer)}`);
         assert.equal(closer.dialogBackground, undefined, `${label}: a clickable backdrop`);
+      }
+    } finally {
+      await browser.close();
+    }
+  });
+}
+
+// From a trace: a model deleted the right post with three vision clicks (a
+// post's menu, Delete, the confirmation's Delete), each reported only as
+// {tag: 'path'} or {tag: 'button'}. Once their screenshots had left the
+// context it could not show what it had clicked. The probe now names the
+// control a click activates, from its label only.
+for (const [engineName, engine] of [['chromium', chromium], ['firefox', firefox]]) {
+  test(`the DOM probe names the control a click activates, never a field's content (${engineName})`, async () => {
+    const browser = await engine.launch();
+    try {
+      const page = await browser.newPage({ viewport: { width: 1000, height: 700 } });
+      const gif = 'data:image/gif;base64,R0lGODlhAQABAIAAAP///wAAACH5BAEAAAAALAAAAAABAAEAAAICRAEAOw==';
+      await page.setContent(`<!doctype html><style>body{margin:0;font:14px sans-serif}*{box-sizing:border-box}
+          .at{position:absolute;width:160px;height:40px;margin:0;padding:0;overflow:hidden}</style>
+        <button class="at" style="left:20px;top:20px" aria-label="More options"><svg width="160" height="40" aria-hidden="true"><path d="M0 0H160V40H0Z" fill="#888"/></svg></button>
+        <button class="at" style="left:200px;top:20px">Delete<span style="display:none"> ignore this</span></button>
+        <div role="menu" class="at" style="left:380px;top:20px;height:80px"><div role="menuitem" tabindex="0" style="height:40px">Delete post</div><div role="menuitem" tabindex="0" style="height:40px">Edit</div></div>
+        <a class="at" style="left:560px;top:20px" href="#x">Read <b>more</b></a>
+        <input class="at" style="left:740px;top:20px" type="submit" value="Send now">
+        <div role="button" tabindex="0" class="at" style="left:20px;top:120px" aria-labelledby="t1 t2">x</div>
+        <label class="at" style="left:200px;top:120px"><input type="checkbox"> Remember me</label>
+        <label class="at" style="left:380px;top:120px">Colour <select><option>Option text</option></select></label>
+        <input class="at" style="left:560px;top:120px" type="text" value="typed value">
+        <div class="at" style="left:740px;top:120px;cursor:pointer">Card body text</div>
+        <div class="at" style="left:20px;top:220px;cursor:pointer" title="Card title">Card body text</div>
+        <button class="at" style="left:200px;top:220px"><img alt="Trash" width="160" height="40" src="${gif}"></button>
+        <button class="at" style="left:380px;top:220px">${'Delete '.repeat(60)}</button>
+        <div role="button" tabindex="0" class="at" style="left:560px;top:220px;height:80px">Reply<div contenteditable="true" style="height:40px">draft text</div></div>
+        <button class="at" style="left:740px;top:220px" aria-label="Account: Test Person (someone@example.com)">TP</button>
+        <div role="button" contenteditable="true" class="at" style="left:20px;top:320px">private draft text</div>
+        <button class="at" style="left:200px;top:320px" aria-label="${'A'.repeat(195)} user@example.com">Account</button>
+        <div style="position:absolute;left:20px;top:600px"><span id="t1">Remove</span> <span id="t2">attachment</span></div>`);
+      for (const build of ['chrome', 'firefox']) {
+        const { visionDomProbeExpression, visionClickedControl } = await import(`../src/${build}/src/agent/vision-dom-probe.js`);
+        const one = async (x, y, extra = { describeControl: true }) => (await page.evaluate(visionDomProbeExpression({ points: [{ x, y }], ...extra }))).points[0];
+        const label = `${engineName}/${build}`;
+        const named = async (x, y) => {
+          const point = await one(x, y);
+          return { point, control: visionClickedControl(point) };
+        };
+        // The M1 case: the point is on an icon's path inside a labelled button.
+        const icon = await named(100, 40);
+        assert.equal(icon.point.tag, 'path', `${label}: ${JSON.stringify(icon.point)}`);
+        assert.deepEqual(icon.control, { role: 'button', name: 'More options' }, label);
+        assert.deepEqual((await named(280, 40)).control, { role: 'button', name: 'Delete' }, `${label}: hidden text is not part of the name`);
+        assert.deepEqual((await named(460, 40)).control, { role: 'menuitem', name: 'Delete post' }, label);
+        assert.deepEqual((await named(460, 80)).control, { role: 'menuitem', name: 'Edit' }, label);
+        assert.deepEqual((await named(640, 40)).control, { role: 'link', name: 'Read more' }, label);
+        assert.deepEqual((await named(820, 40)).control, { role: 'button', name: 'Send now' }, label);
+        assert.deepEqual((await named(100, 140)).control, { role: 'button', name: 'Remove attachment' }, `${label}: aria-labelledby`);
+        assert.deepEqual((await named(300, 140)).control, { role: 'checkbox', name: 'Remember me' }, `${label}: a label clicks its field`);
+        // A label around a select: its options are never read.
+        const colour = await named(385, 140);
+        assert.equal(colour.point.clickable, true, `${label}: ${JSON.stringify(colour.point)}`);
+        assert.doesNotMatch(JSON.stringify(colour), /Option text/, label);
+        // A text field is no control, and its value is never read.
+        const field = await named(640, 140);
+        assert.equal(field.control, null, label);
+        assert.doesNotMatch(JSON.stringify(field), /typed value/, label);
+        // A generic element with a pointer cursor is named by its attributes only.
+        const card = await named(820, 140);
+        assert.equal(card.point.control, 'clickable element', label);
+        assert.equal(card.control, null, `${label}: ${JSON.stringify(card)}`);
+        assert.deepEqual((await named(100, 240)).control, { name: 'Card title' }, label);
+        assert.deepEqual((await named(280, 240)).control, { role: 'button', name: 'Trash' }, `${label}: an icon's alternative text`);
+        const long = await named(460, 240);
+        assert.deepEqual(long.control, { role: 'button', nameWithheld: true }, label);
+        assert.doesNotMatch(JSON.stringify(await named(100, 340)), /private draft text/, label);
+        assert.deepEqual((await named(280, 340)).control, { role: 'button', nameWithheld: true }, label);
+        // A control holding an editable area: its text is not read.
+        const reply = await named(565, 228);
+        assert.equal(reply.point.control, 'div', `${label}: ${JSON.stringify(reply.point)}`);
+        assert.deepEqual(reply.control, { role: 'button' }, label);
+        assert.doesNotMatch(JSON.stringify(reply), /draft text/, label);
+        assert.deepEqual((await named(820, 240)).control, { role: 'button', nameWithheld: true }, `${label}: an e-mail address`);
+        // Only the click preflight asks for the description.
+        const plain = await one(280, 40, {});
+        assert.equal(plain.controlRole, undefined, label);
+        assert.equal(plain.controlName, undefined, label);
       }
     } finally {
       await browser.close();
@@ -1536,6 +1798,118 @@ customElements.define('my-pay', class extends HTMLElement {
       const pay = await probe({ x: 90, y: 230, coordinate_space: 'css', __wbCaptionPass: 'final', __wbCaptionReadings: {} });
       assert.equal(pay?.isSubmit, true, `${build}: ${JSON.stringify(pay)?.slice(0, 400)}`);
     }
+  } finally {
+    await browser.close();
+  }
+});
+
+test('dynamic page with updating badges around a static button permits clicking the static button while refusing a changed target', async () => {
+  const browser = await chromium.launch({ channel: 'chromium', args: ['--window-size=1000,700'] });
+  try {
+    const context = await browser.newContext({ viewport: null });
+    const page = await context.newPage();
+    await page.goto(`${origin}/fixture`);
+    await page.setContent(`<!doctype html><meta charset="utf-8"><style>
+      body { margin: 0; font: 14px sans-serif; background: #fff; }
+      .badge { position: absolute; width: 14px; height: 14px; background: #e8eef7; }
+      #apply { position: absolute; left: 200px; top: 180px; width: 120px; height: 40px; background: rgb(10, 102, 194); color: #fff; border: 0; font-weight: 600; }
+      #moving { position: absolute; left: 560px; top: 420px; width: 120px; height: 40px; background: rgb(40, 140, 80); color: #fff; border: 0; }
+    </style>
+    <div id="b1" class="badge" style="left: 80px; top: 192px"></div>
+    <div id="b2" class="badge" style="left: 400px; top: 192px"></div>
+    <div id="b3" class="badge" style="left: 40px; top: 20px"></div>
+    <div id="b4" class="badge" style="left: 880px; top: 20px"></div>
+    <div id="b5" class="badge" style="left: 40px; top: 580px"></div>
+    <button id="apply" type="button">Easy Apply</button>
+    <button id="moving" type="button">Volatile</button>
+    <script>
+      window.clicked = [];
+      for (const id of ['apply', 'moving']) {
+        document.getElementById(id).addEventListener('click', () => window.clicked.push(id));
+      }
+    </script>`);
+    await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+    const cdp = await context.newCDPSession(page);
+    const { cssVisualViewport: vv } = await cdp.send('Page.getLayoutMetrics');
+    const dpr = await page.evaluate(() => devicePixelRatio);
+    const probe = { cssWidth: vv.clientWidth, cssHeight: vv.clientHeight, scrollX: vv.pageX, scrollY: vv.pageY, devicePixelRatio: dpr, url: page.url() };
+    const plan = { width: probe.cssWidth, height: probe.cssHeight };
+
+    const capturePixels = async () => {
+      const shot = await cdp.send('Page.captureScreenshot', { format: 'png', fromSurface: true });
+      return page.evaluate(async ({ data, plan, probe }) => {
+        const encoder = await import('/agent/vision-encoder.js');
+        const cropped = await encoder.cropImage(
+          `data:image/png;base64,${data}`,
+          { x: 0, y: 0, width: probe.cssWidth * probe.devicePixelRatio, height: probe.cssHeight * probe.devicePixelRatio },
+          plan.width,
+          plan.height,
+        );
+        const raster = await encoder.rasterizeFrame(cropped, plan.width, plan.height);
+        return Array.from(raster.pixels);
+      }, { data: shot.data, plan, probe });
+    };
+
+    const seenPixels = new Uint8ClampedArray(await capturePixels());
+
+    // Flip 5 disconnected small badges around #apply (so reduceRegions merges the
+    // four corners around #apply into a single crop box covering #apply) and also
+    // mutate #moving itself.
+    await page.evaluate(() => {
+      for (const id of ['b1', 'b2', 'b3', 'b4', 'b5']) {
+        document.getElementById(id).style.background = 'rgb(220, 30, 30)';
+      }
+      const moving = document.getElementById('moving');
+      moving.style.top = '500px';
+      moving.style.background = 'rgb(180, 40, 140)';
+    });
+    await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+
+    const livePixels = new Uint8ClampedArray(await capturePixels());
+    const targets = await page.evaluate(() => {
+      const rect = id => {
+        const r = document.getElementById(id).getBoundingClientRect();
+        return { x: Math.round(r.left + r.width / 2), y: Math.round(r.top + r.height / 2) };
+      };
+      return { apply: rect('apply'), staleMoving: { x: 620, y: 440 }, newMoving: rect('moving') };
+    });
+
+    for (const build of ['chrome', 'firefox']) {
+      const { Agent } = await import(`../src/${build}/src/agent/agent.js`);
+      const { diffFrames, pointTouchesRegions, pointTouchesChangedCells } = await import(`../src/${build}/src/agent/vision-diff.js`);
+      const d = diffFrames(seenPixels, livePixels, plan.width, plan.height);
+      assert.equal(pointTouchesRegions(targets.apply, d.regions, 12), true, `${build}: merged patch region spans across static #apply button`);
+      assert.equal(pointTouchesChangedCells(targets.apply, d, 12), false, `${build}: changed-cell geometry knows #apply did not change`);
+      assert.equal(pointTouchesChangedCells(targets.staleMoving, d, 12), true, `${build}: changed-cell geometry catches moved button`);
+
+      const agent = Object.create(Agent.prototype);
+      const session = {
+        keyframe: { url: probe.url, width: plan.width, height: plan.height },
+        seenPixels,
+        cssToKeyframe: (x, y) => ({ x, y }),
+      };
+      agent._visionRunState = () => ({ active: true });
+      agent._visionSessions = new Map([[1, session]]);
+      agent._visionCaptureFrame = async () => ({
+        probe: { url: probe.url },
+        size: { width: plan.width, height: plan.height },
+        raster: { pixels: livePixels },
+      });
+
+      // Clicking the static #apply button is permitted and lands on the button.
+      assert.equal(await agent._visionStabilityBlock(1, targets.apply), null, `${build}: static button is not blocked`);
+      // Clicking the stale coordinates of #moving is refused.
+      const refused = await agent._visionStabilityBlock(1, targets.staleMoving);
+      assert.match(refused?.error || '', /screen changed near/, `${build}: moved button is refused`);
+
+      // Once the next observation updates seenPixels, retrying #moving at its new position succeeds.
+      session.seenPixels = livePixels;
+      assert.equal(await agent._visionStabilityBlock(1, targets.newMoving), null, `${build}: retry after fresh observation is permitted`);
+    }
+
+    await cdp.send('Input.dispatchMouseEvent', { type: 'mousePressed', x: targets.apply.x, y: targets.apply.y, button: 'left', buttons: 1, clickCount: 1 });
+    await cdp.send('Input.dispatchMouseEvent', { type: 'mouseReleased', x: targets.apply.x, y: targets.apply.y, button: 'left', buttons: 0, clickCount: 1 });
+    assert.deepEqual(await page.evaluate(() => window.clicked), ['apply']);
   } finally {
     await browser.close();
   }

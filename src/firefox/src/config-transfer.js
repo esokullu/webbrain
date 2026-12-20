@@ -11,6 +11,7 @@ import {
   USER_MEMORY_STORAGE_KEY,
 } from './agent/user-memory.js';
 import { AUTO_GROUP_TABS_KEY } from './tab-group-preference.js';
+import { isSafariWebExtension } from './safari-ai-consent.js';
 import { normalizeSettings as normalizeSafeSocialSettings, SETTINGS_KEY as SAFE_SOCIAL_SETTINGS_KEY } from './safesocial/config.js';
 import { normalizeUiScale, UI_SCALE_STORAGE_KEY } from './ui/ui-scale.js';
 import { DECISION_FEATURE_KEYS, DECISION_MODES, resolveDecisionConfig, resolveDecisionMode } from './agent/decision-config.js';
@@ -20,7 +21,8 @@ export const MAX_CONFIG_IMPORT_CHARS = 10_000_000;
 
 // This is intentionally an allowlist of user-controlled Settings state. It
 // excludes conversations, traces, schedules, usage counters, the WebBrain
-// Cloud device ID, and Cloud Sync session/token metadata.
+// Cloud device ID, and Cloud Sync session/token metadata. Help Improve consent
+// stays on this device. Older exports wrote true even without a user choice.
 export const DEFAULT_CONFIG_SETTINGS = Object.freeze({
   wbLocale: 'en',
   themeMode: 'system',
@@ -28,9 +30,8 @@ export const DEFAULT_CONFIG_SETTINGS = Object.freeze({
   verboseMode: false,
   composerDeliveryMode: 'queue',
   agentIndicatorStyle: 'random',
-  selectionShortcutEnabled: true,
+  selectionShortcutEnabled: !isSafariWebExtension(),
   [AUTO_GROUP_TABS_KEY]: true,
-  helpImproveWebBrain: true,
   screenshotFallback: true,
   maxAgentSteps: 130,
   requestTimeoutMs: 120_000,
@@ -51,7 +52,7 @@ export const DEFAULT_CONFIG_SETTINGS = Object.freeze({
   alwaysAllowApiMutations: true,
   apiMutationObserverEnabled: true,
   pdfViewerEnabled: true,
-  // Chrome's Settings → General → New tab switch (opt-in, newtab/src/lib/gate.js).
+  // Chrome's Settings → General → New tab switch (opt-in, src/newtab/src/lib/gate.js).
   // Firefox has no switch and never reads it, but carries it like
   // pdfViewerEnabled so both builds share one schema and a Chrome export keeps
   // the choice through a Firefox round trip.
@@ -150,7 +151,6 @@ const BOOLEAN_KEYS = new Set([
   'verboseMode',
   'selectionShortcutEnabled',
   AUTO_GROUP_TABS_KEY,
-  'helpImproveWebBrain',
   'screenshotFallback',
   'clarifyTimeoutSemanticsV2',
   'useSiteAdapters',
@@ -275,6 +275,7 @@ function sanitizeProviders(value, { strict = false } = {}) {
       continue;
     }
     delete config.deviceGuid;
+    delete config.helpImproveWebBrain;
   }
   return providers;
 }
@@ -289,7 +290,7 @@ function validSettingValue(key, value) {
   if (key === 'visionQuality') return ['economy', 'balanced', 'sharp'].includes(value);
   if (key === 'imageDetail') return ['high', 'low', 'auto'].includes(value);
   if (key === 'cookieBanners') return CONFIG_COOKIE_BANNER_MODES.includes(value);
-  if (key === 'agentIndicatorStyle') return ['random', 'circuit', 'aurora', 'scan', 'gears', 'classic'].includes(value);
+  if (key === 'agentIndicatorStyle') return ['random', 'circuit', 'aurora', 'scan', 'gears', 'classic', 'off'].includes(value);
   if (key === 'decisionBaseUrl') {
     if (typeof value !== 'string') return false;
     try { resolveDecisionConfig({ decisionProvider: 'local', decisionBaseUrl: value }); return true; }

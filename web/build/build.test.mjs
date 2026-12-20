@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { before, after, test } from 'node:test';
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
-import { copyFile, mkdtemp, readdir, rm } from 'node:fs/promises';
+import { copyFile, mkdtemp, readdir, readFile, rm } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
@@ -28,9 +28,12 @@ before(async () => {
   // An accidental main() call fails there before importing the real builder.
   sandbox = await mkdtemp(path.join(os.tmpdir(), 'webbrain-build-import-'));
   await copyFile(new URL('./build.mjs', import.meta.url), path.join(sandbox, 'build.mjs'));
+  await copyFile(new URL('./feature-tools.mjs', import.meta.url), path.join(sandbox, 'feature-tools.mjs'));
   await copyFile(new URL('./plausible.mjs', import.meta.url), path.join(sandbox, 'plausible.mjs'));
   await copyFile(new URL('./site-footer.mjs', import.meta.url), path.join(sandbox, 'site-footer.mjs'));
+  await copyFile(new URL('./social-proof.mjs', import.meta.url), path.join(sandbox, 'social-proof.mjs'));
   await copyFile(new URL('./research.mjs', import.meta.url), path.join(sandbox, 'research.mjs'));
+  await copyFile(new URL('./landing.mjs', import.meta.url), path.join(sandbox, 'landing.mjs'));
   await copyFile(new URL('./languages.json', import.meta.url), path.join(sandbox, 'languages.json'));
   const script = 'const module = await import(' +
     JSON.stringify(pathToFileURL(path.join(sandbox, 'build.mjs')).href) +
@@ -41,7 +44,7 @@ before(async () => {
   assert.equal(result.stderr, '');
   isolatedExports = JSON.parse(result.stdout);
   assert.deepEqual(isolatedExports, exportNames);
-  assert.deepEqual((await readdir(sandbox)).sort(), ['build.mjs', 'languages.json', 'plausible.mjs', 'research.mjs', 'site-footer.mjs']);
+  assert.deepEqual((await readdir(sandbox)).sort(), ['build.mjs', 'feature-tools.mjs', 'landing.mjs', 'languages.json', 'plausible.mjs', 'research.mjs', 'site-footer.mjs', 'social-proof.mjs']);
   builder = await import('./build.mjs');
 });
 
@@ -167,4 +170,89 @@ test('websites launch blocks keep one side of the switch', () => {
   assert.equal(builder.applyLaunchBlocks(source, true), 'aONbXc');
   assert.equal(builder.applyLaunchBlocks(source, false), 'aOFFbc');
   assert.equal(builder.applyTemplate(source, {}, locale).html, WEBSITES_LAUNCHED ? 'aONbXc' : 'aOFFbc');
+});
+
+test('homepage demo tabs match their scenes and type the commands shown in chat', async () => {
+  const template = await readFile(new URL('./template.html', import.meta.url), 'utf8');
+  const start = template.indexOf('id="mockup-stack"');
+  const hero = template.slice(start, template.indexOf('</section>', start));
+  const languages = JSON.parse(await readFile(new URL('./languages.json', import.meta.url), 'utf8'));
+  for (const language of languages) {
+    const file = `./locales/${language.code}.json`;
+    const dict = JSON.parse(await readFile(new URL(file, import.meta.url), 'utf8'));
+    const { html } = builder.applyTemplate(hero, dict, language);
+    const scenes = html.split(/<div class="browser-mockup\b/).slice(1);
+    const tabs = [...html.matchAll(/data-scene="(\d+)" role="tab"[^>]*title="[^"]+">[^<]+<\/button>/g)];
+    const ids = scenes.map(scene => scene.match(/data-scene="(\d+)"/)[1]);
+    assert.deepEqual(tabs.map(tab => tab[1]), ids, file);
+    assert.match(scenes[3], /https:\/\/mytube\.dev\/watch\?/);
+    assert.match(scenes[5], /https:\/\/xoom\.dev\//);
+    for (const [i, command] of [[5, '/record'], [6, '/screenshot --full-page']]) {
+      const typed = scenes[i].match(/<code class="sp-typing"[^>]+--chars:(\d+)">([^<]+)<\/code>/);
+      assert.equal(typed?.[2], command, file);
+      assert.equal(Number(typed[1]), command.length, file);
+      assert.ok(scenes[i].includes(`<code>${command}</code>`), file);
+    }
+  }
+});
+
+test('interactive landing examples have localized two-way links and indexed routes', async () => {
+  const read = file => readFile(new URL(file, import.meta.url), 'utf8');
+  const { pages } = JSON.parse(await read('./landing.json'));
+  const languages = JSON.parse(await read('./languages.json'));
+  const sitemap = await read('../sitemap.xml');
+  const routes = JSON.parse(await read('../vercel.json')).rewrites;
+  for (const { slug, relatedSlugs, example } of pages.filter(page => page.example)) {
+    for (const source of [`/${slug}`, `/${slug}/`]) {
+      assert.equal(routes.find(route => route.source === source)?.destination, `/${slug}/index.html`);
+    }
+    for (const { code, isDefault } of languages) {
+      const href = target => `/${target}/${isDefault ? '' : code + '/'}`;
+      const url = 'https://webbrain.one' + href(slug);
+      const html = await read('..' + href(slug) + 'index.html');
+      assert.ok(html.includes(`rel="canonical" href="${url}"`), url);
+      assert.ok(sitemap.includes(`<loc>${url}</loc>`), url);
+      const home = await read(isDefault ? '../index.html' : `../${code}/index.html`);
+      const section = home.split('id="use-cases"')[1].split('</section>')[0];
+      const menu = home.split('class="wb-footer-usecases-list"')[1].split('</div>')[0];
+      const link = `href="${href(slug)}"`;
+      assert.ok(section.includes(link) && menu.includes(link), url);
+      const title = html.match(/<h1 id="landing-title">([^<]+)<\/h1>/)[1];
+      assert.ok(section.includes(`<strong>${title}</strong>`), url);
+      const brands = section.split(link)[1].split('</a>')[0].match(/<span dir="auto">([^<]+)<\/span>/)[1];
+      for (const brand of brands.split(' · ')) {
+        assert.ok(html.split('<main')[1].split('</main>')[0].includes(brand), `${url} missing ${brand}`);
+      }
+      const hero = html.match(/<figure class="hero-media media-frame landing-example[^"]*">([\s\S]*?)<\/figure>/)?.[1];
+      assert.ok(hero, url);
+      assert.doesNotMatch(hero, /\{\{|undefined|https?:\/\//, url);
+      if (example.type === 'groceries') {
+        assert.equal(hero.match(/type="radio"/g)?.length, 2);
+        assert.equal(hero.match(/class="example-prompt"/g)?.length, 2);
+        for (const index of [0, 1]) {
+          assert.ok(hero.includes(`aria-controls="basket-${index}"`));
+          const basket = hero.split(`id="basket-${index}">`)[1].split('class="example-prompt"')[0];
+          const amounts = [...basket.matchAll(/<bdi>\$(\d+\.\d\d)<\/bdi>/g)].map(m => Number(m[1]));
+          assert.equal(amounts.length, 4);
+          assert.equal(amounts[0] + amounts[1] + amounts[2], amounts[3]);
+        }
+      }
+      if (example.type === 'coupon') {
+        assert.match(hero, /<details>\s*<summary>[^<]+/);
+        assert.match(hero, /SAVE10[\s\S]*<s>\$64<\/s> \$58/);
+        assert.doesNotMatch(hero, /<script|<form|<a\b/);
+      }
+      if (example.type === 'support-reply') {
+        assert.match(hero, /<blockquote>[^<]+<\/blockquote>/);
+        assert.match(hero, /1 XMR.*0\.11 XMR/);
+        assert.doesNotMatch(hero, /@|<img\b|<a\b/i);
+        assert.ok(hero.includes('src="/assets/landing/copy-prompt.js"'));
+      }
+      for (const neighbor of relatedSlugs) {
+        const other = await read('..' + href(neighbor) + 'index.html');
+        assert.ok(html.includes(`class="related-card" href="${href(neighbor)}"`), url);
+        assert.ok(other.includes(`class="related-card" href="${href(slug)}"`), href(neighbor));
+      }
+    }
+  }
 });

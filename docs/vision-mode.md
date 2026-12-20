@@ -1,8 +1,8 @@
 # Vision mode (aka "Tesla" mode)
 
-In vision mode (aka "Tesla" mode, configured under Settings → Advanced → **Vision mode**), like a Tesla that drives on cameras alone, the run works only from what it sees. With the setting Off, WebBrain is closer to Waymo, which adds other sensors: an Act run reads the page's accessibility tree, element refs and selectors, with screenshots as one more input. In code, storage and traces the feature keeps the name vision mode (`visionMode`, `vision_mode`).
+For a comparison of coordinate targeting, AX references, and the click marks proposed in [PR #722](https://github.com/esokullu/webbrain/pull/722), see [How WebBrain chooses a click target](vision-click-targeting.md).
 
-In vision mode an Act run sees the tab only as screenshots and acts with the mouse and keyboard at coordinates. There is no accessibility tree, no `ref_id` and no CSS selector in the model's view. The run starts from a full frame of the viewport; after every action WebBrain sends only what changed on screen (a patch), a new full frame when most of the screen changed, or a one-line "no visible change".
+In Vision mode, an Act run starts with a full screenshot of the viewport. After each action WebBrain sends the changed area (a patch), a fresh frame for larger changes, or a short note if nothing visibly changed. The main model can select a visible control by its numbered mark or give a point on a screenshot. It receives no full accessibility tree, selectors or AX refs.
 
 The accessibility-tree path stays available (Settings → Advanced → **Vision mode** → Off) and is used automatically when the model cannot take images.
 
@@ -35,6 +35,7 @@ A vision run gets its tier's Act tools with the DOM-targeting ones replaced (`VI
 
 | Tool | What it does |
 |---|---|
+| `click_at({mark: "f1:3"})` | Click the center of a named control from the latest list. Omit x, y and image. |
 | `click_at({x, y, image?, button?, clicks?})` | A real mouse click at the point. `clicks:2` double-clicks, `clicks:3` selects a line, `button:"right"` opens a context menu. |
 | `scroll_at({direction, amount?, x?, y?})` | Mouse-wheel scrolling of whatever is under the point (page, pane, list, map), in steps of ~100 CSS px. |
 | `hover_at({x, y})` | Moves the pointer without clicking (hover menus, tooltips). |
@@ -44,6 +45,12 @@ A vision run gets its tier's Act tools with the DOM-targeting ones replaced (`VI
 | `wait({seconds})` | Waits 0.2–10 s; the screen update follows. |
 
 The vision prompt (`buildVisionActPrompt`, used through `getVisionActPrompt` in `tools.js`) replaces the tier's tree-centred Act prompt and reuses the shared sensitive-data and plan-to-execution sections verbatim. The universal cookie-banner / paywall / PDF guidance is given in vision terms (`visionUniversalPreamble`: `click_at "Reject all"`, look at the updated screen, `read_pdf` instead of paging a PDF with screenshots), and site adapter notes, written for the element tools, arrive with one line saying that `click_ax`, `set_field`, refs, selectors and the tree are not available and their facts about the site apply to `click_at`, `type_text`, `press_keys` and `scroll_at` (`VISION_SITE_NOTES_PREFACE`).
+
+## Click marks
+
+The main model receives a short text key alongside the unmodified image, including when Lightning is off. It uses the same hit-tested DOM candidate selection as the decision model, with up to 24 controls. Each entry gives an ID, role, label and approximate viewport position. The key is attached to the current request only. Labels are untrusted page data. Sensitive controls, duplicate names within a role on the shortlist, and controls without a usable name are omitted. Password screens, Strict Secret mode and screenshot redaction use coordinates alone.
+
+A new frame or patch retires the previous key. Zooming leaves the viewport IDs intact. A mark resolves to the original CSS center and goes through the usual click permission and submit checks. Just before dispatch WebBrain checks the role and accessible name under the pointer again. If that check fails, it requests a new frame. Labels alone cannot prove target identity. Use the screenshot to disambiguate similar controls and use coordinates or zoom for canvas content and unlisted targets.
 
 ## Images and coordinates
 
@@ -62,7 +69,7 @@ A point is refused before any dispatch when:
 
 A refused point also stops the rest of the model's batch: the calls after it (a `type_text`, say) were planned on that point.
 
-Typing goes to whatever has focus, which only the screen shows. While the run has no frame of this page, or the last screen update failed (a capture or encoding error, or a re-check capture that failed; any later frame, patch or "no visible change" clears it), `type_text` and `press_keys` are refused before dispatch (`visionScreenUnverified`) unless a `click_at` earlier in the same response passed its check, in which case they type into the field it focused. The refusal stops the rest of the batch, and the model is told to take a screenshot or click the field first.
+When the browser confirms a writable editor has focus, the model gets its location alongside the current screen. It can use `type_text` immediately if the location matches the intended field. Dispatch rechecks the focused editor before sending text. While the run has no frame of this page, or the last screen update failed (a capture or encoding error, or a re-check capture that failed; any later frame, patch or "no visible change" clears it), `type_text` and `press_keys` are refused before dispatch (`visionScreenUnverified`) unless a `click_at` earlier in the same response passed its check, in which case they type into the field it focused. The refusal stops the rest of the batch, and the model is told to take a screenshot or click the field first.
 
 Every viewport measurement and screenshot (frames, patches, zooms, re-check captures, the layout check before a batch) is raced against the run's Stop and a 15 s deadline (`_visionBounded`): a hung renderer or debugger ends as an ordinary capture failure (`vision_capture_timeout`, the usual "could not be captured" note), which is not retried, and Stop ends the wait at once. An observation (the first frame, a screen update, the frame on returning to vision) whose capture failed for a passing reason, such as a navigation destroying the page context or a page not ready to paint (`classifyVisionCaptureError`), is tried again up to four times within 3 s (`_visionCaptureRetrying`). Input, timeouts, privacy failures and anything else are never retried. A browser page screenshots cannot capture (`chrome://` and similar) is not retried either, and its note tells the model to open a web page with `navigate` or ask the user instead of taking another screenshot.
 
@@ -107,6 +114,15 @@ The "seen" buffer copies only patched regions, so changes below the threshold ac
 
 Only the current frame, its patches and its newest zooms stay in the model request (`pruneVisionImages`); older images become a short placeholder. At most four zooms of the current frame stay, and stay usable (`VISION_MAX_LIVE_ZOOMS`; a point on an older one is refused as `stale_image` with a note to zoom again), and while the kept images exceed about 8 MB of data URL the oldest zooms leave first. Patches are never dropped, since they are the current screen; a long patch chain becomes a new frame instead. Screen updates are app-owned user turns (`webbrainAppOwned`), never mistaken for a new request.
 
+A provider may also declare `maxImagesPerRequest`. Abliteration.ai currently
+sets it to four, counting images across the whole request, including user
+attachments. Before adding patches that would exceed this limit, vision mode
+sends a fresh full frame. Zoom retention uses the remaining image slots and
+retires omitted zoom IDs with an explicit note. User attachments remain intact;
+if they exhaust the available slots, the provider rejects the oversized request
+locally with an explanation. Providers without this limit keep the ordinary
+frame, patch and zoom retention rules above.
+
 A capture, encoding or input failure never ends the run: a screen update that cannot be prepared becomes a one-line note and the next update is a full frame; a vision tool that fails returns a tool error (an unknown outcome once input may have gone out).
 
 ## Page feedback in a vision run
@@ -119,6 +135,50 @@ The page monitor (`content/page-monitor.js`) and page feedback (`agent/page-feed
 - **The wheel stays the agent's.** Every CDP wheel notch passes the fence, and the monitor counts the wheel events those commands own, so a notch the browser delivers after the next one was fenced is not taken for a person's scroll.
 - **A set-aside decision is remade on the current screen** (`_visionObserveNow`: a patch, a new frame or "no visible change"), never on tree text.
 - **An unchanged screen is not sent again before a decision.** When the only news is automatic churn, or a viewport change of no known origin (the debugger infobar appearing when a run starts), one capture is compared with what the model last saw; within a micro change no message and no image are added (`_visionScreenUnchanged`), and such a resize does not hold the decision for the idle wait. A person's input is always reported, with a fresh look.
+
+### Click transitions
+
+`wait({seconds, untilTransition:true})` can wake on navigation owned by the
+last click, closure of its dialog, a changed toggle on the clicked control,
+or a visibility change of the panel it controls. The monitor compares against
+the state at preparation so a change during inference also counts. An early
+wake requests a fresh screen. An explicit delay without this option runs for
+its whole duration.
+
+With site adapters enabled, for GitHub PR form submission, merge confirmation or head branch deletion,
+the click can spend up to 1.8 seconds observing the result before capturing
+the next screen. The resulting click observation describes only a matching
+open PR after navigation, a new merged state of the same PR and branches, or
+a new deletion event naming the head branch with a Restore branch control
+in the event row after Delete branch disappears. When the badge lags, the
+merge confirmation widget must have changed to a success message with the
+same head branch and a Delete branch control. If the short wait expires, a
+subsequent model capture can recheck that same click against its original
+baseline without delaying the next frame or repeating the action.
+
+In vision Act mode the same capture can include a small GitHub PR panel
+summary. It contains the PR number, header state, known check and conflict
+status and a unique merge or deletion control when available. An off-screen
+control gets a scroll suggestion. The monitor reports a visible position
+only after a hit test. Comments and review text supply no panel evidence.
+The summary stays bound to the turn, document and visual observation and
+is withheld when site adapters are off or strict secrets or screenshot
+redaction are enabled. These untrusted page observations carry no permission
+or final task verdict.
+
+After scrolling, GitHub can show a second, fixed header. The monitor
+matches the PR number, state and both branch links to the original header
+on each capture. Conflicting headers suppress the panel.
+
+When the live panel shows an open PR with explicit conflicts and a disabled
+merge control, the active model handles the scope decision. Eligible WebBrain
+Cloud runs can make one small text request (`blocked_pull`) to check whether
+the user asked only for an immediate merge. Its only possible proposal is
+`done` with outcome `partial`. A pending check alone never qualifies.
+The full model handles uncertain scope, investigation, additional work and
+stale observations. The normal completion and interruption checks still
+apply. A successful fetch of a diff excerpt gives evidence about that
+excerpt alone.
 
 ### Latency
 
@@ -135,7 +195,7 @@ With an instant model the MV3 fixture's four steps (click and type, send, scroll
 
 - **Chrome**: trusted CDP pointer events at exactly the point (`_visionDispatchClick`), with the coordinate path's dispatch-time protections kept: a native `<select>` is focused for `type_text` instead of opening an OS popup no screenshot can show, the file-chooser guard, the recipient dispatch binding, `target=_blank` redirection into the run tab (also for a tab opened after the click returned, see Latency). The legacy coordinate path's semantic re-targeting, nearby-input redirect and DOM-snapshot progress check are skipped: a vision click lands where the model pointed, and whether it changed anything is for the screen update to show (a DOM text snapshot cannot see a canvas, a map or a value it does not read). Iframes, including cross-origin ones, receive the events natively.
 - **Firefox**: no CDP, so `content.js` `visionInput` dispatches a synthetic pointer sequence at the exact point with real client coordinates, reproducing a press's focus (and its caret: a click in a text field or editable text puts the caret under the pointer) and a click's activation, moving off the element the pointer was last over the way a mouse does (out and leave events, so a hover menu that closes on mouseleave closes; synthetic events give nothing `:hover`, so while the pointer rests on an element it and its ancestors carry an attribute, and every `:hover` in the selectors of the style rules the content script can read also accepts it, in place (`:hover` reads `:is(:hover, [data-webbrain-hover])`, keeping the rule's place in the cascade, its specificity and the other selectors of its list), which a CSS-only menu or tooltip opens for, until the pointer moves on or a person moves their own pointer, when the page's selectors are put back; a wheel moves the pointer to its point first and goes where the browser would send it: the nearest scroller that can still move that way, an exhausted one passing it on unless its `overscroll-behavior` keeps it, never a page locked with `overflow: hidden`, and from a frame that cannot scroll to the page around it), selecting the word under the pointer for a double click and its line (a textarea's line, a whole input, the text block) for a triple click, and entering same-origin iframes: the point is mapped into the frame's own coordinates past its border and padding, undoing the scale a CSS transform or zoom draws the frame at (on itself or an ancestor), and a point on a frame drawn rotated, skewed, flipped or in 3D, which no scale maps, is refused (`frame_unmappable`). The click runs inside the same native file-chooser guard as every agent click (`clickWithoutNativeFilePicker`), and the agent settles that guard afterwards, so a chooser opened a moment later is caught too. Dispatched events reach a disabled control's listeners, unlike a person's click (or `el.click()`), so a click or drag that would press a disabled control, disabled by its fieldset included, is refused before anything is sent (`disabled_control`). A press whose `pointerdown` the page cancels gets what a browser gives it: no compatibility `mousedown`, `mousemove` or `mouseup` until its release (the boundary events still go out) and none of the press's defaults below (focus, the caret, a range thumb, a selection, drag and drop, a double click's word), while its `click` still fires. A drag gives every move and the release in the coordinates of the document under the point, so a slider in a same-origin frame reads one consistent path; its press focuses what it lands on and starts what a person's press would, since synthetic events alone move no native slider, select no text and start no drag and drop: on an `<input type=range>` the value under the pointer is set as the browser sets it (snapped to the step, an `input` event per change, `change` on release; a click's primary press on the track moves the thumb to its point the same way), on selectable text or in a text field the text from the press to the pointer is selected (after a cancelable `selectstart`; not on links, images, draggable items, other controls or `user-select: none`), and on a `draggable="true"` item HTML5 drag and drop runs as the browser runs it (`dragstart` with a `DataTransfer` the page fills, `drag`/`dragenter`/`dragleave`/`dragover` per step, `drop` where the last `dragover` was accepted, `dragend`; no pointer or mouse events meanwhile). A press the page captures (`setPointerCapture` on its pointerdown, as sliders, canvases and press-and-hold controls do) keeps that capture for the rest of the click or drag: while the sequence runs, the capture methods of the press's window answer for the vision pointer's id (Firefox would throw for it, and no engine routes a synthetic pointer's events), each later pointer event and its compatibility mouse event go to the capturing element in its document's coordinates, `gotpointercapture` comes before them and `lostpointercapture` right after the release, and the page's own methods are back once the sequence ends. A click that must pass the recipient binding keeps the content click path. A click or drag on a frame the content script cannot enter (another site's frame, a plugin, or a frame still loading) is refused (`opaque_frame`): its events would stop at the frame element and reach nothing inside it.
-- **Firefox with trusted automation**: when **Firefox trusted automation** is on (Settings → Bridge, the local companion in `firefox-companion/`) and its companion reports point input (`point_input`), a left click and a hover go out as trusted input at the point (`bidi/client.js` `visionInput`). The content script runs every check it runs for the synthetic sequence (the viewport, a frame it refuses, a disabled control), then marks the element the top document shows at the point, the one the page monitor prepared there (`_visionBidiPrepare`); the companion checks that the element is still at the point and moves the real pointer there (`hover_at`), then presses and releases its left button (`click_at`), so `:hover`, focus and pointer capture are the browser's own. A click still runs inside the file-chooser guard, settled as the synthetic click's is. The page monitor attributes it as it does the companion's other clicks (a one-time marker on that element). A double, triple, right or middle click, a drag and a wheel stay synthetic (a BiDi wheel scrolls only the window's selected tab, and a run's tab can be in the background), and so does a point over an embedded frame or inside an open shadow root (the monitor binds the shadow host there, but sees the events come from inside it, where it cannot tell them from a person's; the synthetic sequence reaches into both). A companion without point input leaves all vision input synthetic; one that disconnects mid-task stops its trusted input, as for its other actions.
+- **Firefox with trusted automation**: when **Firefox trusted automation** is on (Settings → Bridge, the local companion in `src/firefox-companion/`) and its companion reports point input (`point_input`), a left click and a hover go out as trusted input at the point (`bidi/client.js` `visionInput`). The content script runs every check it runs for the synthetic sequence (the viewport, a frame it refuses, a disabled control), then marks the element the top document shows at the point, the one the page monitor prepared there (`_visionBidiPrepare`); the companion checks that the element is still at the point and moves the real pointer there (`hover_at`), then presses and releases its left button (`click_at`), so `:hover`, focus and pointer capture are the browser's own. A click still runs inside the file-chooser guard, settled as the synthetic click's is. The page monitor attributes it as it does the companion's other clicks (a one-time marker on that element). A double, triple, right or middle click, a drag and a wheel stay synthetic (a BiDi wheel scrolls only the window's selected tab, and a run's tab can be in the background), and so does a point over an embedded frame or inside an open shadow root (the monitor binds the shadow host there, but sees the events come from inside it, where it cannot tell them from a person's; the synthetic sequence reaches into both). A companion without point input leaves all vision input synthetic; one that disconnects mid-task stops its trusted input, as for its other actions.
 
 In Firefox a vision click that must pass the recipient binding is sent by the content click, which checks that binding and sends one left click on the element at the point; there a right, middle or repeated click is refused (`recipient_bound_click`) rather than turned into a left click, and an authorized deletion is read again at its point first. The rich-text toolbar recovery guard checks a vision click's target but does not bind it to an element, so it keeps the vision dispatch in both builds.
 
@@ -145,6 +205,7 @@ Right before input goes out, both builds read what is under the pointer with `vi
 - `drag_at` is refused when it is shorter than 6 CSS px, when the press and release would click a control (their nearest common ancestor is or is inside a button, link, label, similar control or pointer-cursor element, unless the drag starts on a slider, scrollbar, resizer, draggable item or grab handle), when either end is inside a frame it cannot inspect (another site's frame, or one drawn rotated, skewed, flipped or in 3D), when the target cannot be read, or when the click submit probe reads its start point as a submit, send, delete or payment control (a drag never gets the confirmation a click gets). On a protected messaging page `drag_at` is blocked outright, like `iframe_click`.
 - `scroll_at` is refused over a focused number field, which takes the wheel as +/-.
 - A left click on an open dialog's own background goes out (clicking outside a dialog may be how it closes), and its result carries a `note` saying the point was on the backdrop around the dialog, or on an empty area of it, and on no button, link or field (`dialogBackground` in the target): a dialog element or modal overlay hit directly with no control under the point, including a modal `<dialog>`'s `::backdrop`. A bare `{tag: 'div', role: 'dialog'}` target did not tell a model that its clicks were missing a composer's Post button.
+- A click's result names the control it activated, read before the click changes the page: `control: {role, name}` (`visionClickedControl`), for example `{role: 'button', name: 'Delete'}` for a point on the icon inside a Delete button. Older frames leave the request (only the current screen's images stay), so this is the model's lasting record of what it clicked: in a trace a model deleted the right post in three clicks, each reported only as `{tag: 'button'}`, then spent ten steps and ended `partial` because it could no longer show what it had clicked. The role is the control's ARIA role (explicit, or implied by its tag); the name is its accessible name from `aria-labelledby`, `aria-label`, a button input's value, an image's alternative text, its own text for roles named by content (a generic element drawn with a pointer cursor is named only by its attributes) or `title`. Only the control's own label is read: never a field's value, a select's options or the text of a field inside the control. The name is page text, so it is one line of at most 80 characters with control and bidi characters removed, it travels only inside the click result (wrapped as untrusted page content like every pointer result, and digested to a content-free line when history is trimmed), a name holding an e-mail address is withheld (a signed-in header's account button names the person and their address in a label the screenshot never shows), and with screenshot redaction on so is one holding a phone number; `nameWithheld` says so. The frame that showed a confirmation dialog is not kept: the names are the record, at a few tokens per click rather than a full image in every later request, and a stale frame would invite points read from a screen that is gone.
 
 WebBrain's own Stop button (bottom centre of the page while a run is active) is hidden in every screenshot, so a point under it is the page's to the model. Before anything reads or presses such a point it moves to the top edge of the viewport (and back when a later point is under it there): when the batch loop has the call's CSS point (`_clearAgentStopButton`, before the submit probe and the page monitor's binding), before every `visionDomProbe`, in Chrome before every CDP pointer command (`cdpClient.beforePointerInput`, wired in `background.js`) and in Firefox in `visionInput` (`agent-visual-indicator.js` `keepStopButtonClear`, message `WB_AGENT_POINTER_AT`). The button stops the run only on a trusted click, so a page script's `click()` on it does nothing.
 
@@ -180,6 +241,24 @@ Every hard guard and quality check runs on vision calls; these are the places wh
 | `bidi/client.js` (Firefox) | `visionInput`: a left click and a hover as trusted input through the companion |
 
 ## Tests
+
+- Run `node test/quality/github-pr-observation-bench.mjs 7b7bda7d0 b00d36255`
+  to compare the page monitor with the original main and pre-fix PR builds.
+  Chromium and Firefox each run 20 local pages per revision. The driver uses
+  the suggested wheel distance when available and a five-step scroll otherwise.
+  It checks both matching results and misleading changes such as a closed PR
+  or a widget for another branch. A missing observation means the agent still
+  needs to verify the action.
+- Run `node test/quality/github-pr-mv3.mjs` for an installed Chrome extension
+  test. It uses a temporary profile, an intercepted GitHub page and a scripted
+  loopback provider. The header stays open while the widget changes. The test
+  requires one scroll, one click on each merge button and a matching observation
+  in the next model request. Pass a baseline checkout's `src/chrome` directory
+  as the argument to record its action count without requiring the new hint.
+  Planning is off to isolate browser execution. Wall times here exclude live
+  provider and GitHub latency.
+- `test/vision-inline-result.mjs` exercises inline transitions, stale and
+  mismatched PR observations, and the dispatch wrapper on both builds.
 
 ```sh
 npm run test:vision-mode

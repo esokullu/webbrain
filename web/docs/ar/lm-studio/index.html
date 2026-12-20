@@ -7,7 +7,7 @@
   <meta name="description" content="ثبّت إضافة WebBrain Web Tools في LM Studio، واقرأ الروابط العامة باستخدام نماذج محلية، ويمكنك تفويض المهام اختيارياً إلى متصفح Chromium الذي سجّلت الدخول إليه.">
   <link rel="canonical" href="https://webbrain.one/docs/ar/lm-studio/"><link rel="alternate" hreflang="en" href="https://webbrain.one/docs/lm-studio/"><link rel="alternate" hreflang="hi" href="https://webbrain.one/docs/hi/lm-studio/"><link rel="alternate" hreflang="zh" href="https://webbrain.one/docs/zh/lm-studio/"><link rel="alternate" hreflang="ar" href="https://webbrain.one/docs/ar/lm-studio/"><link rel="alternate" hreflang="nl" href="https://webbrain.one/docs/nl/lm-studio/"><link rel="alternate" hreflang="tl" href="https://webbrain.one/docs/tl/lm-studio/"><link rel="alternate" hreflang="fr" href="https://webbrain.one/docs/fr/lm-studio/"><link rel="alternate" hreflang="de" href="https://webbrain.one/docs/de/lm-studio/"><link rel="alternate" hreflang="id" href="https://webbrain.one/docs/id/lm-studio/"><link rel="alternate" hreflang="es" href="https://webbrain.one/docs/es/lm-studio/"><link rel="alternate" hreflang="tr" href="https://webbrain.one/docs/tr/lm-studio/"><link rel="alternate" hreflang="x-default" href="https://webbrain.one/docs/lm-studio/"><link rel="icon" href="/favicon.png">
   <script>try{document.documentElement.dataset.theme=localStorage.getItem('webbrain-theme')||'dark'}catch(_){}</script>
-  <link rel="stylesheet" href="/docs/assets/docs.css?v=20261107">
+  <link rel="stylesheet" href="/docs/assets/docs.css?v=20261213">
   <!-- Plausible analytics: start -->
   <!-- Privacy-friendly analytics by Plausible -->
   <script async src="https://157.230.3.9.sslip.io/js/pa-omp0F7DsOXM4sGKR50l7S.js"></script>
@@ -47,6 +47,35 @@
     .wb-footer-copy { margin: 0; }
     .wb-footer-copy a { color: var(--wb-footer-text); font-weight: 650; text-decoration: none; }
     .wb-footer-links { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 18px; }
+    /* "Use cases" drop-up: a footer link that opens the list of use-case pages. */
+    .wb-footer-usecases { position: relative; }
+    .wb-footer-usecases > summary {
+      list-style: none; cursor: pointer; color: var(--wb-footer-dim); font-weight: 600;
+      display: inline-flex; align-items: center; gap: 6px;
+    }
+    .wb-footer-usecases > summary::-webkit-details-marker { display: none; }
+    .wb-footer-usecases > summary:hover { color: var(--wb-footer-text); }
+    .wb-footer-usecases-caret { font-size: 10px; opacity: 0.7; }
+    .wb-footer-usecases[open] .wb-footer-usecases-caret { transform: rotate(180deg); }
+    .wb-footer-usecases-list {
+      position: absolute; bottom: calc(100% + 8px); inset-inline-start: 0; z-index: 20;
+      display: grid; width: 324px; max-height: 60vh; overflow-y: auto;
+      padding: 6px; border: 1px solid var(--wb-footer-line); border-radius: 12px;
+      background: var(--wb-footer-bg, var(--bg-card, #111827)); box-shadow: 0 10px 30px rgba(0,0,0,0.28);
+    }
+    /* Pages that define neither --wb-footer-bg nor --bg-card (e.g. the light
+       Desktop chooser) still need a light drop-up behind light-mode text. */
+    :root[data-theme="light"] .wb-footer-usecases-list {
+      background: var(--wb-footer-bg, var(--bg-card, #ffffff));
+    }
+    .wb-footer .wb-footer-usecases-list a {
+      padding: 7px 10px; border-radius: 7px; color: var(--wb-footer-text); font-size: 13px;
+    }
+    .wb-footer-usecases-list a:hover { background: var(--wb-footer-line); }
+    @media (max-width: 640px) {
+      .wb-footer-usecases[open] { flex-basis: 100%; }
+      .wb-footer-usecases-list { position: static; margin-top: 8px; width: auto; }
+    }
     .wb-footer-social { display: flex; align-items: center; gap: 8px; }
     .wb-footer-links a { color: var(--wb-footer-dim); font-weight: 600; text-decoration: none; }
     .wb-footer a:hover { color: var(--wb-footer-text); text-decoration: none; }
@@ -68,7 +97,7 @@
   <header class="site-header"><div class="header-inner"><a class="brand" href="/"><img src="/logo-github.png" alt=""><span>WebBrain</span><span class="brand-docs">دليل المستخدم</span></a><nav class="top-nav" aria-label="التنقل الرئيسي"><a href="/">الرئيسية</a><a href="/docs/ar/" aria-current="page">الوثائق</a><a href="/blog/">المدونة</a><a href="https://github.com/webbrain-one/webbrain">GitHub</a></nav><div class="header-tools"><label class="lang-switch"><select data-docs-language aria-label="تغيير اللغة"><option value="/docs/lm-studio/">English</option><option value="/docs/hi/lm-studio/">हिन्दी</option><option value="/docs/zh/lm-studio/">中文</option><option value="/docs/ar/lm-studio/" selected>العربية</option><option value="/docs/nl/lm-studio/">Nederlands</option><option value="/docs/tl/lm-studio/">Filipino</option><option value="/docs/fr/lm-studio/">Français</option><option value="/docs/de/lm-studio/">Deutsch</option><option value="/docs/id/lm-studio/">Bahasa Indonesia</option><option value="/docs/es/lm-studio/">Español</option><option value="/docs/tr/lm-studio/">Türkçe</option></select></label><button class="icon-button" type="button" data-theme-toggle aria-label="تبديل السمة">☀</button><button class="sidebar-toggle" type="button" data-sidebar-toggle aria-expanded="false" aria-label="فتح قائمة الوثائق">☰</button></div></div></header>
 
   <div class="docs-shell">
-    <aside class="docs-sidebar" aria-label="فهرس الوثائق"><div class="sidebar-group"><div class="sidebar-label">ابدأ هنا</div><nav><a href="/docs/ar/">نظرة عامة</a><a href="/docs/ar/faq/">الأسئلة الشائعة</a></nav></div><div class="sidebar-group"><div class="sidebar-label">استخدام WebBrain</div><nav><a href="/docs/ar/settings/">شرح الإعدادات</a><a href="/docs/ar/providers/">المزوّدون والنماذج</a><a href="/companion/">WebBrain Companion</a><a href="/docs/ar/safety/">الأوضاع والأمان والخصوصية</a><a href="/docs/ar/formats/">التصدير وسير العمل</a><a href="/docs/ar/lm-studio/" aria-current="page">إضافة LM Studio</a><a href="/docs/ar/ollama/">Ollama</a></nav></div><div class="sidebar-group"><div class="sidebar-label">مصدر LM Studio</div><nav><a href="https://lmstudio.ai/webbrain/web-tools">قائمة Hub ↗</a><a href="https://github.com/webbrain-one/webbrain/tree/main/lmstudio-plugin">حزمة الإضافة ↗</a><a href="https://lmstudio.ai/docs/typescript/plugins">وثائق إضافات LM Studio ↗</a></nav></div><div class="sidebar-group"><div class="sidebar-label">المجتمع</div><nav><a href="https://discord.gg/cgC325ssfw">دعم Discord</a></nav></div></aside>
+    <aside class="docs-sidebar" aria-label="فهرس الوثائق"><div class="sidebar-group"><div class="sidebar-label">ابدأ هنا</div><nav><a href="/docs/ar/">نظرة عامة</a><a href="/docs/ar/faq/">الأسئلة الشائعة</a></nav></div><div class="sidebar-group"><div class="sidebar-label">استخدام WebBrain</div><nav><a href="/docs/ar/settings/">شرح الإعدادات</a><a href="/docs/ar/shortcuts/">اختصارات لوحة المفاتيح</a><a href="/docs/ar/providers/">المزوّدون والنماذج</a><a href="/companion/">WebBrain Companion</a><a href="/docs/ar/safety/">الأوضاع والأمان والخصوصية</a><a href="/docs/ar/formats/">التصدير وسير العمل</a><a href="/docs/ar/lm-studio/" aria-current="page">إضافة LM Studio</a><a href="/docs/ar/ollama/">Ollama</a></nav></div><div class="sidebar-group"><div class="sidebar-label">مصدر LM Studio</div><nav><a href="https://lmstudio.ai/webbrain/web-tools">قائمة Hub ↗</a><a href="https://github.com/webbrain-one/webbrain/tree/main/integrations/lmstudio-plugin">حزمة الإضافة ↗</a><a href="https://lmstudio.ai/docs/typescript/plugins">وثائق إضافات LM Studio ↗</a></nav></div><div class="sidebar-group"><div class="sidebar-label">المجتمع</div><nav><a href="https://discord.gg/cgC325ssfw">دعم Discord</a></nav></div></aside>
 
     <main class="doc-main" id="main">
       <div class="breadcrumb"><a href="/docs/ar/">الوثائق</a> / إضافة LM Studio</div>
@@ -90,7 +119,7 @@ lms dev --install</code></pre><p>راجع <a href="https://lmstudio.ai/docs/cli/
 
       <section class="doc-section" id="lifecycle"><h2>دع تشغيلات المتصفح الجارية تستمر</h2><p>ينتظر <code>browser_task</code> النتيجة، لكن مهلته لا تلغي العمل الجاري بالفعل في الامتداد. احتفظ بـ <code>runId</code> المُعاد، واستخدم أداة الاستعادة المطابقة للحالة.</p><div class="status-strip" aria-label="حالات مهام متصفح LM Studio"><div class="status-item"><code>running</code><span>استطلع باستخدام browser_status</span></div><div class="status-item waiting"><code>needs_user_input</code><span>اسأل، ثم استخدم browser_respond</span></div><div class="status-item done"><code>completed</code><span>النتيجة جاهزة</span></div><div class="status-item"><code>failed</code><span>اطّلع على الخطأ والأدلة</span></div><div class="status-item"><code>aborted</code><span>متوقف؛ تظل الإجراءات السابقة سارية</span></div></div><ul><li>لا تشغّل <code>browser_task</code> مكرراً بعد انتهاء المهلة؛ استطلع التشغيل القائم.</li><li>لا تخترع جواباً لأسئلة التوضيح من WebBrain. اسأل المستخدم وانقل جوابه حرفياً.</li><li>يوقف <code>browser_abort</code> الخطوات اللاحقة. ولا يمكنه التراجع عن نموذج أُرسل، أو رسالة أُرسلت، أو أي إجراء مكتمل آخر.</li></ul></section>
 
-      <section class="doc-section" id="security"><h2>أبقِ سطحي الثقة واضحين</h2><ul><li><strong>يعمل HTTP العام داخل عملية الإضافة المحلية.</strong>يستطيع <code>fetch_url</code> إرسال الطرق والترويسات والمتون، فلا تطلب عملية تغيير إلا إذا قصدتها.</li><li><strong>تُحظر أهداف الشبكة الخاصة افتراضيًا.</strong>تُرفض عناوين الاسترجاع، وRFC1918، والرابط المحلي، وبيانات السحابة الوصفية، وأسماء مضيفات الشبكة الداخلية الشائعة. للوصول إلى localhost أو شبكتك المحلية، فعّل <strong>Allow private network access</strong> في إعدادات الإضافة في LM Studio، وفي المحادثة التي تحتاجه فقط. لا يستطيع النموذج تفعيله بنفسه، وحتى عند تفعيله تظل نقاط بيانات السحابة الوصفية محجوبة.</li><li><strong>يُعاد فحص إعادة التوجيه.</strong>تتحقق الإضافة من كل وجهة، وتزيل الترويسات الشبيهة بالبيانات التعريفية عند عبور إعادة التوجيه لأصول مختلفة.</li><li><strong>يبقى مستمع المتصفح على الاسترجاع المحلي.</strong>لا تحوّل أو توكّل المنفذ <code>17375</code> أبدًا. تعرّف مصافحةُ الامتداد العميل لكنها ليست مصادقة بسر مشترك؛ تعامل البرمجيات المحلية على أنها موثوقة.</li><li><strong>وضع Ask هو الخيار الافتراضي.</strong>استخدم Act فقط عندما تتطلب النتيجة المطلوبة تفاعلاً مرئياً في المتصفح، وأبقِ المتصفح في نطاق يمكنك فيه إيقاف السلوك غير المتوقع.</li><li><strong>يستطيع نموذج LM Studio رؤية نتائج الأدوات.</strong>ويرسل تشغيل المتصفح أيضًا سياق المهمة عبر المزوّد النشط المهيَّأ في WebBrain. اختر حدود النموذجين بعناية.</li></ul><p>للتفاصيل على مستوى التنفيذ، بما في ذلك كيفية تثبيت كل اتصال على العنوان الذي تم فحصه، اقرأ <a href="https://github.com/webbrain-one/webbrain/blob/main/lmstudio-plugin/README.md#safety-notes">ملاحظات الأمان</a> الخاصة بالإضافة.</p></section>
+      <section class="doc-section" id="security"><h2>أبقِ سطحي الثقة واضحين</h2><ul><li><strong>يعمل HTTP العام داخل عملية الإضافة المحلية.</strong>يستطيع <code>fetch_url</code> إرسال الطرق والترويسات والمتون، فلا تطلب عملية تغيير إلا إذا قصدتها.</li><li><strong>تُحظر أهداف الشبكة الخاصة افتراضيًا.</strong>تُرفض عناوين الاسترجاع، وRFC1918، والرابط المحلي، وبيانات السحابة الوصفية، وأسماء مضيفات الشبكة الداخلية الشائعة. للوصول إلى localhost أو شبكتك المحلية، فعّل <strong>Allow private network access</strong> في إعدادات الإضافة في LM Studio، وفي المحادثة التي تحتاجه فقط. لا يستطيع النموذج تفعيله بنفسه، وحتى عند تفعيله تظل نقاط بيانات السحابة الوصفية محجوبة.</li><li><strong>يُعاد فحص إعادة التوجيه.</strong>تتحقق الإضافة من كل وجهة، وتزيل الترويسات الشبيهة بالبيانات التعريفية عند عبور إعادة التوجيه لأصول مختلفة.</li><li><strong>يبقى مستمع المتصفح على الاسترجاع المحلي.</strong>لا تحوّل أو توكّل المنفذ <code>17375</code> أبدًا. تعرّف مصافحةُ الامتداد العميل لكنها ليست مصادقة بسر مشترك؛ تعامل البرمجيات المحلية على أنها موثوقة.</li><li><strong>وضع Ask هو الخيار الافتراضي.</strong>استخدم Act فقط عندما تتطلب النتيجة المطلوبة تفاعلاً مرئياً في المتصفح، وأبقِ المتصفح في نطاق يمكنك فيه إيقاف السلوك غير المتوقع.</li><li><strong>يستطيع نموذج LM Studio رؤية نتائج الأدوات.</strong>ويرسل تشغيل المتصفح أيضًا سياق المهمة عبر المزوّد النشط المهيَّأ في WebBrain. اختر حدود النموذجين بعناية.</li></ul><p>للتفاصيل على مستوى التنفيذ، بما في ذلك كيفية تثبيت كل اتصال على العنوان الذي تم فحصه، اقرأ <a href="https://github.com/webbrain-one/webbrain/blob/main/integrations/lmstudio-plugin/README.md#safety-notes">ملاحظات الأمان</a> الخاصة بالإضافة.</p></section>
 
       <section class="doc-section" id="troubleshooting"><h2>استكشاف الأخطاء حسب العَرَض</h2><div class="table-wrap"><table><thead><tr><th>العَرَض</th><th>ما يعنيه عادةً</th><th>الحل</th></tr></thead><tbody><tr><td>لا تظهر الأدوات</td><td>الإضافة غير مفعَّلة لهذه المحادثة، أو النموذج المحدد لا يستطيع استدعاء الأدوات.</td><td>فعّل <strong>webbrain/web-tools</strong> بجوار حقل الإدخال، واختر نموذجاً يدعم الأدوات.</td></tr><tr><td>يبلغ <code>browser_status</code> عن انقطاع الاتصال</td><td>الإضافة متاحة، لكن امتداد WebBrain لم يتصل بعد.</td><td>استخدم Chromium، وفعّل جسر السحابة، وأدخل بالضبط <code>ws://127.0.0.1:17375/extension</code>.</td></tr><tr><td>لا يستطيع المستمع البدء أو يبلغ عن تعارض في العنوان</td><td>نسخة أخرى من الإضافة أو عملية أخرى تشغل المنفذ <code>17375</code> بالفعل.</td><td>أغلق النسخة المكررة ثم أعد تحميل الإضافة. وتحقق أولاً باستخدام <code>lsof -nP -iTCP:17375 -sTCP:LISTEN</code>.</td></tr><tr><td>صفحة عامة فارغة</td><td>تُعرض الصفحة باستخدام JavaScript أو تخفي المحتوى خلف تسجيل الدخول.</td><td>إذا كانت <code>spaSuspected</code> صحيحة، فوصّل الامتداد واستخدم <code>browser_task</code>.</td></tr><tr><td>انتهت مهلة المهمة لكن المتصفح لا يزال يعمل</td><td>نفدت ميزانية الانتظار، لكن تشغيل WebBrain لم يُلغَ.</td><td>استدعِ <code>browser_status</code> باستخدام <code>runId</code> المُعاد، أو <code>browser_abort</code> إذا أردت الإيقاف.</td></tr><tr><td>لا يتصل Firefox أبدًا</td><td>لا يملك Firefox بيئة تشغيل لجسر المستندات خارج الشاشة.</td><td>استخدم متصفح Chromium لأدوات المتصفح. وأداتا HTTP العامتان تعملان دون امتداد.</td></tr><tr><td>انقطع اتصال MCP أو WebBrain Cloud</td><td>استبدل رابط LM Studio وجهة الجسر الوحيدة للامتداد.</td><td>بعد الانتهاء، أعد الإعدادات إلى المنفذ <code>17374</code> (MCP) أو <code>17373</code> (WebBrain Cloud).</td></tr></tbody></table></div></section>
 
@@ -112,12 +141,31 @@ lms dev --install</code></pre><p>راجع <a href="https://lmstudio.ai/docs/cli/
     <div class="wb-footer-row">
       <div class="wb-footer-links">
         <a href="/ar/">إضافة المتصفح</a>
+      <details class="wb-footer-usecases">
+        <summary>حالات الاستخدام<span class="wb-footer-usecases-caret" aria-hidden="true">▴</span></summary>
+        <div class="wb-footer-usecases-list">
+          <a href="/support-email-actions/ar/" lang="ar" dir="auto">نفّذ تعليمات الدعم التي وصلتك بالبريد الإلكتروني</a>
+          <a href="/ai-coupon-finder/ar/" lang="ar" dir="auto">اعثر على أكواد الخصم بنقرة واحدة</a>
+          <a href="/ai-grocery-shopping/ar/" lang="ar" dir="auto">من فكرة الوجبة إلى سلة المشتريات</a>
+          <a href="/use-cases/summarize-python-packages/ar/" lang="ar" dir="auto">لخّص حزمة Python على PyPI</a>
+          <a href="/use-cases/make-flashcards-from-wikipedia/ar/" lang="ar" dir="auto">اصنع بطاقات حفظ من مقال على ويكيبيديا</a>
+          <a href="/use-cases/summarize-court-opinions/ar/" lang="ar" dir="auto">لخّص رأيًا قضائيًا على Justia</a>
+          <a href="/use-cases/read-sec-filings/ar/" lang="ar" dir="auto">تحقق من صافي المبيعات في إقرار 10-K على SEC EDGAR</a>
+          <a href="/use-cases/summarize-pubchem-compounds/ar/" lang="ar" dir="auto">لخّص مركبًا على PubChem</a>
+          <a href="/use-cases/read-patent-claims/ar/" lang="ar" dir="auto">اقرأ مطالبات براءة اختراع بلغة واضحة</a>
+          <a href="/use-cases/extract-job-requirements/ar/" lang="ar" dir="auto">استخرج الراتب ومتطلبات الوظيفة</a>
+          <a href="/use-cases/summarize-property-listings/ar/" lang="ar" dir="auto">لخّص إعلان عقار</a>
+          <a href="/use-cases/trace-news-sources/ar/" lang="ar" dir="auto">تتبّع خبرًا إلى مصدره</a>
+          <a href="/use-cases/check-hotel-cancellation-rules/ar/" lang="ar" dir="auto">تحقق من قواعد إلغاء حجز الفندق</a>
+        </div>
+      </details>
         <a href="/websites/">للمواقع الإلكترونية</a>
-        <a href="/companion/ar/">Companion لسطح المكتب</a>
+        <a href="/desktop/ar/">سطح المكتب</a>
         <a href="/research/">الأبحاث</a>
         <a href="/docs/ar/">المستندات</a>
         <a href="/docs/ar/faq/">الأسئلة الشائعة</a>
         <a href="/blog/">المدونة</a>
+        <a href="/ambassadors/">السفراء</a>
         <a href="/privacy">سياسة الخصوصية</a>
         <a href="https://github.com/webbrain-one/webbrain/issues" target="_blank" rel="noopener">أبلغ عن خلل</a>
         <a href="https://github.com/webbrain-one/webbrain/blob/main/LICENSE" target="_blank" rel="noopener">رخصة GPL-3.0</a>

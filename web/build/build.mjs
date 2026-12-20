@@ -3,12 +3,25 @@
  * WebBrain marketing-site build.
  *
  * Reads web/build/template.html (the homepage), web/build/websites-template.html,
- * web/build/faq-template.html, and web/build/locales/*.json and writes:
+ * web/build/desktop-template.html, web/build/faq-template.html,
+ * web/build/landing-template.html + landing.json + landing.css,
+ * web/build/use-cases.json + use-cases.css for published demos,
+ * web/build/ambassadors-template.html,
+ * and web/build/locales/*.json and writes:
  *   web/index.html                       the homepage: the browser extension
  *   web/{es,fr,tr,zh,...}/index.html     first, then WebBrain for websites
  *   web/websites/index.html              WebBrain for websites (English)
+ *   web/{ai-browser-agent,automate-chrome-with-ai,local-ai-browser,
+ *        ollama-browser-agent,ai-web-research,web-data-extraction,
+ *        ai-page-summarizer}/index.html   search-intent landing pages, plus
+ *        /<slug>/<locale>/index.html in every other locale (landing.json
+ *        translations in web/build/locales/landing/)
+ *   web/use-cases/<slug>/index.html       video walkthroughs, plus
+ *        /use-cases/<slug>/<locale>/index.html (locales/use-cases/)
+ *   web/desktop/{,es/,fr/,tr/,...}index.html   desktop product chooser
  *   web/docs/faq/index.html
  *   web/docs/{es,fr,tr,zh,...}/faq/index.html
+ *   web/ambassadors/index.html            ambassador program (English)
  *   web/privacy.html                     (footer only; the page is hand-written)
  *   web/sitemap.xml
  *   web/robots.txt
@@ -22,6 +35,8 @@
  *   {{browser_path}}     the browser extension's page: the localized homepage
  *                        ("/" or "/es/"); /browser/ redirects there
  *   {{companion_path}}   the Companion page: "/companion/" or "/companion/es/"
+ *   {{desktop_path}}     localized desktop page: "/desktop/" or "/desktop/es/"
+ *   {{standalone_browser_url}} localized Murshid landing page, with English fallback
  *   {{websites_path}}    "/websites/"
  *   <!-- if websites -->…<!-- else websites -->…<!-- end websites -->
  *                        kept or dropped by WEBSITES_LAUNCHED (site-footer.mjs)
@@ -32,6 +47,7 @@
  *   {{faq_language_routes}} safe locale-to-FAQ route map for the selector
  *   {{faq_jsonld}}       FAQPage schema block generated from faq.* keys
  *   {{plausible_analytics}} shared privacy-friendly analytics partial
+ *   {{feature_tools_styles}} / {{feature_tools}} shared browser tool links
  *   {{site_footer_styles}} / {{site_footer}} the footer every page shares
  *                        (web/build/site-footer.mjs)
  *   {{sites_demo_site_id}} the site the homepage's live demo loads
@@ -49,16 +65,21 @@ import { existsSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { PLAUSIBLE_ANALYTICS } from './plausible.mjs';
+import { FEATURE_TOOLS, FEATURE_TOOLS_STYLES } from './feature-tools.mjs';
+import { withSocialProof } from './social-proof.mjs';
 import {
   BLUESKY_PROFILE_URL,
   HUGGINGFACE_PROFILE_URL,
   MASTODON_PROFILE_URL,
   SITE_FOOTER_STYLES,
+  USE_CASES,
   WEBSITES_LAUNCHED,
   siteFooter,
+  useCaseLinks,
   withSiteFooter,
 } from './site-footer.mjs';
-import { RESEARCH_PATH, renderResearchPages, researchPathFor } from './research.mjs';
+import { renderResearchPages, researchPathFor } from './research.mjs';
+import { renderLandingPages, landingPathFor, ENGLISH_CHROME, LANDING_CHROME_KEYS } from './landing.mjs';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.resolve(__dirname, '..');           // web/
@@ -67,11 +88,22 @@ const LOCALES_DIR = path.join(BUILD_DIR, 'locales');
 // template.html is the homepage, led by the browser extension.
 const TEMPLATE_PATH = path.join(BUILD_DIR, 'template.html');
 const WEBSITES_TEMPLATE_PATH = path.join(BUILD_DIR, 'websites-template.html');
+const DESKTOP_TEMPLATE_PATH = path.join(BUILD_DIR, 'desktop-template.html');
 const FAQ_TEMPLATE_PATH = path.join(BUILD_DIR, 'faq-template.html');
 // Research: web/build/research.json rendered into research-template.html.
 const RESEARCH_TEMPLATE_PATH = path.join(BUILD_DIR, 'research-template.html');
 const RESEARCH_DATA_PATH = path.join(BUILD_DIR, 'research.json');
 const RESEARCH_STYLES_PATH = path.join(BUILD_DIR, 'research.css');
+// Search-intent landing pages: web/build/landing.json rendered into
+// landing-template.html with landing.css.
+const LANDING_TEMPLATE_PATH = path.join(BUILD_DIR, 'landing-template.html');
+const LANDING_DATA_PATH = path.join(BUILD_DIR, 'landing.json');
+const LANDING_STYLES_PATH = path.join(BUILD_DIR, 'landing.css');
+const USE_CASES_STYLES_PATH = path.join(BUILD_DIR, 'use-cases.css');
+// The ambassador program page is English-only; unlike the landing pages it
+// carries its own copy and markup, and just reuses the shared chrome.
+const AMBASSADORS_TEMPLATE_PATH = path.join(BUILD_DIR, 'ambassadors-template.html');
+const RESEARCH_INDEX_STYLES_PATH = path.join(ROOT, 'assets', 'research', 'mosaic.css');
 const SITE_ORIGIN = 'https://webbrain.one';
 const SOCIAL_IMAGE_URL = `${SITE_ORIGIN}/og-image.png`;
 const WEBSITES_PATH = '/websites/';
@@ -85,6 +117,9 @@ const LOGO_IMAGE_URL = `${SITE_ORIGIN}/logo-github.png`;
 // Locale config. The default locale (en) renders to web/index.html;
 // the others render to web/<code>/index.html.
 const LOCALES = JSON.parse(await readFile(new URL('./languages.json', import.meta.url), 'utf8'));
+const DESKTOP_PATH = '/desktop/';
+const STANDALONE_BROWSER_URL = 'https://murshid.one/';
+const STANDALONE_BROWSER_LOCALES = new Set(['ar', 'fa', 'he', 'hi', 'ru', 'tr', 'uk']);
 
 // Keep the website on the same bundled 4:3 flag artwork as the extension
 // language picker. The web build copies only the flags used by web locales.
@@ -130,9 +165,45 @@ const PROVIDER_ICON_FILES = [
   'gemini.svg',
   'deepseek.svg',
   'mistral.svg',
+  'webbrain_cloud.png',
 ];
 const PROVIDER_ICON_SOURCE_DIR = path.resolve(ROOT, '../src/chrome/icons/providers');
 const PROVIDER_ICON_OUTPUT_DIR = path.join(ROOT, 'assets', 'providers');
+
+// The demo scenes share the same extension chrome and keep their own transcript.
+const MOCKUP_PANEL_HEADER = `<div class="sp-header" aria-hidden="true">
+              <div class="sp-tools">
+                <span class="sp-tool"><svg viewBox="0 0 24 24"><use href="#sp-icon-language"/></svg></span>
+                <span class="sp-tool"><svg viewBox="0 0 24 24"><use href="#sp-icon-scale"/></svg></span>
+                <span class="sp-tool"><svg viewBox="0 0 24 24"><use href="#sp-icon-settings"/></svg></span>
+                <span class="sp-tool"><svg viewBox="0 0 24 24"><use href="#sp-icon-expand"/></svg></span>
+              </div>
+              <div class="sp-conversation-tools">
+                <span class="sp-tool"><svg viewBox="0 0 24 24"><use href="#sp-icon-history"/></svg></span>
+                <span class="sp-tool"><svg viewBox="0 0 24 24"><use href="#sp-icon-plus"/></svg></span>
+              </div>
+            </div>`;
+
+function mockupPanelComposer(command) {
+  const typing = command
+    ? `<code class="sp-typing" dir="ltr" style="--chars:${command.length}">${escHtml(command)}</code>`
+    : '';
+  return `<div class="sp-input" aria-hidden="true">
+              <div class="sp-input-box">${typing}
+                <span class="sp-placeholder">{{t:hero.mockup.input_placeholder}}</span>
+                <div class="sp-toolbar">
+                  <span class="sp-tool"><svg viewBox="0 0 24 24"><use href="#sp-icon-attach"/></svg></span>
+                  <span class="sp-model">
+                    <span class="sp-model-icon"><img src="/assets/providers/webbrain_cloud.png" alt="" width="18" height="18"></span>
+                    <svg viewBox="0 0 24 24"><use href="#sp-icon-caret"/></svg>
+                  </span>
+                  <span class="sp-tool sp-permissions"><svg viewBox="0 0 24 24"><use href="#sp-icon-permissions"/></svg></span>
+                  <span class="sp-tool"><svg viewBox="0 0 24 24"><use href="#sp-icon-mic"/></svg></span>
+                  <span class="sp-tool sp-send"><svg viewBox="0 0 24 24"><use href="#sp-icon-send"/></svg></span>
+                </div>
+              </div>
+            </div>`;
+}
 
 async function syncLanguageFlagAssets() {
   const missingFlagLocale = LOCALES.find((locale) => !LANGUAGE_FLAG_CODES[locale.code]);
@@ -281,9 +352,52 @@ function browserPathFor(locale) {
   return homePathFor(locale);
 }
 
-function pageUrlFor(page, locale) {
-  if (page === 'websites') return `${SITE_ORIGIN}${WEBSITES_PATH}`;
+function pageUrlFor(page, locale, slug = null) {
+  if (page === 'websites') return websitesUrlFor(locale);
+  if (page === 'ambassadors') return `${SITE_ORIGIN}/ambassadors/`;
+  if (page === 'desktop') return desktopUrlFor(locale);
+  if (page === 'landing' && slug) return `${SITE_ORIGIN}${landingPathFor(slug, locale.isDefault ? null : locale.code)}`;
+  if (page === 'use-case' && slug) return `${SITE_ORIGIN}${useCasePathFor(slug, locale.isDefault ? null : locale.code)}`;
   return homeUrlFor(locale);
+}
+
+// Localized use-case URL; kept in sync with useCasePathFor in use-cases.mjs
+// (imported lazily there so this module's static imports stay sandbox-safe).
+function useCasePathFor(slug, localeCode = null) {
+  return localeCode && localeCode !== 'en'
+    ? `/use-cases/${slug}/${localeCode}/`
+    : `/use-cases/${slug}`;
+}
+
+function desktopPathFor(locale) {
+  return locale.isDefault ? DESKTOP_PATH : `${DESKTOP_PATH}${locale.code}/`;
+}
+
+function desktopUrlFor(locale) {
+  return `${SITE_ORIGIN}${desktopPathFor(locale)}`;
+}
+
+// WebBrain for websites is localized into English plus WEBSITES_LANGS; other
+// locales keep linking to the English page (no localized page exists yet).
+const WEBSITES_LANGS = ['tr', 'fr', 'zh'];
+
+function websitesHasLocalizedPage(locale) {
+  return locale.isDefault || WEBSITES_LANGS.includes(locale.code);
+}
+
+function websitesPathFor(locale) {
+  if (!websitesHasLocalizedPage(locale)) return WEBSITES_PATH;
+  return locale.isDefault ? WEBSITES_PATH : `${WEBSITES_PATH}${locale.code}/`;
+}
+
+function websitesUrlFor(locale) {
+  return `${SITE_ORIGIN}${websitesPathFor(locale)}`;
+}
+
+function standaloneBrowserUrlFor(locale) {
+  return STANDALONE_BROWSER_LOCALES.has(locale.code)
+    ? `${STANDALONE_BROWSER_URL}${locale.code}/`
+    : STANDALONE_BROWSER_URL;
 }
 
 // The desktop Companion app's page exists in every site language.
@@ -303,7 +417,7 @@ function faqUrlFor(locale) {
 const TRANSLATED_DOCS_LANGS = ['zh', 'hi', 'fr', 'es', 'de', 'ar', 'tr', 'nl', 'id', 'tl'];
 const TRANSLATED_DOCS = Object.fromEntries(TRANSLATED_DOCS_LANGS.map((code) => [code, `/docs/${code}/`]));
 // Guide pages that exist in every translated set.
-const TRANSLATED_DOCS_PAGES = ['', 'settings/', 'providers/', 'easy-cli-proxy/', 'safety/', 'apocalypse-mode/', 'formats/', 'mcp/', 'lm-studio/', 'ollama/'];
+const TRANSLATED_DOCS_PAGES = ['', 'settings/', 'providers/', 'easy-cli-proxy/', 'safety/', 'apocalypse-mode/', 'formats/', 'mcp/', 'lm-studio/', 'ollama/', 'shortcuts/'];
 
 function docsPathFor(locale) {
   return TRANSLATED_DOCS[locale.code] || '/docs/';
@@ -321,23 +435,35 @@ function validateFooterLanguageOrder() {
   }
 }
 
-function siteFooterFor(dict, locale, page) {
-  // The homepage exists in every language, so its footer also lists the
-  // other languages for visitors without JS.
-  const languagePathFor = page === 'home' ? homePathFor : null;
+function siteFooterFor(dict, locale, page, slug = null) {
+  const languagePathFor = { home: homePathFor, desktop: desktopPathFor }[page];
   const languages = languagePathFor
     ? FOOTER_LANGUAGE_ORDER.map((code) => {
         const target = LOCALES.find((l) => l.code === code);
         return { code, label: target.label, href: languagePathFor(target) };
       })
-    : [];
+    : (page === 'landing' && slug)
+      ? FOOTER_LANGUAGE_ORDER.map((code) => {
+          const target = LOCALES.find((l) => l.code === code);
+          return { code, label: target.label, href: landingPathFor(slug, target.isDefault ? null : target.code) };
+        })
+      : (page === 'use-case' && slug)
+        ? FOOTER_LANGUAGE_ORDER.map((code) => {
+            const target = LOCALES.find((l) => l.code === code);
+            const p = useCasePathFor(slug, target.isDefault ? null : target.code);
+            return { code, label: target.label, href: p.endsWith('/') ? p : `${p}/` };
+          })
+        : [];
   return siteFooter(dict, {
     browserPath: browserPathFor(locale),
-    websitesPath: WEBSITES_LAUNCHED ? WEBSITES_PATH : null,
+    websitesPath: WEBSITES_LAUNCHED ? websitesPathFor(locale) : null,
     companionPath: companionPathFor(locale),
+    // Every page's footer points at the Desktop chooser, in the page's language.
+    desktopPath: desktopPathFor(locale),
     docsPath: docsPathFor(locale),
     faqPath: faqPathFor(locale),
     languages,
+    locale: locale.code,
   });
 }
 
@@ -366,9 +492,24 @@ function homeTitleSize(dict) {
   return headlineWidth(`${dict[`home.title_line1${suffix}`] || ''} ${dict[`home.title_line2${suffix}`] || ''}`) > 45 ? 'long' : 'short';
 }
 
-function hreflangBlockFor(page) {
-  // The websites page is English-only, so it has no alternates to announce.
-  if (page === 'websites' || page === 'research') return '';
+function hreflangBlockFor(page, slug = null) {
+  // WebBrain for websites is localized into English plus WEBSITES_LANGS; only
+  // those alternates exist. Research and ambassador pages stay English-only;
+  // landing and use-case pages exist in every locale under /<slug>/<locale>/.
+  if (page === 'websites') {
+    const langs = LOCALES.filter((l) => l.isDefault || WEBSITES_LANGS.includes(l.code));
+    const links = langs.map((l) => `  <link rel="alternate" hreflang="${l.code}" href="${websitesUrlFor(l)}">`);
+    const xDefault = `  <link rel="alternate" hreflang="x-default" href="${websitesUrlFor(LOCALES[0])}">`;
+    return [...links, xDefault].join('\n');
+  }
+  if (page === 'landing' && slug) {
+    return buildHreflangBlock((l) => `${SITE_ORIGIN}${landingPathFor(slug, l.isDefault ? null : l.code)}`);
+  }
+  if (page === 'use-case' && slug) {
+    return buildHreflangBlock((l) => `${SITE_ORIGIN}${useCasePathFor(slug, l.isDefault ? null : l.code)}`);
+  }
+  if (page === 'research' || page === 'ambassadors') return '';
+  if (page === 'desktop') return buildHreflangBlock(desktopUrlFor);
   return buildHreflangBlock(homeUrlFor);
 }
 
@@ -388,6 +529,48 @@ function faqKeysForGroup(group) {
   return FAQ_KEYS.filter((base) => FAQ_CATEGORY[base] === group);
 }
 
+// The WebBrain-vs-AI-agent-frameworks comparison table, rebuilt from the shared
+// compare.* locale keys so it can live inside the FAQ answer instead of the
+// homepage. The WebBrain column is highlighted on the rows where it is the
+// differentiator, exactly as the homepage table did.
+function buildFaqCompareTable(dict) {
+  const cell = (key) => escHtml(dict[key] || '');
+  const rows = [
+    ['compare.row.what_is_it', 'compare.cell.extension_end_user', 'compare.cell.framework_sdk', true],
+    ['compare.row.target_user', 'compare.cell.anyone', 'compare.cell.developers', true],
+    ['compare.row.install', 'compare.cell.one_click', 'compare.cell.python_docker', true],
+    ['compare.row.ui', 'compare.cell.builtin_panel', 'compare.cell.no_ui', true],
+    ['compare.row.browser_control', 'compare.cell.content_script_lightweight', 'compare.cell.cdp_full', false],
+    ['compare.row.multi_tab', 'compare.cell.per_tab_chats', 'compare.cell.programmable_multitab', false],
+    ['compare.row.headless', 'compare.cell.headless_no', 'compare.cell.headless_yes', false],
+    ['compare.row.extensibility', 'compare.cell.custom_providers', 'compare.cell.python_sdk', false],
+    ['compare.row.best_for', 'compare.cell.daily_ai', 'compare.cell.scraping_testing', true],
+  ];
+  const body = rows
+    .map(([aspect, webbrain, frameworks, highlight]) => (
+      `            <tr><td>${cell(aspect)}</td><td${highlight ? ' class="highlight"' : ''}>${cell(webbrain)}</td><td>${cell(frameworks)}</td></tr>`
+    ))
+    .join('\n');
+  return `
+        <div class="faq-compare">
+          <h4 class="faq-compare-heading">${dict['compare.vs_frameworks.heading_html'] || ''}</h4>
+          <div class="compare-table-wrap">
+            <table class="compare-table">
+              <thead>
+                <tr>
+                  <th>${cell('compare.col_aspect')}</th>
+                  <th class="highlight">${cell('compare.col_webbrain')}</th>
+                  <th>${cell('compare.col_frameworks')}</th>
+                </tr>
+              </thead>
+              <tbody>
+${body}
+              </tbody>
+            </table>
+          </div>
+        </div>`;
+}
+
 function answerHtml(value) {
   const html = String(value || '').trim();
   return /^<p(?:\s|>)/i.test(html) ? html : `<p>${html}</p>`;
@@ -398,9 +581,12 @@ function buildFaqSections(dict) {
     const items = faqKeysForGroup(group);
     const questions = items.map((base) => {
       const id = faqAnchorFor(base);
+      // The "vs. AI agent frameworks" answer carries the comparison table that
+      // used to sit on the homepage; build it from the shared compare.* keys.
+      const table = base === 'faq.vs_frameworks' ? buildFaqCompareTable(dict) : '';
       return `      <details class="faq-question" id="${id}" data-faq-item>
         <summary><span>${escHtml(dict[`${base}.q`])}</span><span class="faq-question-mark" aria-hidden="true"></span></summary>
-        <div class="faq-answer">${answerHtml(dict[`${base}.a_html`])}</div>
+        <div class="faq-answer">${answerHtml(dict[`${base}.a_html`])}${table}</div>
       </details>`;
     }).join('\n');
     return `    <section class="faq-topic" id="topic-${group}" data-faq-topic>
@@ -428,6 +614,21 @@ function buildFaqLanguageOptions(activeLocale) {
 function buildFaqLanguageRoutes() {
   return serializeScriptJson(Object.fromEntries(
     LOCALES.map((locale) => [locale.code, faqPathFor(locale)]),
+  ));
+}
+
+// The Desktop page's top language picker: options + a JS route map. Without
+// scripting the footer's <a href> language list (already rendered by the shared
+// footer) is revealed instead, so the picker is progressive enhancement.
+function buildDesktopLanguageOptions(activeLocale) {
+  return LOCALES.map((locale) => (
+    `<option value="${locale.code}"${locale.code === activeLocale.code ? ' selected' : ''}>${escHtml(locale.label)}</option>`
+  )).join('');
+}
+
+function buildDesktopLanguageRoutes() {
+  return serializeScriptJson(Object.fromEntries(
+    LOCALES.map((locale) => [locale.code, desktopPathFor(locale)]),
   ));
 }
 
@@ -633,12 +834,118 @@ function applyLaunchBlocks(html, launched = WEBSITES_LAUNCHED) {
   return html.replace(WEBSITES_BLOCK_RE, (_, on, off = '') => (launched ? on : off));
 }
 
-function applyTemplate(template, dict, locale, page = 'home') {
+// The footer lists every guide. Only these demos have localized homepage
+// copy and a wide cover illustration in addition to the video poster.
+const FEATURED_CASES = [
+  { key: 'news', slug: 'trace-news-sources', site: 'The Guardian' },
+  { key: 'hotel', slug: 'check-hotel-cancellation-rules', site: 'Travelodge' },
+  { key: 'study', slug: 'make-flashcards-from-wikipedia', site: 'Wikipedia' },
+  { key: 'patent', slug: 'read-patent-claims', site: 'Google Patents' },
+];
+
+function buildInteractiveCases(locale) {
+  const guides = useCaseLinks(locale.code).filter(link => link.sites);
+  return guides.map(({ title, href, sites }) => `
+    <li><a href="${escHtml(href)}">
+      <strong>${escHtml(title)}</strong>
+      <span dir="auto">${escHtml(sites)}</span>
+      <svg viewBox="0 0 20 20" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m8 5 5 5-5 5"/></svg>
+    </a></li>`).join('');
+}
+
+function buildUseCasesSection() {
+  const slides = [];
+  const picks = [];
+  for (const { key, slug, site } of FEATURED_CASES) {
+    const demo = USE_CASES.find(item => item.slug === slug);
+    if (!demo) throw new Error(`Missing featured use case: ${slug}`);
+    const duration = `${Math.floor(demo.duration / 60)}:${String(demo.duration % 60).padStart(2, '0')}`;
+    const title = `{{t:home.usecases.${key}.title}}`;
+    const asset = `/assets/use-cases/${slug}`;
+    const current = slides.length === 0;
+    slides.push(`
+      <article class="case-slide case-${key}" id="case-${key}" aria-labelledby="case-${key}-title"${current ? '' : ' inert'}>
+        <img class="case-cover" loading="lazy" src="${asset}.webp" alt="">
+        <div class="case-copy">
+          <span class="case-source" lang="en" dir="ltr">${escHtml(site)}</span>
+          <h3 id="case-${key}-title">${title}</h3>
+          <p>{{t:home.usecases.${key}.desc}}</p>
+          <div class="case-actions">
+            <a class="case-play" href="${asset}.mp4" aria-haspopup="dialog" aria-controls="home-video-dialog">
+              <svg viewBox="0 0 20 20" width="18" height="18" fill="currentColor" aria-hidden="true"><path d="M4 3.5a1.5 1.5 0 0 1 2.25-1.3l11 6.5a1.5 1.5 0 0 1 0 2.6l-11 6.5A1.5 1.5 0 0 1 4 16.5z"/></svg>
+              {{t:home.usecases.watch}} <span>${duration}</span>
+            </a>
+            <a class="case-steps" href="/use-cases/${slug}/" hreflang="en">
+              {{t:home.usecases.steps}}
+              <svg viewBox="0 0 20 20" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m8 5 5 5-5 5"/></svg>
+            </a>
+          </div>
+        </div>
+      </article>`);
+    picks.push(`
+      <button class="case-pick" type="button" aria-controls="case-${key}" aria-label="${title}" aria-current="${current}">
+        <img loading="lazy" src="${asset}.webp" alt="">
+      </button>`);
+  }
+  return `<div class="case-slides" aria-live="polite">${slides.join('')}
+    </div>
+    <div class="case-picks" role="group" aria-label="{{t:hero.mockup.scene_nav_aria}}" hidden>${picks.join('')}
+    </div>`;
+}
+
+// The /websites/ page language switcher: a dropdown listing only the languages
+// that have a localized websites page (English plus WEBSITES_LANGS).
+const WEBSITES_LANG_LABELS = { en: 'English', tr: 'Türkçe', fr: 'Français', zh: '中文' };
+function buildWebsitesLangSwitch(locale) {
+  const langs = LOCALES.filter((l) => websitesHasLocalizedPage(l));
+  if (langs.length < 2) return '';
+  const current = langs.find((l) => l.code === locale.code) || langs[0];
+  const items = langs
+    .map((l) => `<a href="${websitesPathFor(l)}" lang="${l.code}"${l.code === current.code ? ' aria-current="true"' : ''}>${escHtml(WEBSITES_LANG_LABELS[l.code] || l.code)}</a>`)
+    .join('');
+  return `<details class="wb-lang-switch">
+      <summary class="wb-lang-switch-btn" aria-label="{{t:nav.language_aria}}" title="{{t:nav.language_aria}}">
+        <svg viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><path d="M0 2a2 2 0 0 1 2-2h7a2 2 0 0 1 2 2v3h3a2 2 0 0 1 2 2v7a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2v-3H2a2 2 0 0 1-2-2zm2-1a1 1 0 0 0-1 1v7a1 1 0 0 0 1 1h7a1 1 0 0 0 1-1V2a1 1 0 0 0-1-1z"/></svg>
+        <span>${escHtml((current.code || 'en').toUpperCase())}</span>
+        <svg class="wb-lang-switch-caret" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="6 9 12 15 18 9"/></svg>
+      </summary>
+      <div class="wb-lang-switch-menu">${items}</div>
+    </details>`;
+}
+
+// The landing / use-case page header language switcher: a dropdown linking the
+// same page in every site language (all exist). Native labels keep it readable;
+// the button shows the current language.
+function buildLandingLangSwitch(locale, page, slug) {
+  if (!slug) return '';
+  const hrefFor = (l) => {
+    const p = page === 'use-case'
+      ? useCasePathFor(slug, l.isDefault ? null : l.code)
+      : landingPathFor(slug, l.isDefault ? null : l.code);
+    return p.endsWith('/') ? p : `${p}/`;
+  };
+  const items = LOCALES.map((l) =>
+    `<a href="${hrefFor(l)}" lang="${l.code}"${l.dir === 'rtl' ? ' dir="rtl"' : ''}${l.code === locale.code ? ' aria-current="true"' : ''}>${escHtml(l.label)}</a>`,
+  ).join('');
+  return `<details class="wb-lang-switch">
+      <summary class="wb-lang-switch-btn" aria-label="{{t:nav.language_aria}}" title="{{t:nav.language_aria}}">
+        <svg viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><path d="M0 2a2 2 0 0 1 2-2h7a2 2 0 0 1 2 2v3h3a2 2 0 0 1 2 2v7a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2v-3H2a2 2 0 0 1-2-2zm2-1a1 1 0 0 0-1 1v7a1 1 0 0 0 1 1h7a1 1 0 0 0 1-1V2a1 1 0 0 0-1-1z"/></svg>
+        <span>${escHtml(locale.label)}</span>
+        <svg class="wb-lang-switch-caret" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="6 9 12 15 18 9"/></svg>
+      </summary>
+      <div class="wb-lang-switch-menu">${items}</div>
+    </details>`;
+}
+
+function applyTemplate(template, dict, locale, page = 'home', pageSlug = null) {
   const canonical = homeUrlFor(locale);
   const docsUrl = docsPathFor(locale);
 
   // Build-time placeholders first (they're fixed per locale, not per key).
-  let out = applyLaunchBlocks(template)
+  let out = withSocialProof(applyLaunchBlocks(template))
+    .replace(/\{\{desktop_path\}\}/g, desktopPathFor(locale))
+    .replace(/\{\{standalone_browser_url\}\}/g, standaloneBrowserUrlFor(locale))
+    .replace(/\{\{companion_screenshot_locale\}\}/g, locale.code === 'tr' ? 'tr' : 'en')
     .replace(/\{\{locale_code\}\}/g, locale.code)
     .replace(/\{\{locale_code_upper\}\}/g, locale.code.toUpperCase())
     .replace(/\{\{locale_flag_code\}\}/g, LANGUAGE_FLAG_CODES[locale.code])
@@ -646,13 +953,22 @@ function applyTemplate(template, dict, locale, page = 'home') {
     .replace(/\{\{locale_bcp47\}\}/g, locale.bcp47)
     .replace(/\{\{locale_dir\}\}/g, locale.dir || 'ltr')
     .replace(/\{\{locale_home_url\}\}/g, canonical)
-    .replace(/\{\{page_url\}\}/g, pageUrlFor(page, locale))
+    .replace(/\{\{page_url\}\}/g, pageUrlFor(page, locale, pageSlug))
     .replace(/\{\{browser_path\}\}/g, browserPathFor(locale))
     .replace(/\{\{companion_path\}\}/g, companionPathFor(locale))
-    .replace(/\{\{websites_path\}\}/g, WEBSITES_PATH)
+    .replace(/\{\{websites_path\}\}/g, websitesPathFor(locale))
     .replace(/\{\{sites_dashboard_url\}\}/g, SITES_DASHBOARD_URL)
     .replace(/\{\{sites_demo_site_id\}\}/g, SITES_DEMO_SITE_ID)
+    .replace(/\{\{mockup_panel_header\}\}/g, () => MOCKUP_PANEL_HEADER)
+    .replace(/\{\{mockup_panel_composer(?::(\/[a-z -]+))?\}\}/g, (_, command) => mockupPanelComposer(command))
     .replace(/\{\{home_title_size\}\}/g, homeTitleSize(dict))
+    .replace(/\{\{use_cases_section\}\}/g, buildUseCasesSection)
+    .replace(/\{\{interactive_cases\}\}/g, () => buildInteractiveCases(locale))
+    .replace(/\{\{feature_tools_styles\}\}/g, () => FEATURE_TOOLS_STYLES)
+    .replace(/\{\{feature_tools\}\}/g, () => FEATURE_TOOLS)
+    .replace(/\{\{tool_path:([\w-]+)\}\}/g, (_, toolSlug) => landingPathFor(toolSlug, locale.isDefault ? null : locale.code))
+    .replace(/\{\{websites_lang_switch\}\}/g, () => buildWebsitesLangSwitch(locale))
+    .replace(/\{\{landing_lang_switch\}\}/g, () => buildLandingLangSwitch(locale, page, pageSlug))
     .replace(/\{\{docs_url\}\}/g, docsUrl)
     .replace(/\{\{docs_language_label\}\}/g, TRANSLATED_DOCS[locale.code]
       ? (LOCALES.find((l) => l.code === locale.code)?.label || locale.code.toUpperCase())
@@ -661,11 +977,13 @@ function applyTemplate(template, dict, locale, page = 'home') {
     .replace(/\{\{faq_canonical\}\}/g, faqUrlFor(locale))
     .replace(/\{\{plausible_analytics\}\}/g, PLAUSIBLE_ANALYTICS)
     .replace(/\{\{site_footer_styles\}\}/g, () => SITE_FOOTER_STYLES)
-    .replace(/\{\{site_footer\}\}/g, () => siteFooterFor(dict, locale, page))
-    .replace(/\{\{hreflang_links\}\}/g, () => hreflangBlockFor(page))
+    .replace(/\{\{site_footer\}\}/g, () => siteFooterFor(dict, locale, page, pageSlug))
+    .replace(/\{\{hreflang_links\}\}/g, () => hreflangBlockFor(page, pageSlug))
     .replace(/\{\{faq_hreflang_links\}\}/g, buildFaqHreflangBlock())
     .replace(/\{\{faq_language_options\}\}/g, buildFaqLanguageOptions(locale))
     .replace(/\{\{faq_language_routes\}\}/g, () => buildFaqLanguageRoutes())
+    .replace(/\{\{desktop_language_options\}\}/g, buildDesktopLanguageOptions(locale))
+    .replace(/\{\{desktop_language_routes\}\}/g, () => buildDesktopLanguageRoutes())
     .replace(/\{\{faq_sidebar_links\}\}/g, buildFaqSidebarLinks(dict))
     .replace(/\{\{faq_sections\}\}/g, buildFaqSections(dict))
     .replace(/\{\{faq_jsonld\}\}/g, () => buildFaqJsonLd(dict, locale.bcp47))
@@ -700,23 +1018,151 @@ function applyTemplate(template, dict, locale, page = 'home') {
   return { html: out, missing };
 }
 
+// Identifiers, brand names, URLs and numbers are shared; comparison copy is
+// translated in every locale file under locales/landing/.
+const LANDING_NON_TRANSLATABLE = new Set(['slug', 'featuredGuide', 'offlineGuide', 'relatedSlugs',
+  'id', 'product', 'featureTools', 'chromeOnly', 'relatedGroup', 'type', 'src', 'poster', 'width', 'height', 'href']);
+const USE_CASE_NON_TRANSLATABLE = new Set(['pr', 'slug', 'sourceUrl', 'date', 'duration']);
+
+/**
+ * Merges a locale's landing/use-case data over the English data, requiring a
+ * non-empty translation for every translatable string (same contract as the
+ * Desktop keys in main()). Non-translatable fields always come from English.
+ */
+function mergeLocalizedData(enValue, localizedValue, nonTranslatable, localeCode, at) {
+  if (typeof enValue === 'string') {
+    if (typeof localizedValue !== 'string' || !localizedValue.trim()) {
+      throw new Error(`[${localeCode}] missing translation at ${at}`);
+    }
+    return localizedValue;
+  }
+  if (Array.isArray(enValue)) {
+    if (!Array.isArray(localizedValue) || localizedValue.length !== enValue.length) {
+      throw new Error(`[${localeCode}] translation at ${at} must have ${enValue.length} items`);
+    }
+    return enValue.map((item, i) => mergeLocalizedData(item, localizedValue[i], nonTranslatable, localeCode, `${at}[${i}]`));
+  }
+  if (enValue && typeof enValue === 'object') {
+    if (!localizedValue || typeof localizedValue !== 'object') {
+      throw new Error(`[${localeCode}] missing translation at ${at}`);
+    }
+    const out = {};
+    for (const [key, value] of Object.entries(enValue)) {
+      out[key] = nonTranslatable.has(key)
+        ? value
+        : mergeLocalizedData(value, localizedValue[key], nonTranslatable, localeCode, `${at}.${key}`);
+    }
+    return out;
+  }
+  return enValue;
+}
+
+function assertUseCaseAssets() {
+  const assets = path.join(ROOT, 'assets', 'use-cases');
+  for (const { slug } of USE_CASES) {
+    const featured = FEATURED_CASES.some(item => item.slug === slug);
+    const files = [`en/${slug}.mp4`, `${slug}.jpg`];
+    if (featured) files.push(`${slug}.mp4`, `${slug}.webp`);
+    for (const name of files) {
+      const file = path.join(assets, name);
+      if (!existsSync(file)) throw new Error(`Missing use case asset: ${file}`);
+    }
+  }
+}
+
+async function renderUseCasesForLocale(template, pagesData, styles, chrome, locale) {
+  if (!pagesData.length) return [];
+  const { renderUseCases } = await import('./use-cases.mjs');
+  // The web edits and their spoken transcripts are independent of the YouTube archive.
+  const narrations = new Map(pagesData.map(({ slug, transcript }) => [slug, {
+    transcript, disclosure: chrome.uc_disclosure,
+  }]));
+  return renderUseCases(template, pagesData, styles, {
+    origin: SITE_ORIGIN, serializeScriptJson, narrations,
+    localeCode: locale.code, localeBcp47: locale.bcp47, chrome,
+  });
+}
+
+function sitemapVideo(video) {
+  if (!video) return '';
+  const seconds = /^PT(\d+)S$/.exec(video.duration)?.[1];
+  return [
+    '    <video:video>',
+    `      <video:thumbnail_loc>${escHtml(video.thumbnailUrl)}</video:thumbnail_loc>`,
+    `      <video:title>${escHtml(video.name)}</video:title>`,
+    `      <video:description>${escHtml(video.description)}</video:description>`,
+    `      <video:content_loc>${escHtml(video.contentUrl)}</video:content_loc>`,
+    ...(seconds ? [`      <video:duration>${seconds}</video:duration>`] : []),
+    `      <video:publication_date>${escHtml(video.uploadDate)}</video:publication_date>`,
+    '    </video:video>',
+  ].join('\n') + '\n';
+}
+
 async function main() {
   const template = await readFile(TEMPLATE_PATH, 'utf8');
   const websitesTemplate = await readFile(WEBSITES_TEMPLATE_PATH, 'utf8');
+  const desktopTemplate = await readFile(DESKTOP_TEMPLATE_PATH, 'utf8');
+  const desktopKeys = ['nav.desktop', ...Array.from(desktopTemplate.matchAll(/\{\{t:([\w.]+)\}\}/g), ([, key]) => key)];
+  const websitesKeys = Array.from(websitesTemplate.matchAll(/\{\{t(?:-html)?:([\w.]+)\}\}/g), ([, key]) => key);
   const faqTemplate = await readFile(FAQ_TEMPLATE_PATH, 'utf8');
   const researchTemplate = await readFile(RESEARCH_TEMPLATE_PATH, 'utf8');
   const researchData = JSON.parse(await readFile(RESEARCH_DATA_PATH, 'utf8'));
   const researchStyles = await readFile(RESEARCH_STYLES_PATH, 'utf8');
+  const researchIndexStyles = await readFile(RESEARCH_INDEX_STYLES_PATH, 'utf8');
+  const researchPages = renderResearchPages(researchTemplate, researchData, {
+    origin: SITE_ORIGIN,
+    styles: researchStyles,
+    indexStyles: researchIndexStyles,
+  });
+  const landingTemplate = await readFile(LANDING_TEMPLATE_PATH, 'utf8');
+  const landingData = JSON.parse(await readFile(LANDING_DATA_PATH, 'utf8'));
+  const landingStyles = await readFile(LANDING_STYLES_PATH, 'utf8');
+  const comparisonStyles = await readFile(path.join(BUILD_DIR, 'comparisons.css'), 'utf8');
+  const exampleStyles = await readFile(path.join(BUILD_DIR, 'landing-examples.css'), 'utf8');
+  const useCasesStyles = await readFile(USE_CASES_STYLES_PATH, 'utf8');
+  assertUseCaseAssets();
+  // Landing + use-case translations: one JSON file per locale under
+  // locales/landing/ and locales/use-cases/, merged over the English data and
+  // fully validated before anything is written.
+  const landingByLocale = {};
+  const useCasesByLocale = {};
+  const chromeByLocale = {};
+  for (const locale of LOCALES) {
+    if (locale.isDefault) {
+      landingByLocale[locale.code] = landingData;
+      useCasesByLocale[locale.code] = USE_CASES;
+      chromeByLocale[locale.code] = ENGLISH_CHROME;
+      continue;
+    }
+    const landingFile = JSON.parse(await readFile(path.join(LOCALES_DIR, 'landing', `${locale.code}.json`), 'utf8'));
+    const chrome = { ...ENGLISH_CHROME, ...(landingFile.chrome || {}) };
+    const missingChrome = LANDING_CHROME_KEYS.filter((key) => typeof (landingFile.chrome || {})[key] !== 'string' || !(landingFile.chrome || {})[key].trim());
+    if (missingChrome.length) {
+      throw new Error(`[${locale.code}] missing landing chrome strings: ${missingChrome.join(', ')}`);
+    }
+    chromeByLocale[locale.code] = chrome;
+    landingByLocale[locale.code] = mergeLocalizedData(landingData, landingFile, LANDING_NON_TRANSLATABLE, locale.code, 'landing');
+    const useCaseFile = JSON.parse(await readFile(path.join(LOCALES_DIR, 'use-cases', `${locale.code}.json`), 'utf8'));
+    useCasesByLocale[locale.code] = mergeLocalizedData(USE_CASES, useCaseFile, USE_CASE_NON_TRANSLATABLE, locale.code, 'use-cases');
+  }
+  const englishLocale = LOCALES[0];
+  const englishUseCasePages = await renderUseCasesForLocale(landingTemplate, USE_CASES, useCasesStyles, ENGLISH_CHROME, englishLocale);
+  const apocalypseContent = await readFile(path.join(BUILD_DIR, 'apocalypse.html'), 'utf8');
+  const apocalypseStyles = await readFile(path.join(BUILD_DIR, 'apocalypse.css'), 'utf8');
+  const ambassadorsTemplate = await readFile(AMBASSADORS_TEMPLATE_PATH, 'utf8');
   validateFaqRegistry();
   validateFooterLanguageOrder();
   await syncLanguageFlagAssets();
   await syncProviderIconAssets();
   // Keep the published Companion download page in sync with the standalone app.
-  await cp(path.join(ROOT, '..', 'webbrain-systray', 'web'), path.join(ROOT, 'companion'), {
+  await cp(path.join(ROOT, '..', 'apps', 'webbrain-systray', 'web'), path.join(ROOT, 'companion'), {
     recursive: true,
     force: true,
     filter: (source) => !['build.py', 'README.md', 'tools', 'locales', '__pycache__'].includes(path.basename(source)),
   });
+  await mkdir(path.join(ROOT, 'desktop'), { recursive: true });
+  await cp(path.join(ROOT, '..', 'apps', 'murshid', 'web', 'art', 'screenshot', 'murshid-webbrain-1x.webp'),
+    path.join(ROOT, 'desktop', 'murshid.webp'));
 
   // Load English first so others can fall back for missing keys.
   const en = JSON.parse(await readFile(path.join(LOCALES_DIR, 'en.json'), 'utf8'));
@@ -727,6 +1173,16 @@ async function main() {
       ? en
       : JSON.parse(await readFile(path.join(LOCALES_DIR, `${locale.code}.json`), 'utf8'));
     validateFaqLocale(raw, locale.code);
+    const missingDesktopKeys = desktopKeys.filter((key) => typeof raw[key] !== 'string' || !raw[key].trim());
+    if (missingDesktopKeys.length) {
+      throw new Error(`[${locale.code}] missing Desktop translations: ${missingDesktopKeys.join(', ')}`);
+    }
+    if (WEBSITES_LANGS.includes(locale.code)) {
+      const missingWebsitesKeys = websitesKeys.filter((key) => typeof raw[key] !== 'string' || !raw[key].trim());
+      if (missingWebsitesKeys.length) {
+        throw new Error(`[${locale.code}] missing websites translations: ${missingWebsitesKeys.join(', ')}`);
+      }
+    }
 
     let dict = raw;
     if (!locale.isDefault) {
@@ -752,21 +1208,61 @@ async function main() {
     const localeDir = locale.isDefault ? ROOT : path.join(ROOT, locale.code);
     const pages = [
       { page: 'home', source: template, outPath: path.join(localeDir, 'index.html') },
+      { page: 'desktop', source: desktopTemplate, outPath: path.join(ROOT, desktopPathFor(locale), 'index.html') },
     ];
-    // WebBrain for websites launches in English only.
+    // WebBrain for websites is localized into English plus WEBSITES_LANGS.
+    if (locale.isDefault || WEBSITES_LANGS.includes(locale.code)) {
+      pages.push({ page: 'websites', source: websitesTemplate, outPath: path.join(ROOT, websitesPathFor(locale), 'index.html') });
+    }
+    // Search-intent landing pages and video walkthroughs, in this locale.
+    const localeChrome = chromeByLocale[locale.code];
+    const localizedUseCasePages = await renderUseCasesForLocale(
+      landingTemplate, useCasesByLocale[locale.code], useCasesStyles, localeChrome, locale,
+    );
+    const localizedLandingPages = renderLandingPages(landingTemplate, landingByLocale[locale.code], landingStyles, {
+      origin: SITE_ORIGIN,
+      useCasePages: localizedUseCasePages,
+      apocalypse: { content: apocalypseContent, styles: apocalypseStyles },
+      localeCode: locale.code,
+      localeBcp47: locale.bcp47,
+      chrome: localeChrome,
+      comparisonStyles,
+      exampleStyles,
+    });
+    for (const landing of localizedLandingPages) {
+      pages.push({
+        page: 'landing',
+        slug: landing.slug,
+        source: landing.html,
+        outPath: path.join(ROOT, landing.path.replace(/^\//, ''), 'index.html'),
+      });
+    }
+    for (const useCase of localizedUseCasePages) {
+      pages.push({
+        page: 'use-case',
+        slug: useCase.slug,
+        source: useCase.html,
+        outPath: path.join(ROOT, 'use-cases', useCase.slug, ...(locale.isDefault ? [] : [locale.code]), 'index.html'),
+      });
+    }
     if (locale.isDefault) {
-      pages.push({ page: 'websites', source: websitesTemplate, outPath: path.join(ROOT, 'websites', 'index.html') });
-      // Research is English-only too: the mosaic plus one page per research line.
-      for (const research of renderResearchPages(researchTemplate, researchData, { origin: SITE_ORIGIN, styles: researchStyles })) {
+      // Research is English-only.
+      for (const research of researchPages) {
         pages.push({
           page: 'research',
           source: research.html,
           outPath: path.join(ROOT, researchPathFor(research.slug).replace(/^\//, ''), 'index.html'),
         });
       }
+      // The ambassador program page is English-only.
+      pages.push({
+        page: 'ambassadors',
+        source: ambassadorsTemplate,
+        outPath: path.join(ROOT, 'ambassadors', 'index.html'),
+      });
     }
-    for (const { page, source, outPath } of pages) {
-      const { html, missing } = applyTemplate(source, dict, locale, page);
+    for (const { page, slug, source, outPath } of pages) {
+      const { html, missing } = applyTemplate(source, dict, locale, page, slug ?? null);
       if (missing.size) {
         totalMissing += missing.size;
         console.warn(`[${locale.code}/${page}] ${missing.size} missing keys:`, [...missing].slice(0, 10).join(', '), missing.size > 10 ? '…' : '');
@@ -791,7 +1287,7 @@ async function main() {
   // other page's.
   const privacyPath = path.join(ROOT, 'privacy.html');
   const privacy = await readFile(privacyPath, 'utf8');
-  const privacyWithFooter = withSiteFooter(privacy, en);
+  const privacyWithFooter = withSiteFooter(privacy, en, { desktopPath: DESKTOP_PATH });
   if (privacyWithFooter !== privacy) {
     await writeFile(privacyPath, privacyWithFooter, 'utf8');
     console.log('✓ updated privacy.html footer');
@@ -801,13 +1297,27 @@ async function main() {
   // public utility, blog, and user-doc pages.
   const sitemapUrls = [
     ...LOCALES.map((l) => ({ loc: homeUrlFor(l), alternates: 'home' })),
-    ...(WEBSITES_LAUNCHED ? [{ loc: `${SITE_ORIGIN}${WEBSITES_PATH}` }] : []),
-    { loc: `${SITE_ORIGIN}${RESEARCH_PATH}` },
-    ...researchData.projects.map((project) => ({ loc: `${SITE_ORIGIN}${researchPathFor(project.slug)}` })),
+    ...LOCALES.map((l) => ({ loc: desktopUrlFor(l), alternates: 'desktop' })),
+    ...(WEBSITES_LAUNCHED
+      ? LOCALES.filter((l) => l.isDefault || WEBSITES_LANGS.includes(l.code)).map((l) => ({ loc: websitesUrlFor(l), alternates: 'websites' }))
+      : []),
+    ...landingData.pages.flatMap(({ slug }) => LOCALES.map((l) => ({
+      loc: `${SITE_ORIGIN}${landingPathFor(slug, l.isDefault ? null : l.code)}`,
+      alternates: 'landing',
+      slug,
+    }))),
+    ...USE_CASES.flatMap(({ slug }) => LOCALES.map((l) => ({
+      loc: `${SITE_ORIGIN}${useCasePathFor(slug, l.isDefault ? null : l.code)}`,
+      alternates: 'use-case',
+      slug,
+      ...(l.isDefault ? { video: englishUseCasePages.find((p) => p.slug === slug)?.video } : {}),
+    }))),
+    ...researchPages.map(({ slug }) => ({ loc: `${SITE_ORIGIN}${researchPathFor(slug)}` })),
     ...LOCALES.map((l) => ({ loc: faqUrlFor(l), alternates: 'faq' })),
     { loc: `${SITE_ORIGIN}/privacy` },
     { loc: `${SITE_ORIGIN}/subscribe/` },
     { loc: `${SITE_ORIGIN}/blog/` },
+    { loc: `${SITE_ORIGIN}/ambassadors/` },
     { loc: `${SITE_ORIGIN}/docs/` },
     { loc: `${SITE_ORIGIN}/docs/settings/` },
     { loc: `${SITE_ORIGIN}/docs/captcha/` },
@@ -817,9 +1327,14 @@ async function main() {
     { loc: `${SITE_ORIGIN}/docs/safety/` },
     { loc: `${SITE_ORIGIN}/docs/apocalypse-mode/` },
     { loc: `${SITE_ORIGIN}/docs/formats/` },
+    { loc: `${SITE_ORIGIN}/docs/google-workspace/` },
     { loc: `${SITE_ORIGIN}/docs/mcp/` },
+    { loc: `${SITE_ORIGIN}/docs/deepseek-harness/` },
+    { loc: `${SITE_ORIGIN}/docs/coding-agents/` },
+    { loc: `${SITE_ORIGIN}/docs/omarchy/` },
     { loc: `${SITE_ORIGIN}/docs/lm-studio/` },
     { loc: `${SITE_ORIGIN}/docs/ollama/` },
+    { loc: `${SITE_ORIGIN}/docs/shortcuts/` },
     // Every translated guide set: the same page list under /docs/<code>/.
     ...TRANSLATED_DOCS_LANGS.flatMap((code) => TRANSLATED_DOCS_PAGES.map((page) => ({
       loc: `${SITE_ORIGIN}/docs/${code}/${page}`,
@@ -829,22 +1344,31 @@ async function main() {
   const sitemap = [
     '<?xml version="1.0" encoding="UTF-8"?>',
     '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9"',
+    ...(englishUseCasePages.length ? ['        xmlns:video="http://www.google.com/schemas/sitemap-video/1.1"'] : []),
     '        xmlns:xhtml="http://www.w3.org/1999/xhtml">',
     ...sitemapUrls.map((u) => {
-      const alternateUrlFor = u.alternates === 'faq'
-        ? faqUrlFor
-        : homeUrlFor;
+      const alternateUrlFor = {
+        desktop: desktopUrlFor,
+        faq: faqUrlFor,
+        home: homeUrlFor,
+        websites: websitesUrlFor,
+        landing: (l) => `${SITE_ORIGIN}${landingPathFor(u.slug, l.isDefault ? null : l.code)}`,
+        'use-case': (l) => `${SITE_ORIGIN}${useCasePathFor(u.slug, l.isDefault ? null : l.code)}`,
+      }[u.alternates];
+      const alternateLocales = u.alternates === 'websites'
+        ? LOCALES.filter((l) => l.isDefault || WEBSITES_LANGS.includes(l.code))
+        : LOCALES;
       const alts = u.alternates === 'easy-cli-proxy'
         ? ['en', ...TRANSLATED_DOCS_LANGS]
             .map((code) => `    <xhtml:link rel="alternate" hreflang="${code}" href="${SITE_ORIGIN}/docs/${code === 'en' ? '' : `${code}/`}easy-cli-proxy/"/>`)
             .concat([`    <xhtml:link rel="alternate" hreflang="x-default" href="${SITE_ORIGIN}/docs/easy-cli-proxy/"/>`])
             .join('\n') + '\n'
         : u.alternates
-          ? LOCALES.map(
+          ? alternateLocales.map(
               (l) => `    <xhtml:link rel="alternate" hreflang="${l.code}" href="${alternateUrlFor(l)}"/>`,
             ).concat([`    <xhtml:link rel="alternate" hreflang="x-default" href="${alternateUrlFor(LOCALES[0])}"/>`]).join('\n') + '\n'
           : '';
-      return `  <url>\n    <loc>${u.loc}</loc>\n${alts}  </url>`;
+      return `  <url>\n    <loc>${u.loc}</loc>\n${alts}${sitemapVideo(u.video)}  </url>`;
     }),
     '</urlset>',
   ].join('\n');

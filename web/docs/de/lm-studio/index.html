@@ -7,7 +7,7 @@
   <meta name="description" content="Installieren Sie das WebBrain Web Tools-Plugin in LM Studio, lesen Sie öffentliche URLs mit lokalen Modellen und delegieren Sie Aufgaben optional an Ihren angemeldeten Chromium-Browser.">
   <link rel="canonical" href="https://webbrain.one/docs/de/lm-studio/"><link rel="alternate" hreflang="en" href="https://webbrain.one/docs/lm-studio/"><link rel="alternate" hreflang="hi" href="https://webbrain.one/docs/hi/lm-studio/"><link rel="alternate" hreflang="zh" href="https://webbrain.one/docs/zh/lm-studio/"><link rel="alternate" hreflang="ar" href="https://webbrain.one/docs/ar/lm-studio/"><link rel="alternate" hreflang="nl" href="https://webbrain.one/docs/nl/lm-studio/"><link rel="alternate" hreflang="tl" href="https://webbrain.one/docs/tl/lm-studio/"><link rel="alternate" hreflang="fr" href="https://webbrain.one/docs/fr/lm-studio/"><link rel="alternate" hreflang="de" href="https://webbrain.one/docs/de/lm-studio/"><link rel="alternate" hreflang="id" href="https://webbrain.one/docs/id/lm-studio/"><link rel="alternate" hreflang="es" href="https://webbrain.one/docs/es/lm-studio/"><link rel="alternate" hreflang="tr" href="https://webbrain.one/docs/tr/lm-studio/"><link rel="alternate" hreflang="x-default" href="https://webbrain.one/docs/lm-studio/"><link rel="icon" href="/favicon.png">
   <script>try{document.documentElement.dataset.theme=localStorage.getItem('webbrain-theme')||'dark'}catch(_){}</script>
-  <link rel="stylesheet" href="/docs/assets/docs.css?v=20261107">
+  <link rel="stylesheet" href="/docs/assets/docs.css?v=20261213">
   <!-- Plausible analytics: start -->
   <!-- Privacy-friendly analytics by Plausible -->
   <script async src="https://157.230.3.9.sslip.io/js/pa-omp0F7DsOXM4sGKR50l7S.js"></script>
@@ -47,6 +47,35 @@
     .wb-footer-copy { margin: 0; }
     .wb-footer-copy a { color: var(--wb-footer-text); font-weight: 650; text-decoration: none; }
     .wb-footer-links { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 18px; }
+    /* "Use cases" drop-up: a footer link that opens the list of use-case pages. */
+    .wb-footer-usecases { position: relative; }
+    .wb-footer-usecases > summary {
+      list-style: none; cursor: pointer; color: var(--wb-footer-dim); font-weight: 600;
+      display: inline-flex; align-items: center; gap: 6px;
+    }
+    .wb-footer-usecases > summary::-webkit-details-marker { display: none; }
+    .wb-footer-usecases > summary:hover { color: var(--wb-footer-text); }
+    .wb-footer-usecases-caret { font-size: 10px; opacity: 0.7; }
+    .wb-footer-usecases[open] .wb-footer-usecases-caret { transform: rotate(180deg); }
+    .wb-footer-usecases-list {
+      position: absolute; bottom: calc(100% + 8px); inset-inline-start: 0; z-index: 20;
+      display: grid; width: 324px; max-height: 60vh; overflow-y: auto;
+      padding: 6px; border: 1px solid var(--wb-footer-line); border-radius: 12px;
+      background: var(--wb-footer-bg, var(--bg-card, #111827)); box-shadow: 0 10px 30px rgba(0,0,0,0.28);
+    }
+    /* Pages that define neither --wb-footer-bg nor --bg-card (e.g. the light
+       Desktop chooser) still need a light drop-up behind light-mode text. */
+    :root[data-theme="light"] .wb-footer-usecases-list {
+      background: var(--wb-footer-bg, var(--bg-card, #ffffff));
+    }
+    .wb-footer .wb-footer-usecases-list a {
+      padding: 7px 10px; border-radius: 7px; color: var(--wb-footer-text); font-size: 13px;
+    }
+    .wb-footer-usecases-list a:hover { background: var(--wb-footer-line); }
+    @media (max-width: 640px) {
+      .wb-footer-usecases[open] { flex-basis: 100%; }
+      .wb-footer-usecases-list { position: static; margin-top: 8px; width: auto; }
+    }
     .wb-footer-social { display: flex; align-items: center; gap: 8px; }
     .wb-footer-links a { color: var(--wb-footer-dim); font-weight: 600; text-decoration: none; }
     .wb-footer a:hover { color: var(--wb-footer-text); text-decoration: none; }
@@ -68,7 +97,7 @@
   <header class="site-header"><div class="header-inner"><a class="brand" href="/"><img src="/logo-github.png" alt=""><span>WebBrain</span><span class="brand-docs">Benutzerhandbuch</span></a><nav class="top-nav" aria-label="Hauptnavigation"><a href="/">Startseite</a><a href="/docs/de/" aria-current="page">Dokumentation</a><a href="/blog/">Blog</a><a href="https://github.com/webbrain-one/webbrain">GitHub</a></nav><div class="header-tools"><label class="lang-switch"><select data-docs-language aria-label="Sprache wechseln"><option value="/docs/lm-studio/">English</option><option value="/docs/hi/lm-studio/">हिन्दी</option><option value="/docs/zh/lm-studio/">中文</option><option value="/docs/ar/lm-studio/">العربية</option><option value="/docs/nl/lm-studio/">Nederlands</option><option value="/docs/tl/lm-studio/">Filipino</option><option value="/docs/fr/lm-studio/">Français</option><option value="/docs/de/lm-studio/" selected>Deutsch</option><option value="/docs/id/lm-studio/">Bahasa Indonesia</option><option value="/docs/es/lm-studio/">Español</option><option value="/docs/tr/lm-studio/">Türkçe</option></select></label><button class="icon-button" type="button" data-theme-toggle aria-label="Thema wechseln">☀</button><button class="sidebar-toggle" type="button" data-sidebar-toggle aria-expanded="false" aria-label="Dokumentationsmenü öffnen">☰</button></div></div></header>
 
   <div class="docs-shell">
-    <aside class="docs-sidebar" aria-label="Dokumentationsverzeichnis"><div class="sidebar-group"><div class="sidebar-label">Hier beginnen</div><nav><a href="/docs/de/">Überblick</a><a href="/docs/de/faq/">FAQ</a></nav></div><div class="sidebar-group"><div class="sidebar-label">WebBrain verwenden</div><nav><a href="/docs/de/settings/">Einstellungen erklärt</a><a href="/docs/de/providers/">Anbieter und Modelle</a><a href="/companion/">WebBrain Companion</a><a href="/docs/de/safety/">Modi, Sicherheit und Datenschutz</a><a href="/docs/de/formats/">Exporte und Workflows</a><a href="/docs/de/lm-studio/" aria-current="page">LM Studio-Plugin</a><a href="/docs/de/ollama/">Ollama</a></nav></div><div class="sidebar-group"><div class="sidebar-label">LM Studio-Quellcode</div><nav><a href="https://lmstudio.ai/webbrain/web-tools">Hub-Eintrag ↗</a><a href="https://github.com/webbrain-one/webbrain/tree/main/lmstudio-plugin">Plugin-Paket ↗</a><a href="https://lmstudio.ai/docs/typescript/plugins">LM Studio-Plugin-Dokumentation ↗</a></nav></div><div class="sidebar-group"><div class="sidebar-label">Community</div><nav><a href="https://discord.gg/cgC325ssfw">Discord-Support</a></nav></div></aside>
+    <aside class="docs-sidebar" aria-label="Dokumentationsverzeichnis"><div class="sidebar-group"><div class="sidebar-label">Hier beginnen</div><nav><a href="/docs/de/">Überblick</a><a href="/docs/de/faq/">FAQ</a></nav></div><div class="sidebar-group"><div class="sidebar-label">WebBrain verwenden</div><nav><a href="/docs/de/settings/">Einstellungen erklärt</a><a href="/docs/de/shortcuts/">Tastenkürzel</a><a href="/docs/de/providers/">Anbieter und Modelle</a><a href="/companion/">WebBrain Companion</a><a href="/docs/de/safety/">Modi, Sicherheit und Datenschutz</a><a href="/docs/de/formats/">Exporte und Workflows</a><a href="/docs/de/lm-studio/" aria-current="page">LM Studio-Plugin</a><a href="/docs/de/ollama/">Ollama</a></nav></div><div class="sidebar-group"><div class="sidebar-label">LM Studio-Quellcode</div><nav><a href="https://lmstudio.ai/webbrain/web-tools">Hub-Eintrag ↗</a><a href="https://github.com/webbrain-one/webbrain/tree/main/integrations/lmstudio-plugin">Plugin-Paket ↗</a><a href="https://lmstudio.ai/docs/typescript/plugins">LM Studio-Plugin-Dokumentation ↗</a></nav></div><div class="sidebar-group"><div class="sidebar-label">Community</div><nav><a href="https://discord.gg/cgC325ssfw">Discord-Support</a></nav></div></aside>
 
     <main class="doc-main" id="main">
       <div class="breadcrumb"><a href="/docs/de/">Dokumentation</a> / LM Studio-Plugin</div>
@@ -90,7 +119,7 @@ lms dev --install</code></pre><p>Siehe die <a href="https://lmstudio.ai/docs/cli
 
       <section class="doc-section" id="lifecycle"><h2>Laufende Browser-Durchläufe fortsetzen lassen</h2><p><code>browser_task</code> wartet auf ein Ergebnis, aber sein Timeout bricht die in der Erweiterung laufende Arbeit nicht ab. Bewahren Sie die zurückgegebene <code>runId</code> auf und verwenden Sie das zum Status passende Wiederherstellungswerkzeug.</p><div class="status-strip" aria-label="Status der LM Studio-Browser-Aufgaben"><div class="status-item"><code>running</code><span>Mit browser_status abfragen</span></div><div class="status-item waiting"><code>needs_user_input</code><span>Nachfragen, dann browser_respond nutzen</span></div><div class="status-item done"><code>completed</code><span>Ergebnis liegt vor</span></div><div class="status-item"><code>failed</code><span>Fehler und Nachweise ansehen</span></div><div class="status-item"><code>aborted</code><span>Gestoppt; frühere Aktionen bleiben wirksam</span></div></div><ul><li>Starten Sie nach einem Timeout keinen doppelten <code>browser_task</code>; fragen Sie den bestehenden Durchlauf ab.</li><li>Erfinden Sie niemals eine Antwort auf eine Rückfrage von WebBrain. Fragen Sie den Nutzer und leiten Sie seine Antwort wortwörtlich weiter.</li><li><code>browser_abort</code> stoppt künftige Schritte. Ein übermitteltes Formular, eine gesendete Nachricht oder eine andere abgeschlossene Aktion kann es nicht rückgängig machen.</li></ul></section>
 
-      <section class="doc-section" id="security"><h2>Die beiden Vertrauensbereiche klar trennen</h2><ul><li><strong>Öffentliches HTTP läuft im lokalen Plugin-Prozess.</strong><code>fetch_url</code> kann Methoden, Header und Bodies senden, fordern Sie eine Änderung also nur beabsichtigt an.</li><li><strong>Private Netzwerkziele sind standardmäßig blockiert.</strong>Loopback, RFC1918, Link-Local, Cloud-Metadaten und übliche Intranet-Hostnamen werden abgelehnt. Für localhost oder Ihr LAN aktivieren Sie <strong>Allow private network access</strong> in den Plugin-Einstellungen in LM Studio, nur in einem Chat, der es braucht. Das Modell kann es nicht selbst aktivieren, und selbst wenn aktiv, bleiben Cloud-Metadaten-Endpunkte blockiert.</li><li><strong>Weiterleitungen werden erneut geprüft.</strong>Das Plugin validiert jedes Ziel und entfernt glaubwürdigungsähnliche Header, wenn eine Weiterleitung die Origin wechselt.</li><li><strong>Der Browser-Listener bleibt auf Loopback.</strong>Leiten Sie Port <code>17375</code> niemals weiter und proxyen Sie ihn nicht. Der Handshake der Erweiterung identifiziert den Client, ist aber keine Authentifizierung mit geteiltem Geheimnis; betrachten Sie lokale Software als vertrauenswürdig.</li><li><strong>Der Ask-Modus ist die Standardwahl.</strong>Nutzen Sie Act nur, wenn das gewünschte Ergebnis eine sichtbare Browser-Interaktion erfordert, und behalten Sie die Kontrolle, um unerwartetes Verhalten zu stoppen.</li><li><strong>Das LM Studio-Modell sieht Werkzeug-Ergebnisse.</strong>Ein Browser-Durchlauf sendet zudem den Aufgabenkontext über den in WebBrain konfigurierten aktiven Anbieter. Wählen Sie die Grenzen beider Modelle mit Bedacht.</li></ul><p>Für Details auf Implementierungsebene, einschließlich der Frage, wie jede Verbindung an die geprüfte Adresse geheftet wird, lesen Sie die <a href="https://github.com/webbrain-one/webbrain/blob/main/lmstudio-plugin/README.md#safety-notes">Sicherheitshinweise</a> des Plugins.</p></section>
+      <section class="doc-section" id="security"><h2>Die beiden Vertrauensbereiche klar trennen</h2><ul><li><strong>Öffentliches HTTP läuft im lokalen Plugin-Prozess.</strong><code>fetch_url</code> kann Methoden, Header und Bodies senden, fordern Sie eine Änderung also nur beabsichtigt an.</li><li><strong>Private Netzwerkziele sind standardmäßig blockiert.</strong>Loopback, RFC1918, Link-Local, Cloud-Metadaten und übliche Intranet-Hostnamen werden abgelehnt. Für localhost oder Ihr LAN aktivieren Sie <strong>Allow private network access</strong> in den Plugin-Einstellungen in LM Studio, nur in einem Chat, der es braucht. Das Modell kann es nicht selbst aktivieren, und selbst wenn aktiv, bleiben Cloud-Metadaten-Endpunkte blockiert.</li><li><strong>Weiterleitungen werden erneut geprüft.</strong>Das Plugin validiert jedes Ziel und entfernt glaubwürdigungsähnliche Header, wenn eine Weiterleitung die Origin wechselt.</li><li><strong>Der Browser-Listener bleibt auf Loopback.</strong>Leiten Sie Port <code>17375</code> niemals weiter und proxyen Sie ihn nicht. Der Handshake der Erweiterung identifiziert den Client, ist aber keine Authentifizierung mit geteiltem Geheimnis; betrachten Sie lokale Software als vertrauenswürdig.</li><li><strong>Der Ask-Modus ist die Standardwahl.</strong>Nutzen Sie Act nur, wenn das gewünschte Ergebnis eine sichtbare Browser-Interaktion erfordert, und behalten Sie die Kontrolle, um unerwartetes Verhalten zu stoppen.</li><li><strong>Das LM Studio-Modell sieht Werkzeug-Ergebnisse.</strong>Ein Browser-Durchlauf sendet zudem den Aufgabenkontext über den in WebBrain konfigurierten aktiven Anbieter. Wählen Sie die Grenzen beider Modelle mit Bedacht.</li></ul><p>Für Details auf Implementierungsebene, einschließlich der Frage, wie jede Verbindung an die geprüfte Adresse geheftet wird, lesen Sie die <a href="https://github.com/webbrain-one/webbrain/blob/main/integrations/lmstudio-plugin/README.md#safety-notes">Sicherheitshinweise</a> des Plugins.</p></section>
 
       <section class="doc-section" id="troubleshooting"><h2>Fehlersuche nach Symptom</h2><div class="table-wrap"><table><thead><tr><th>Symptom</th><th>Übliche Bedeutung</th><th>Lösung</th></tr></thead><tbody><tr><td>Die Werkzeuge erscheinen nicht</td><td>Das Plugin ist für diesen Chat nicht aktiviert, oder das gewählte Modell kann keine Werkzeuge aufrufen.</td><td>Aktivieren Sie <strong>webbrain/web-tools</strong> neben dem Chat-Eingabefeld und wählen Sie ein toolfähiges Modell.</td></tr><tr><td><code>browser_status</code> meldet getrennt</td><td>Das Plugin ist verfügbar, aber die WebBrain-Erweiterung hat sich noch nicht verbunden.</td><td>Verwenden Sie Chromium, aktivieren Sie die Cloud-Brücke und geben Sie exakt <code>ws://127.0.0.1:17375/extension</code> ein.</td></tr><tr><td>Der Listener kann nicht starten oder meldet einen Adresskonflikt</td><td>Eine andere Plugin-Instanz oder ein anderer Prozess belegt bereits Port <code>17375</code>.</td><td>Schließen Sie die doppelte Instanz und laden Sie das Plugin neu. Prüfen Sie zuerst mit <code>lsof -nP -iTCP:17375 -sTCP:LISTEN</code>.</td></tr><tr><td>Eine öffentliche Seite ist leer</td><td>Die Seite rendert mit JavaScript oder verbirgt den Inhalt hinter einer Anmeldung.</td><td>Wenn <code>spaSuspected</code> true ist, verbinden Sie die Erweiterung und nutzen Sie <code>browser_task</code>.</td></tr><tr><td>Die Aufgabe läuft in den Timeout, aber der Browser macht weiter</td><td>Das Zeitbudget ist aufgebraucht, der WebBrain-Durchlauf wurde aber nicht abgebrochen.</td><td>Rufen Sie <code>browser_status</code> mit der zurückgegebenen <code>runId</code> auf, oder <code>browser_abort</code>, wenn Sie stoppen möchten.</td></tr><tr><td>Firefox verbindet sich nie</td><td>Firefox hat keine Laufzeitumgebung für Offscreen-Dokument-Brücken.</td><td>Verwenden Sie für Browser-Werkzeuge einen Chromium-Browser. Die beiden öffentlichen HTTP-Werkzeuge sind ohne Erweiterung nutzbar.</td></tr><tr><td>MCP oder WebBrain Cloud sind getrennt</td><td>Die LM Studio-URL hat das einzige Brückenziel der Erweiterung ersetzt.</td><td>Wechseln Sie die Einstellungen nach Abschluss zurück auf Port <code>17374</code> (MCP) oder <code>17373</code> (WebBrain Cloud).</td></tr></tbody></table></div></section>
 
@@ -112,12 +141,31 @@ lms dev --install</code></pre><p>Siehe die <a href="https://lmstudio.ai/docs/cli
     <div class="wb-footer-row">
       <div class="wb-footer-links">
         <a href="/de/">Browser-Erweiterung</a>
+      <details class="wb-footer-usecases">
+        <summary>Anwendungsfälle<span class="wb-footer-usecases-caret" aria-hidden="true">▴</span></summary>
+        <div class="wb-footer-usecases-list">
+          <a href="/support-email-actions/de/" lang="de" dir="auto">So setzt du die Anleitung aus einer Support-Mail um</a>
+          <a href="/ai-coupon-finder/de/" lang="de" dir="auto">Gutscheincodes mit einem Klick finden</a>
+          <a href="/ai-grocery-shopping/de/" lang="de" dir="auto">Von der Rezeptidee zum Warenkorb</a>
+          <a href="/use-cases/summarize-python-packages/de/" lang="de" dir="auto">Fassen Sie ein Python-Paket auf PyPI zusammen</a>
+          <a href="/use-cases/make-flashcards-from-wikipedia/de/" lang="de" dir="auto">Erstellen Sie Karteikarten aus einem Wikipedia-Artikel</a>
+          <a href="/use-cases/summarize-court-opinions/de/" lang="de" dir="auto">Fassen Sie eine Gerichtsentscheidung auf Justia zusammen</a>
+          <a href="/use-cases/read-sec-filings/de/" lang="de" dir="auto">Prüfen Sie den Netto-Umsatz in einer 10-K-Einreichung auf SEC EDGAR</a>
+          <a href="/use-cases/summarize-pubchem-compounds/de/" lang="de" dir="auto">Fassen Sie eine PubChem-Verbindung zusammen</a>
+          <a href="/use-cases/read-patent-claims/de/" lang="de" dir="auto">Lesen Sie Patentansprüche in einfacher Sprache</a>
+          <a href="/use-cases/extract-job-requirements/de/" lang="de" dir="auto">Extrahieren Sie Gehalt und Stellenanforderungen</a>
+          <a href="/use-cases/summarize-property-listings/de/" lang="de" dir="auto">Fassen Sie ein Immobilieninserat zusammen</a>
+          <a href="/use-cases/trace-news-sources/de/" lang="de" dir="auto">Verfolgen Sie eine Nachrichtengeschichte bis zu ihrer Quelle</a>
+          <a href="/use-cases/check-hotel-cancellation-rules/de/" lang="de" dir="auto">Prüfen Sie Hotel-Stornoregeln</a>
+        </div>
+      </details>
         <a href="/websites/">Für Websites</a>
-        <a href="/companion/de/">Desktop-Companion</a>
+        <a href="/desktop/de/">Desktop</a>
         <a href="/research/">Forschung</a>
         <a href="/docs/de/">Dokumentation</a>
         <a href="/docs/de/faq/">FAQ</a>
         <a href="/blog/">Blog</a>
+        <a href="/ambassadors/">Botschafter</a>
         <a href="/privacy">Datenschutzrichtlinie</a>
         <a href="https://github.com/webbrain-one/webbrain/issues" target="_blank" rel="noopener">Fehler melden</a>
         <a href="https://github.com/webbrain-one/webbrain/blob/main/LICENSE" target="_blank" rel="noopener">GPL-3.0-Lizenz</a>

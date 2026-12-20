@@ -10,6 +10,13 @@ import { withoutFixedChoiceAnswers } from './semantic-decision-stub.mjs';
 import { cdpClient } from '../src/chrome/src/cdp/cdp-client.js';
 
 const PAGE = 'https://owned.example.test/form';
+// A stored training frame is the captured frame itself, so the fake scene frame
+// has to be encodable exactly like a real capture is.
+const storedFrame = (width, height) => ({
+  width, height,
+  getContext: () => ({ drawImage() {}, getImageData: (_x, _y, w, h) => ({ data: new Uint8ClampedArray(w * h * 4), width: w, height: h }) }),
+  convertToBlob: async ({ type }) => new Blob([Buffer.from('UklGRh4AAABXRUJQVlA4TBEAAAAvAAAAAAfQ//73v/+BiOh/AAA=', 'base64')], { type }),
+});
 const area = { get: async () => ({}), set: async () => {}, remove: async () => {} };
 const api = {
   storage: { local: area, session: area, onChanged: { addListener() {} } },
@@ -66,6 +73,59 @@ function createScene({ cssWidth = 1440, cssHeight = 900, devicePixelRatio = 2 } 
 for (const build of (process.env.VISION_BUILDS || 'chrome,firefox').split(',')) {
   const { Agent } = await import(`../src/${build}/src/agent/agent.js`);
 
+  test(`${build}: stability measures changed cells globally and per-target while keeping margin, scaling, and stale-screen checks`, async () => {
+    const width = 960; const height = 480;
+    const blank = () => new Uint8ClampedArray(width * height * 4).fill(255);
+    const seen = blank(); const sparse = blank();
+    for (let y = 0; y < height; y += 48) for (let x = 0; x < 720; x += 48) {
+      for (let dy = 0; dy < 6; dy++) for (let dx = 0; dx < 6; dx++) {
+        const i = ((y + dy) * width + x + dx) * 4;
+        sparse[i] = sparse[i + 1] = sparse[i + 2] = 0;
+      }
+    }
+    const { diffFrames, pointTouchesRegions, pointTouchesChangedCells } = await import(`../src/${build}/src/agent/vision-diff.js`);
+    const d = diffFrames(seen, sparse, width, height);
+    assert.ok(d.regionAreaRatio > 0.6, `merged patch covers ${d.regionAreaRatio}`);
+    assert.ok(d.changedRatio < 0.2, `changed cells cover ${d.changedRatio}`);
+    // (124, 124) sits in the 32px unchanged gap between changed cells at 96..112 and 144..160:
+    // the merged crop region covers it, but the nearest changed cell is 12px away at x/y=112 or 144.
+    // (125, 125) is 13px from [96,112] and 19px from [144,160], so outside the 12px cell margin.
+    assert.equal(pointTouchesRegions({ x: 125, y: 125 }, d.regions, 12), true, 'merged crop box covers unchanged gap');
+    assert.equal(pointTouchesChangedCells({ x: 125, y: 125 }, d, 12), false, 'changed-cell check spares unchanged gap');
+    const agent = Object.create(Agent.prototype);
+    const session = { keyframe: { url: PAGE, width, height }, seenPixels: seen, cssToKeyframe: (x, y) => ({ x, y }) };
+    let frame = { probe: { url: PAGE }, size: { width, height }, raster: { pixels: sparse } };
+    agent._visionRunState = () => ({ active: true });
+    agent._visionSessions = new Map([[1, session]]);
+    agent._visionCaptureFrame = async () => frame;
+    const check = point => agent._visionStabilityBlock(1, point);
+    assert.equal(await check({ x: 900, y: 240 }), null, 'a distant point is not rejected by patch area');
+    assert.equal(await check({ x: 125, y: 125 }), null, 'an unchanged target inside a bridged crop gap is not rejected');
+    assert.match((await check({ x: 124, y: 104 })).error, /changed near/, 'a point exactly 12px from changed cell [96..112, 96..112] is refused');
+    assert.equal(await check({ x: 124.01, y: 104 }), null, 'a point 12.01px from the changed cell is accepted');
+    assert.match((await check({ x: 100, y: 100 })).error, /changed near/, 'a point inside a changed cell is refused');
+    assert.match((await check([{ x: 125, y: 125, label: "the drag's start point" }, { x: 100, y: 100, label: "the drag's end point" }])).error, /drag's end point/);
+    assert.match((await check([{ x: 100, y: 100, label: "the drag's start point" }, { x: 125, y: 125, label: "the drag's end point" }])).error, /drag's start point/);
+    // CSS-to-keyframe scaling (e.g. CSS viewport 1920x960 downscaled 2x to 960x480 keyframe)
+    // maps CSS coordinates into keyframe space before applying the 12-image-px margin.
+    session.cssToKeyframe = (x, y) => ({ x: x / 2, y: y / 2 });
+    assert.equal(await check({ x: 250, y: 250 }), null, 'CSS (250,250) -> keyframe (125,125) in unchanged gap is accepted');
+    assert.match((await check({ x: 248, y: 208 })).error, /changed near/, 'CSS (248,208) -> keyframe (124,104) at 12px margin is refused');
+    session.cssToKeyframe = (x, y) => ({ x, y });
+    frame = { ...frame, raster: { pixels: new Uint8ClampedArray(seen.length) } };
+    assert.match((await check({ x: 900, y: 240 })).error, /most of the screen changed/);
+    frame = { ...frame, raster: { pixels: new Uint8ClampedArray(1) } };
+    assert.match((await check({ x: 900, y: 240 })).error, /most of the screen changed/, 'incomparable frames fail closed');
+    frame = { ...frame, probe: { url: 'https://elsewhere.test/' } };
+    assert.match((await check({ x: 900, y: 240 })).error, /page navigated/);
+    frame = { ...frame, probe: { url: PAGE }, size: { width: width - 1, height } };
+    assert.match((await check({ x: 900, y: 240 })).error, /viewport changed/);
+    agent._visionCaptureFrame = async () => { throw new Error('capture failed'); };
+    assert.match((await check({ x: 900, y: 240 })).error, /could not re-check/);
+    assert.equal(session.forceKeyframe, true);
+    assert.equal(session.observationFailed, true);
+  });
+
   function runAgent(next, { visionMode = 'auto', provider = VISION, scene = createScene(), maxSteps = 8, onDispatch = null } = {}) {
     const requests = [];
     const scripted = {
@@ -99,7 +159,7 @@ for (const build of (process.env.VISION_BUILDS || 'chrome,firefox').split(',')) 
       // Platform layer: the fake scene instead of CDP / captureTab.
       _visionPlatformProbe: async () => ({ cssWidth: scene.cssWidth, cssHeight: scene.cssHeight, scrollX: scene.scrollX, scrollY: scene.scrollY, devicePixelRatio: scene.devicePixelRatio, url: scene.url }),
       _visionPlatformCapture: async (_tab, options) => { scene.captures++; return `fake:${JSON.stringify(options.cssRegion || null)}`; },
-      _visionRasterize: async (_dataUrl, width, height) => ({ canvas: { width, height }, pixels: scene.render(width, height), width, height, sourceWidth: width * scene.devicePixelRatio, sourceHeight: height * scene.devicePixelRatio }),
+      _visionRasterize: async (_dataUrl, width, height) => ({ canvas: storedFrame(width, height), pixels: scene.render(width, height), width, height, sourceWidth: width * scene.devicePixelRatio, sourceHeight: height * scene.devicePixelRatio }),
       _visionEncodeRegion: async (canvas, region, options) => {
         const w = region ? region.width : canvas.width; const h = region ? region.height : canvas.height;
         return { dataUrl: `data:${options.mimeType};base64,${Buffer.from(`${w}x${h}`).toString('base64')}`, mimeType: options.mimeType, bytes: w * h, width: w, height: h };
@@ -132,8 +192,412 @@ for (const build of (process.env.VISION_BUILDS || 'chrome,firefox').split(',')) 
   const imageCount = message => (Array.isArray(message.content) ? message.content.filter(block => block.type === 'image_url').length : 0);
   const textOf = message => (Array.isArray(message.content) ? message.content.filter(block => block.type === 'text').map(block => block.text).join('\n') : String(message.content || ''));
 
+  test(build + ': comparison frames skip training scans but retain redaction, retries and stability checks', async () => {
+    const { agent, scene } = runAgent(() => assert.fail('No model request is needed'));
+    const tab = nextTab++, inspections = [];
+    await agent._claimRunEntry(tab, 'interactive');
+    try {
+      agent._runModeOverrides.set(tab, 'act');
+      agent.visualHelpEnabled = true;
+      agent.screenshotRedaction = true;
+      let redactions = 0, retries = 0;
+      const capture = agent._visionPlatformCapture;
+      agent._visionPlatformCapture = (id, options) => {
+        inspections.push(!!options.withScan);
+        return capture(id, options);
+      };
+      agent._redactScreenshotDataUrl = async (_id, url, { outcome }) => {
+        outcome.status = ++redactions === 2 ? 'scan_unavailable' : 'no_regions';
+        return url;
+      };
+      agent._visionTabLoading = async () => true;
+      agent._visionAwaitRedactionScan = async () => { retries++; };
+      await agent._visionEnsureKeyframe(tab, [], () => {});
+      assert.equal(await agent._visionScreenUnchanged(tab), true);
+      assert.equal(retries, 1);
+      scene.rects.push({ x: 80, y: 80, w: 64, h: 64, color: [0, 0, 0] });
+      const block = await agent._visionStabilityBlock(tab, { x: 100, y: 100 });
+      assert.equal(block?.visionScreenChanged, true);
+      const zoom = await agent._executeVisionTool(tab, 'zoom', { x: 80, y: 80, width: 160, height: 160 },
+        { _vision: { needsStabilityCheck: true } });
+      assert.equal(zoom.success, true);
+      // Keyframe, page comparison + retry, stability, zoom baseline and crop.
+      assert.deepEqual(inspections, [true, false, false, false, false, false]);
+      assert.equal(redactions, inspections.length);
+    } finally { agent._releaseRunEntry(tab); }
+  });
+
+  for (const kind of ['keyframe', 'patch', 'zoom']) {
+    test(`${build}: a ${kind} still encoding when the screen is retired cannot publish old pixels`, async () => {
+      const { agent, scene } = runAgent(() => assert.fail('No model request is needed'));
+      const tab = nextTab++, messages = [];
+      await agent._claimRunEntry(tab, 'interactive');
+      try {
+        agent._runModeOverrides.set(tab, 'act');
+        await agent._visionEnsureKeyframe(tab, messages, () => {});
+        const session = agent._visionSessions.get(tab), oldId = session.keyframe.id;
+        const encoding = Promise.withResolvers(), release = Promise.withResolvers();
+        const encode = agent._visionEncodeRegion;
+        const staleImage = 'data:image/png;base64,c3RhbGU=';
+        let attempts = 0;
+        agent._visionEncodeRegion = async (...args) => {
+          const encoded = await encode(...args);
+          if (++attempts === 1) {
+            encoding.resolve(args[1]);
+            await release.promise;
+            return { ...encoded, dataUrl: staleImage };
+          }
+          return encoded;
+        };
+        messages.length = 0;
+        scene.rects.push({ x: 600, y: 500, w: 56, h: 56, color: [32, 32, 32] });
+        if (kind === 'keyframe') session.forceKeyframe = true;
+        const publishing = kind === 'zoom'
+          ? agent._executeVisionTool(tab, 'zoom', { x: 80, y: 80, width: 160, height: 160 })
+          : agent._visionObserveAfterBatch(tab, messages, () => {}, { force: true });
+        const region = await Promise.race([encoding.promise, publishing.then(() => assert.fail('No encode started'))]);
+        assert.equal(!!region, kind === 'patch', 'Exercise the actual encoding branch');
+        if (kind === 'patch') {
+          agent._queuePageFeedback(tab, { source: 'unknown', kind: 'resize', frameId: 0 });
+        } else {
+          agent.observePageNavigation({ tabId: tab, frameId: 0, documentId: 'replacement', url: scene.url }, 'committed');
+        }
+        assert.equal(session.keyframe, null);
+        assert.equal(session.images.has(oldId), false);
+        release.resolve();
+        const result = await publishing;
+        assert.ok(!JSON.stringify(messages).includes(staleImage));
+        assert.ok(!JSON.stringify(session.latestDecisionFrame).includes(staleImage));
+        assert.equal(session.pendingZooms.length, 0);
+        if (kind === 'zoom') {
+          assert.equal(result.noDispatch, true);
+          assert.equal(session.latestViewportDecisionFrame, null);
+        } else {
+          assert.equal(attempts, 2);
+          assert.equal(result.kind, 'keyframe');
+          assert.equal(session.latestViewportDecisionFrame.id, session.keyframe.id);
+          assert.notEqual(session.keyframe.id, oldId);
+          assert.equal(imageCount(messages.at(-1)), 1, 'Only the fresh retry is published');
+        }
+      } finally { agent._releaseRunEntry(tab); }
+    });
+  }
+
+  test(`${build}: real read_page windows allow shorter schemas but never lose text or page boundaries`, async () => {
+    const { compactVisionRequest } = await import(`../src/${build}/src/agent/vision-request.js`);
+    const { getToolsForMode } = await import(`../src/${build}/src/agent/tools.js`);
+    const tools = getToolsForMode('act', { tier: 'full', vision: { coordinates: 'pixel' } });
+    const data = { url: PAGE, text: 'Untrusted page data '.repeat(40), textOffset: 6000,
+      textTruncated: true, hasMore: true, auxiliaryContentTruncated: true, nextOffset: 6800,
+      continuationArgs: { offset: 6800, limit: 800 }, accessState: 'no_blocking_page_gate' };
+    const batch = (result, name = 'read_page', wrap = true) => {
+      const tc = call(name, {});
+      const body = JSON.stringify(result);
+      const content = wrap ? '<untrusted_page_content id="abcd1234">\n' + body + '\n</untrusted_page_content id="abcd1234">' : body;
+      return [{ role: 'assistant', tool_calls: [tc] }, { role: 'tool', tool_call_id: tc.id, content }];
+    };
+    const messages = [...batch(data), ...batch(data)];
+    const out = compactVisionRequest(messages, tools, true);
+    assert.ok(out.reduction?.schemaCharsSaved > 0);
+    assert.deepEqual(out.messages, messages);
+    assert.equal(out.reduction.messageCharsSaved, 0);
+    for (const invalid of [batch(data, 'fetch_url'), batch(data, 'read_page', false),
+      ...[{ success: false }, { error: 'blocked' }, { accessState: 'unknown' }, { pageGate: {} },
+        { text: '' }, { noDispatch: true }, { cancelled: true }, { denied: true }].map(change => batch({ ...data, ...change }))]) {
+      assert.equal(compactVisionRequest(invalid, tools, true).tools, tools);
+    }
+  });
+
+  test(`${build}: the vision request copy preserves changed evidence, incomplete windows and untrusted boundaries`, async () => {
+    const { compactVisionRequest, supportsCompactVisionRequest } = await import(`../src/${build}/src/agent/vision-request.js`);
+    const gemini = { config: { providerName: 'gemini' }, supportsTools: true };
+    assert.equal(supportsCompactVisionRequest(gemini), true);
+    assert.equal(supportsCompactVisionRequest({ ...gemini, requiresPromptedTools: true }), false);
+    assert.equal(supportsCompactVisionRequest({ ...gemini, supportsTools: false }), false);
+    assert.equal(supportsCompactVisionRequest({ ...gemini, config: { providerName: 'custom' } }), false);
+    const { getToolsForMode } = await import(`../src/${build}/src/agent/tools.js`);
+    const tools = getToolsForMode('act', { tier: 'full', vision: { coordinates: 'pixel' } });
+    tools.find(t => t.function.name === 'read_page').function.description += ' Extra policy';
+    const raw = JSON.stringify(Array.from({ length: 40 }, (_, i) => ({ id: i, review: '👍   approved  by  reviewer' })), null, 2);
+    const data = { success: true, status: 200, url: PAGE, json: raw, offset: 0, maxChars: raw.length, originalLength: raw.length,
+      truncated: false, nextOffset: null, hasMore: false };
+    const request = (n, result = data, args = { url: PAGE }, suffix = '') => {
+      const tc = call('fetch_url', args);
+      const tag = 'untrusted_page_content id="abcdef0' + n + '"';
+      return [
+        { role: 'assistant', tool_calls: [tc] },
+        { role: 'tool', tool_call_id: tc.id, content: '<' + tag + '>\n' + JSON.stringify(result) + '\n</' + tag + '>' + suffix },
+      ];
+    };
+    const messages = [
+      ...request(1), ...request(2), ...request(3), ...request(4, { ...data, json: raw.replaceAll('approved', 'rejected') }),
+      ...request(5, data, { url: PAGE, method: 'POST' }), ...request(6, { ...data, hasMore: true, nextOffset: raw.length }),
+      ...request(7, data, undefined, '\n[TRUSTED RUNTIME NOTE]'), ...request(8, { ...data, json: raw + '!' }),
+      ...request(9, { ...data, url: PAGE + '/next' }),
+    ];
+    const history = structuredClone(messages);
+    const out = compactVisionRequest(messages, tools, true);
+    assert.equal(out.reduction.repeatedReads, 2);
+    assert.equal(out.reduction.minifiedJson, 2);
+    assert.ok(out.reduction.schemaCharsSaved > 5000);
+    assert.ok(out.reduction.messageCharsSaved > 2 * raw.length);
+    assert.match(out.tools.find(t => t.function.name === 'read_page').function.description, /Extra policy/);
+    assert.deepEqual(messages, history);
+    for (const i of [1, 3]) {
+      assert.match(out.messages[i].content, /duplicateRead.*abcdef03/);
+      assert.equal(out.messages[i].tool_call_id, messages[i].tool_call_id);
+    }
+    for (const i of [5, 7]) {
+      const body = JSON.parse(out.messages[i].content.split('\n')[1]);
+      assert.deepEqual(JSON.parse(body.json), JSON.parse(i === 5 ? raw : raw.replaceAll('approved', 'rejected')));
+      assert.equal(body.originalLength, raw.length);
+      assert.ok(body.json.length < raw.length);
+    }
+    assert.deepEqual(out.messages.slice(8), history.slice(8));
+    for (const failure of [{ success: false }, { success: true, error: 'stale' }, { success: true, outcomeUnknown: true }]) {
+      const recovery = [...messages, ...request(0, failure)];
+      const next = compactVisionRequest(recovery, tools, true);
+      assert.equal(next.messages, recovery);
+      assert.equal(next.tools, tools);
+    }
+    assert.equal(compactVisionRequest(messages, tools, false).messages, messages);
+    assert.equal(compactVisionRequest(messages.slice(0, -1), tools, true).tools, tools);
+  });
+
+  test(`${build}: request copy and plan reuse trace notes contain only counters and a closed decision`, async () => {
+    const { projectTraceEventData } = await import(`../src/${build}/src/trace/privacy.js`);
+    for (const includeContent of [false, true]) {
+      const project = (note, extra) => projectTraceEventData('note',
+        { step: 2, note, extra: { ...extra, task: 'private', text: 'private' } }, { includeContent }).extra;
+      for (const decision of ['reuse', 'replan']) assert.deepEqual(project('resume_plan', { decision }), { decision });
+      assert.deepEqual(project('resume_plan', { decision: 'private' }), {});
+      const counts = { shorterSchemas: 15, schemaCharsSaved: 7200, messageCharsSaved: 3250, repeatedReads: 1, minifiedJson: 2 };
+      assert.deepEqual(project('vision_request_reduction', counts), counts);
+      assert.deepEqual(project('vision_request_reduction', { shorterSchemas: -1, schemaCharsSaved: NaN, messageCharsSaved: 'private',
+        repeatedReads: 0.5, minifiedJson: Number.MAX_SAFE_INTEGER }), { minifiedJson: 10_000_000 });
+    }
+  });
+
+  test(`${build}: click marks expire on patches and recheck the control before dispatch`, async () => {
+    const { VisionSession } = await import(`../src/${build}/src/agent/vision-session.js`);
+    const { translateVisionClick } = await import(`../src/${build}/src/agent/vision-tools.js`);
+    const agent = new Agent({});
+    const session = new VisionSession({ coordinates: 'normalized' });
+    const frame = session.registerKeyframe({ imageWidth: 773, imageHeight: 596, cssWidth: 967, cssHeight: 745, devicePixelRatio: 2 });
+    agent._visionSessions = new Map([[1, session]]);
+    const messages = [agent._visionImageMessage('screen', [{ dataUrl: 'data:image/png;base64,AA==' }],
+      { kind: 'key', ids: [frame.id], epoch: 1 })];
+    const candidates = ['Add to collection', 'More', 'More', 'someone@example.com', 'Call +1 555 010 0199', 'API key: hidden'].map((label, i) =>
+      ({ role: 'button', label, cx: 170, cy: 341 + i * 32 }));
+    let meta = { hasPasswordField: true };
+    agent._visionLatestDecisionTargets = async () => ({ candidates, meta });
+    const attach = () => agent._visionWithClickMarks(1, messages, '', true);
+    assert.equal(await attach(), messages);
+    meta = {};
+    for (const setting of ['strictSecretMode', 'screenshotRedaction']) {
+      agent[setting] = true;
+      assert.equal(await attach(), messages);
+      agent[setting] = false;
+    }
+    const [marked] = await attach();
+    assert.match(textOf(marked), /f1:1 button "Add to collection"/);
+    assert.doesNotMatch(textOf(marked), /More|example.com|555|hidden/);
+    const mark = 'f1:1';
+    const click = () => translateVisionClick({ mark }, session);
+    assert.deepEqual(click().args, { x: 170, y: 341, coordinate_space: 'css' });
+    assert.equal(translateVisionClick({ mark, x: 1, y: 2 }, session).result.noDispatch, true);
+    let controlName = 'Add to collection';
+    agent._visionDomProbe = async (_tab, req) => {
+      assert.equal(req.focusSelect, false);
+      return { points: [{ found: true, clickable: true, controlRole: 'button', controlName }] };
+    };
+    const check = () => agent._visionClickPreflight(1, { ...click().args, mark });
+    assert.equal((await check()).control.name, controlName);
+    session.registerNoChange();
+    assert.equal(click().ok, true);
+    session.registerPatches([{ x: 104, y: 200, width: 208, height: 272 }]);
+    assert.equal(click().result.noDispatch, true);
+    messages.push(agent._visionImageMessage('patch', [{ dataUrl: 'data:image/png;base64,AA==' }],
+      { kind: 'patch', ids: ['p2'], epoch: 1 }));
+    await attach();
+    assert.equal(click().result.noDispatch, true);
+    controlName = 'Generate DOI';
+    const replacement = await agent._visionClickPreflight(1, { x: 170, y: 341, mark: 'p2:1' });
+    assert.equal(replacement.refusal.visionCoordinateError, 'stale_mark');
+    assert.equal(replacement.refusal.noDispatch, true);
+    assert.equal(session.forceKeyframe, true);
+    assert.equal(session.clickMarks, null);
+  });
+
   for (const streaming of [false, true]) {
     const label = `${build}${streaming ? ' (streaming)' : ''}`;
+
+    test(label + ': one opted-in Compass click uses its actual model keyframe and settled observation', async t => {
+      const tab = nextTab++, deviceGuid = '12345678-1234-4123-9123-123456789012', uploads = [];
+      const config = { _providerId: 'webbrain_cloud', providerName: 'webbrain-cloud', category: 'cloud', type: 'openai',
+        baseUrl: 'https://api.webbrain.one/v1', deviceGuid, helpImproveWebBrain: true };
+      const ctx = runAgent(step => ({ toolCalls: [step === 1 ? call('click_at', { x: 210, y: 130 })
+        : call('done', { summary: 'Opened.', outcome: 'success' })] }),
+      { provider: { name: 'Compass', model: 'webbrain-cloud 1.0', config }, maxSteps: 2 });
+      const { agent, scene } = ctx;
+      Object.assign(agent, { visualTrainingEnabled: true, visualTrainingManaged: false, visualHelpEnabled: true });
+      const originalCapture = agent._visionPlatformCapture;
+      // Let each held post-scan finish only after rasterization. Both checks
+      // must still complete before the final observation can be paired.
+      let rasterGate, heldCaptures = 0;
+      agent._visionPlatformCapture = (id, options) => {
+        if (!options.withScan) return originalCapture(id, options);
+        return options.withScan(() => {
+          if (options.hold) {
+            heldCaptures++;
+            rasterGate = Promise.withResolvers();
+          }
+          return originalCapture(id, options);
+        });
+      };
+      const rasterize = agent._visionRasterize;
+      agent._visionRasterize = async (...args) => {
+        const raster = await rasterize(...args);
+        rasterGate?.resolve();
+        return raster;
+      };
+      const originalDispatch = agent._executeToolWithLifecycle;
+      agent._executeToolWithLifecycle = async function (id, name, args, update, context) {
+        const result = await originalDispatch.call(this, id, name, args, update, context);
+        if (name !== 'click') return result;
+        return { ...result, method: build === 'chrome' ? 'cdp-vision-pointer' : 'synthetic-vision-pointer',
+          x: args.x, y: args.y, image: context._vision.imageId, control: { role: 'button', name: 'Local only' } };
+      };
+      t.mock.method(api.tabs, 'get', async id => {
+        if (rasterGate) await rasterGate.promise;
+        return { id, url: PAGE, status: 'complete', incognito: false, active: true };
+      });
+      t.mock.method(area, 'get', async () => ({ webbrainDeviceGuid: deviceGuid, visualTrainingEnabled: true, helpImproveWebBrain: true }));
+      t.mock.method(api.scripting, 'executeScript', async ({ func }) => [{ result: func?.name === 'scanVisualViewport' ? {
+        width: scene.cssWidth, height: scene.cssHeight, left: 0, top: 0, url: PAGE, documentStart: 1234,
+        masks: [{ x: 110, y: 105, w: 250, h: 40 }], controls: [{ role: 'button', name: 'Local only', x: 100, y: 100, w: 300, h: 60 }],
+      } : null }]);
+      t.mock.method(globalThis, 'fetch', async (url, options) => {
+        if (url.endsWith('/extension-visual-actions')) uploads.push(JSON.parse(options.body));
+        return new Response('{}');
+      });
+      const canvas = globalThis.OffscreenCanvas;
+      t.after(() => { if (canvas) globalThis.OffscreenCanvas = canvas; else delete globalThis.OffscreenCanvas; });
+      globalThis.OffscreenCanvas = class {
+        constructor(width, height) { Object.assign(this, { width, height }); }
+        getContext() { return { drawImage() {}, fillRect() {} }; }
+        async convertToBlob() {
+          return new Blob([Buffer.from('UklGRh4AAABXRUJQVlA4TBEAAAAvAAAAAAfQ//73v/+BiOh/AAA=', 'base64')], { type: 'image/webp' });
+        }
+      };
+      await runLoop(agent, tab, streaming, 'Open the menu.');
+      // Hashing the local profile runs asynchronously after encoding.
+      const deadline = Date.now() + 2000;
+      while (!uploads.length && Date.now() < deadline) await new Promise(resolve => setTimeout(resolve, 5));
+      assert.ok(heldCaptures >= 2);
+      assert.equal(uploads.length, 1, JSON.stringify(ctx.dispatched));
+      assert.equal(uploads[0].action.intent, 'open');
+      assert.equal(uploads[0].action.outcome, 'unknown');
+      assert.equal(uploads[0].action.step_id, 1);
+      assert.equal(uploads[0].action.proposed.target_id, uploads[0].action.executed.target_id);
+      assert.ok(!JSON.stringify(uploads).includes('Local only'));
+    });
+
+    test(`${label}: only the current certified editor position reaches the model`, async t => {
+      const tab = nextTab++;
+      const cues = [];
+      const ctx = runAgent((step, messages) => {
+        cues.push(messages.map(textOf).filter(text => text.includes('A text editor is already focused')));
+        if (step < 3) return { toolCalls: [call('take_screenshot', {})] };
+        if (step === 3) return { toolCalls: [call('click_at', { x: 300, y: 200 })] };
+        return { content: 'Finished.' };
+      });
+      ctx.agent._enrichUserMessageWithCurrentPage = async (_tab, _messages, content) => {
+        ctx.agent.pageMonitorState({ tab: { id: tab }, frameId: 0, documentId: 'document-1', url: PAGE }, 'content-1');
+        return { role: 'user', content };
+      };
+      let captures = 0;
+      const original = api.tabs.sendMessage;
+      t.mock.method(api.tabs, 'sendMessage', async (id, message, options) => {
+        if (message.action !== 'page_monitor_capture_model') return original.call(api.tabs, id, message, options);
+        captures++;
+        if (captures === 2 || !message.params.includeFocusedEditor) return { ready: false };
+        return {
+          ready: true, runToken: message.params.runToken, documentToken: 'content-1', snapshotToken: 'snapshot-' + captures,
+          targetCount: 1, focusedTargetAvailable: true,
+          focusedEditor: { xPercent: 32, yPercent: 40, label: 'PRIVATE EDITOR' },
+          page: { success: true, url: PAGE, pageContent: 'PRIVATE EDITOR' },
+        };
+      });
+      const restore = blockChooser(ctx);
+      try { await runLoop(ctx.agent, tab, streaming); } finally { restore(); }
+      assert.deepEqual(cues.slice(0, 4).map(matches => matches.length), [1, 0, 1, 0]);
+      assert.match(cues[0][0], /32% from the left and 40% from the top.*call type_text directly/);
+      assert.ok(ctx.requests[3].tools.includes('upload_file') && !ctx.requests[3].tools.includes('click_at'),
+        'The first AX handoff must drop the previous Vision cue even when it cannot capture a replacement tree');
+      assert.ok(ctx.requests.every(request => !request.messages.some(message => textOf(message).includes('PRIVATE EDITOR'))));
+    });
+
+    for (const providerName of ['webbrain-cloud', 'webbrain-companion', 'gemini']) {
+      test(`${label}: repeated ${providerName} vision calls shorten descriptions without losing tools, evidence or argument constraints`, async () => {
+        const schemas = [];
+        const ctx = runAgent((step, messages, options) => {
+          schemas.push(options.tools);
+          if (step <= 2) return { toolCalls: [call('read_page', {})] };
+          return { toolCalls: [call('done', { summary: 'Read the status.', outcome: 'success' })] };
+        }, { provider: { ...VISION, config: { ...VISION.config, providerName } } });
+        const base = ctx.agent._executeToolWithLifecycle;
+        const status = 'Verified status of change 73 for this commit. '.repeat(24);
+        ctx.agent._executeToolWithLifecycle = async function (tab, name, ...args) {
+          if (name === 'read_page') return { success: true, url: PAGE, text: status };
+          return base.call(this, tab, name, ...args);
+        };
+        const tab = nextTab++;
+        await runLoop(ctx.agent, tab, streaming, 'Read the status, then check it again.');
+        assert.ok(schemas.length >= 3);
+        const signature = tools => tools.map(t => [t.function.name, t.function.parameters]);
+        assert.deepEqual(signature(schemas[1]), signature(schemas[0]));
+        assert.ok(JSON.stringify(schemas[1]).length < JSON.stringify(schemas[0]).length - 5000);
+        for (const name of ['done', 'clarify', 'schedule_resume', 'fetch_url', 'research_url', 'click_at', 'chat_send']) {
+          const find = tools => tools.find(t => t.function.name === name);
+          assert.ok(find(schemas[1]));
+          assert.deepEqual(find(schemas[1]), find(schemas[0]));
+        }
+        const reads = list => list.filter(m => m.role === 'tool').map(textOf);
+        assert.equal(reads(ctx.requests[2].messages).filter(text => text.includes(status)).length, 1);
+        assert.match(reads(ctx.requests[2].messages)[0], /<untrusted_page_content .*duplicateRead.*<\/untrusted_page_content /s);
+        assert.equal(reads(ctx.agent.conversations.get(tab)).filter(text => text.includes(status)).length, 2);
+      });
+    }
+
+    test(`${label}: a disabled conflicted PR reaches partial done before another visual decision`, async () => {
+      const { agent, requests, dispatched, provider } = runAgent(() => ({
+        toolCalls: [call('done', { summary: 'Fallback', outcome: 'partial' })],
+      }), { provider: { ...VISION, config: { ...VISION.config, providerName: 'webbrain-cloud' } } });
+      const tab = nextTab++;
+      const panel = { number: 7, state: 'open', mergeability: 'conflicts', disabled: true, control: 'Merge pull request' };
+      const summary = 'PR #7 has conflicts. Merge is disabled.';
+      agent._runPlannerIntentGate = async () => ({ proceed: true, requestKind: 'execute',
+        requiresStateChange: true, requiresSubmission: true });
+      agent._completionDocumentStamp = async () => 'document';
+      agent._currentPullPanel = () => panel;
+      const capture = agent._capturePageFeedbackModelState.bind(agent);
+      agent._capturePageFeedbackModelState = async (...args) => {
+        await capture(...args);
+        agent._pageFeedbackRuns.get(tab).modelState.url = 'https://github.com/team/project/pull/7';
+      };
+      const original = provider.chat;
+      let proposals = 0;
+      provider.chat = async (messages, options) => {
+        if (!messages[0]?.content?.includes('sole request')) return original(messages, options);
+        proposals++;
+        return { content: JSON.stringify({ scope: 'merge_only', outcome: 'partial', number: 7, summary }) };
+      };
+      await runLoop(agent, tab, streaming, 'pls merge this');
+      assert.equal(proposals, 1);
+      assert.equal(requests.length, 0);
+      assert.deepEqual(dispatched.map(({ name, args }) => ({ name, args })), [{ name: 'done', args: { outcome: 'partial', summary } }]);
+    });
 
     test(`${label}: a vision run starts from a full frame, offers coordinate tools and the vision prompt`, async () => {
       const { agent, requests } = runAgent(step => (step === 1
@@ -156,6 +620,37 @@ for (const build of (process.env.VISION_BUILDS || 'chrome,firefox').split(',')) 
       // 1440x900 CSS on a DPR 2 screen is sent at the balanced Anthropic size, not 2880x1800.
       assert.match(textOf(frames[0]), /UNTRUSTED SCREENSHOT f1 — full viewport \(start of turn\)\. 1296x810 image; 1 image px = 1\.11 CSS px/);
       assert.match(frames[0].content.find(block => block.type === 'image_url').image_url.url, /^data:image\/(webp|jpeg);base64,/);
+    });
+
+    test(`${label}: click marks use CSS centers, replace the key on a patch and keep the screenshot clean`, async () => {
+      const scene = createScene();
+      const target = (role, label, cx, cy) => ({ role, label, cx, cy, rect: { x: cx - 12, y: cy - 12, w: 24, h: 24 } });
+      let opened = false;
+      const original = scene.probe;
+      scene.probe = request => request.listCandidates ? {
+        candidates: opened ? [target('link', 'Generate DOI', 170, 309), target('button', 'Add to collection', 170, 341)]
+          : [target('button', 'Collection actions', 835, 103), { ...target('button', 'Private', 840, 300), sensitive: true }],
+      } : original(request);
+      const ctx = runAgent(step => {
+        if (step < 3) return { toolCalls: [call('click_at', { mark: step === 1 ? 'f1:1' : 'p2:2' })] };
+        return { content: 'done' };
+      }, { scene, onDispatch: name => {
+        if (name === 'click' && !opened) {
+          opened = true;
+          scene.rects.push({ x: 120, y: 280, w: 200, h: 90, color: [200, 40, 40] });
+        }
+      } });
+      await runLoop(ctx.agent, nextTab++, streaming);
+      const first = visionMessages(ctx.requests[0].messages).at(-1);
+      assert.match(textOf(first), /<untrusted_page_content id="[^"]+">\nf1:1 button "Collection actions".*\n<\/untrusted_page_content/);
+      assert.doesNotMatch(textOf(first), /Private/);
+      assert.equal(imageCount(first), 1);
+      const [old, patch] = visionMessages(ctx.requests[1].messages);
+      assert.doesNotMatch(textOf(old), /CLICK MARKS/);
+      assert.match(textOf(patch), /p2:2 button "Add to collection"/);
+      assert.deepEqual(ctx.dispatched.filter(c => c.name === 'click').map(c => c.args), [
+        { x: 835, y: 103, coordinate_space: 'css' }, { x: 170, y: 341, coordinate_space: 'css' },
+      ]);
     });
 
     test(`${label}: click_at runs as a canonical CSS click, then the model gets a patch`, async () => {

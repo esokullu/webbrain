@@ -7,7 +7,7 @@
   <meta name="description" content="Conecta WebBrain con el endpoint local compatible con OpenAI de EasyCLIProxyAPI y comprende los límites de riesgo del ejecutable, OAuth, la cuenta y la red.">
   <link rel="canonical" href="https://webbrain.one/docs/es/easy-cli-proxy/"><link rel="alternate" hreflang="en" href="https://webbrain.one/docs/easy-cli-proxy/"><link rel="alternate" hreflang="hi" href="https://webbrain.one/docs/hi/easy-cli-proxy/"><link rel="alternate" hreflang="zh" href="https://webbrain.one/docs/zh/easy-cli-proxy/"><link rel="alternate" hreflang="ar" href="https://webbrain.one/docs/ar/easy-cli-proxy/"><link rel="alternate" hreflang="nl" href="https://webbrain.one/docs/nl/easy-cli-proxy/"><link rel="alternate" hreflang="tl" href="https://webbrain.one/docs/tl/easy-cli-proxy/"><link rel="alternate" hreflang="fr" href="https://webbrain.one/docs/fr/easy-cli-proxy/"><link rel="alternate" hreflang="de" href="https://webbrain.one/docs/de/easy-cli-proxy/"><link rel="alternate" hreflang="id" href="https://webbrain.one/docs/id/easy-cli-proxy/"><link rel="alternate" hreflang="es" href="https://webbrain.one/docs/es/easy-cli-proxy/"><link rel="alternate" hreflang="tr" href="https://webbrain.one/docs/tr/easy-cli-proxy/"><link rel="alternate" hreflang="x-default" href="https://webbrain.one/docs/easy-cli-proxy/"><link rel="icon" href="/favicon.png">
   <script>try{document.documentElement.dataset.theme=localStorage.getItem('webbrain-theme')||'dark'}catch(_){}</script>
-  <link rel="stylesheet" href="/docs/assets/docs.css?v=20261107">
+  <link rel="stylesheet" href="/docs/assets/docs.css?v=20261213">
   <!-- Plausible analytics: start -->
   <!-- Privacy-friendly analytics by Plausible -->
   <script async src="https://157.230.3.9.sslip.io/js/pa-omp0F7DsOXM4sGKR50l7S.js"></script>
@@ -47,6 +47,35 @@
     .wb-footer-copy { margin: 0; }
     .wb-footer-copy a { color: var(--wb-footer-text); font-weight: 650; text-decoration: none; }
     .wb-footer-links { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 18px; }
+    /* "Use cases" drop-up: a footer link that opens the list of use-case pages. */
+    .wb-footer-usecases { position: relative; }
+    .wb-footer-usecases > summary {
+      list-style: none; cursor: pointer; color: var(--wb-footer-dim); font-weight: 600;
+      display: inline-flex; align-items: center; gap: 6px;
+    }
+    .wb-footer-usecases > summary::-webkit-details-marker { display: none; }
+    .wb-footer-usecases > summary:hover { color: var(--wb-footer-text); }
+    .wb-footer-usecases-caret { font-size: 10px; opacity: 0.7; }
+    .wb-footer-usecases[open] .wb-footer-usecases-caret { transform: rotate(180deg); }
+    .wb-footer-usecases-list {
+      position: absolute; bottom: calc(100% + 8px); inset-inline-start: 0; z-index: 20;
+      display: grid; width: 324px; max-height: 60vh; overflow-y: auto;
+      padding: 6px; border: 1px solid var(--wb-footer-line); border-radius: 12px;
+      background: var(--wb-footer-bg, var(--bg-card, #111827)); box-shadow: 0 10px 30px rgba(0,0,0,0.28);
+    }
+    /* Pages that define neither --wb-footer-bg nor --bg-card (e.g. the light
+       Desktop chooser) still need a light drop-up behind light-mode text. */
+    :root[data-theme="light"] .wb-footer-usecases-list {
+      background: var(--wb-footer-bg, var(--bg-card, #ffffff));
+    }
+    .wb-footer .wb-footer-usecases-list a {
+      padding: 7px 10px; border-radius: 7px; color: var(--wb-footer-text); font-size: 13px;
+    }
+    .wb-footer-usecases-list a:hover { background: var(--wb-footer-line); }
+    @media (max-width: 640px) {
+      .wb-footer-usecases[open] { flex-basis: 100%; }
+      .wb-footer-usecases-list { position: static; margin-top: 8px; width: auto; }
+    }
     .wb-footer-social { display: flex; align-items: center; gap: 8px; }
     .wb-footer-links a { color: var(--wb-footer-dim); font-weight: 600; text-decoration: none; }
     .wb-footer a:hover { color: var(--wb-footer-text); text-decoration: none; }
@@ -67,7 +96,7 @@
   <a class="skip-link" href="#main">Saltar al contenido</a>
   <header class="site-header"><div class="header-inner"><a class="brand" href="/"><img src="/logo-github.png" alt=""><span>WebBrain</span><span class="brand-docs">Guía del usuario</span></a><nav class="top-nav" aria-label="Navegación principal"><a href="/">Inicio</a><a href="/docs/es/" aria-current="page">Documentación</a><a href="/blog/">Blog</a><a href="https://github.com/webbrain-one/webbrain">GitHub</a></nav><div class="header-tools"><label class="lang-switch"><select data-docs-language aria-label="Cambiar idioma"><option value="/docs/easy-cli-proxy/">English</option><option value="/docs/hi/easy-cli-proxy/">हिन्दी</option><option value="/docs/zh/easy-cli-proxy/">中文</option><option value="/docs/ar/easy-cli-proxy/">العربية</option><option value="/docs/nl/easy-cli-proxy/">Nederlands</option><option value="/docs/tl/easy-cli-proxy/">Filipino</option><option value="/docs/fr/easy-cli-proxy/">Français</option><option value="/docs/de/easy-cli-proxy/">Deutsch</option><option value="/docs/id/easy-cli-proxy/">Bahasa Indonesia</option><option value="/docs/es/easy-cli-proxy/" selected>Español</option><option value="/docs/tr/easy-cli-proxy/">Türkçe</option></select></label><button class="icon-button" type="button" data-theme-toggle aria-label="Cambiar de tema">☀</button><button class="sidebar-toggle" type="button" data-sidebar-toggle aria-expanded="false" aria-label="Abrir el menú de documentación">☰</button></div></div></header>
   <div class="docs-shell">
-    <aside class="docs-sidebar" aria-label="Índice de la documentación"><div class="sidebar-group"><div class="sidebar-label">Empieza aquí</div><nav><a href="/docs/es/">Descripción general</a><a href="/docs/es/faq/">Preguntas frecuentes</a></nav></div><div class="sidebar-group"><div class="sidebar-label">Usar WebBrain</div><nav><a href="/docs/es/settings/">Configuración explicada</a><a href="/docs/es/providers/">Proveedores y modelos</a><a href="/companion/">WebBrain Companion</a><a href="/docs/es/easy-cli-proxy/" aria-current="page">Proxy de suscripción</a><a href="/docs/es/safety/">Modos, seguridad y privacidad</a><a href="/docs/es/apocalypse-mode/">Modo Apocalipsis</a><a href="/docs/es/formats/">Exportaciones y flujos de trabajo</a><a href="/docs/es/mcp/">Servidor MCP</a><a href="/docs/es/lm-studio/">Complemento de LM Studio</a><a href="/docs/es/ollama/">Ollama</a></nav></div><div class="sidebar-group"><div class="sidebar-label">Desarrolladores</div><nav><a href="https://github.com/webbrain-one/webbrain/blob/main/docs/providers-and-models.md">Funcionamiento interno de los proveedores ↗</a></nav></div><div class="sidebar-group"><div class="sidebar-label">Comunidad</div><nav><a href="https://discord.gg/cgC325ssfw">Soporte de Discord</a></nav></div></aside>
+    <aside class="docs-sidebar" aria-label="Índice de la documentación"><div class="sidebar-group"><div class="sidebar-label">Empieza aquí</div><nav><a href="/docs/es/">Descripción general</a><a href="/docs/es/faq/">Preguntas frecuentes</a></nav></div><div class="sidebar-group"><div class="sidebar-label">Usar WebBrain</div><nav><a href="/docs/es/settings/">Configuración explicada</a><a href="/docs/es/shortcuts/">Atajos de teclado</a><a href="/docs/es/providers/">Proveedores y modelos</a><a href="/companion/">WebBrain Companion</a><a href="/docs/es/easy-cli-proxy/" aria-current="page">Proxy de suscripción</a><a href="/docs/es/safety/">Modos, seguridad y privacidad</a><a href="/docs/es/apocalypse-mode/">Modo Apocalipsis</a><a href="/docs/es/formats/">Exportaciones y flujos de trabajo</a><a href="/docs/es/mcp/">Servidor MCP</a><a href="/docs/es/lm-studio/">Complemento de LM Studio</a><a href="/docs/es/ollama/">Ollama</a></nav></div><div class="sidebar-group"><div class="sidebar-label">Desarrolladores</div><nav><a href="https://github.com/webbrain-one/webbrain/blob/main/docs/providers-and-models.md">Funcionamiento interno de los proveedores ↗</a></nav></div><div class="sidebar-group"><div class="sidebar-label">Comunidad</div><nav><a href="https://discord.gg/cgC325ssfw">Soporte de Discord</a></nav></div></aside>
     <main class="doc-main" id="main">
       <div class="breadcrumb"><a href="/docs/es/">Documentación</a> / <a href="/docs/es/providers/">Proveedores y modelos</a> / Proxy de suscripción</div>
       <section class="doc-hero"><div class="eyebrow">Compatible local independiente</div><h1>Use una cuenta en lugar de una clave API, sin ignorar el límite de confianza.</h1><p class="lede">EasyCLIProxyAPI puede exponer las cuentas de los proveedores admitidos como un endpoint local compatible con OpenAI. WebBrain puede usar ese endpoint, pero no desarrolla, audita, distribuye ni respalda este proxy.</p><p class="meta">Última verificación: 26 de agosto de 2026 · EasyCLIProxyAPI v0.2.62</p></section>
@@ -110,12 +139,31 @@
     <div class="wb-footer-row">
       <div class="wb-footer-links">
         <a href="/es/">Extensión del navegador</a>
+      <details class="wb-footer-usecases">
+        <summary>Casos de uso<span class="wb-footer-usecases-caret" aria-hidden="true">▴</span></summary>
+        <div class="wb-footer-usecases-list">
+          <a href="/support-email-actions/es/" lang="es" dir="auto">Pon en práctica lo que te indicó el equipo de soporte</a>
+          <a href="/ai-coupon-finder/es/" lang="es" dir="auto">Encuentra códigos de descuento con un clic</a>
+          <a href="/ai-grocery-shopping/es/" lang="es" dir="auto">De la idea para la cena al carrito de la compra</a>
+          <a href="/use-cases/summarize-python-packages/es/" lang="es" dir="auto">Resumir un paquete de Python en PyPI</a>
+          <a href="/use-cases/make-flashcards-from-wikipedia/es/" lang="es" dir="auto">Crear tarjetas desde un artículo de Wikipedia</a>
+          <a href="/use-cases/summarize-court-opinions/es/" lang="es" dir="auto">Resumir una opinión judicial en Justia</a>
+          <a href="/use-cases/read-sec-filings/es/" lang="es" dir="auto">Comprobar las ventas netas en una presentación 10-K en SEC EDGAR</a>
+          <a href="/use-cases/summarize-pubchem-compounds/es/" lang="es" dir="auto">Resumir un compuesto de PubChem</a>
+          <a href="/use-cases/read-patent-claims/es/" lang="es" dir="auto">Leer reivindicaciones de patente en lenguaje sencillo</a>
+          <a href="/use-cases/extract-job-requirements/es/" lang="es" dir="auto">Extraer salario y requisitos de un empleo</a>
+          <a href="/use-cases/summarize-property-listings/es/" lang="es" dir="auto">Resumir un anuncio de inmueble</a>
+          <a href="/use-cases/trace-news-sources/es/" lang="es" dir="auto">Rastrear una noticia hasta su fuente</a>
+          <a href="/use-cases/check-hotel-cancellation-rules/es/" lang="es" dir="auto">Comprobar las reglas de cancelación de un hotel</a>
+        </div>
+      </details>
         <a href="/websites/">Para sitios web</a>
-        <a href="/companion/es/">Companion de escritorio</a>
+        <a href="/desktop/es/">Escritorio</a>
         <a href="/research/">Investigación</a>
         <a href="/docs/es/">Docs</a>
         <a href="/docs/es/faq/">Preguntas</a>
         <a href="/blog/">Blog</a>
+        <a href="/ambassadors/">Embajadores</a>
         <a href="/privacy">Política de privacidad</a>
         <a href="https://github.com/webbrain-one/webbrain/issues" target="_blank" rel="noopener">Reportar un error</a>
         <a href="https://github.com/webbrain-one/webbrain/blob/main/LICENSE" target="_blank" rel="noopener">Licencia GPL-3.0</a>

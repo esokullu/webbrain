@@ -9,14 +9,18 @@
 // cannot redefine the DOM methods it calls). It is serialized with
 // toString(), so it must stay self-contained: no imports, no outer names.
 
+import { textHoldsEmail, textHoldsPhone } from './screenshot-redaction.js';
+
 /**
- * @param {{points: {x:number,y:number}[], pair?: boolean, focusSelect?: boolean, focus?: boolean}} request
+ * @param {{points: {x:number,y:number}[], pair?: boolean, focusSelect?: boolean, focus?: boolean, describeControl?: boolean}} request
  *   points are CSS pixels of the top-level viewport. `pair` asks what a
  *   press at points[0] and a release at points[1] would click. `focusSelect`
  *   focuses a native <select> under points[0] (a click on it is answered
  *   with type_text instead of an OS popup no screenshot can show). `focus`
  *   asks whether the focused element is a text field at points[0] (keyboard
  *   input right after a click there goes where the model clicked).
+ *   `describeControl` adds the role and accessible name of the control a
+ *   click at points[0] activates (controlRole, controlName).
  */
 export function visionDomProbe(request) {
   const CLICKABLE = [
@@ -198,6 +202,107 @@ export function visionDomProbe(request) {
     });
     return modal ? 'backdrop' : '';
   };
+  // The role and accessible name of the control a click activates, for the
+  // click's result: once the screenshot it was aimed at has left the
+  // context, that result is the model's only record of what it clicked (a
+  // deletion it could not confirm having made, in a trace). Only the
+  // control's own label: never a text field's value, a select's options or
+  // the text of a field the control contains. Page text, so cut short here
+  // and bounded again by the agent (visionClickedControl).
+  const NAME_SOURCE_MAX = 200;
+  // Fields whose content is rendered as text (an <input>'s value never is).
+  const FIELD = 'textarea,select,[contenteditable=""],[contenteditable="true"],[contenteditable="plaintext-only"]';
+  // Roles a name comes from content for (WAI-ARIA); a generic element, such
+  // as a <div> drawn with a pointer cursor, is named only by its attributes.
+  const NAME_FROM_CONTENT = ['button', 'link', 'menuitem', 'menuitemcheckbox', 'menuitemradio', 'tab', 'option',
+    'checkbox', 'radio', 'switch', 'treeitem', 'cell', 'gridcell', 'row', 'columnheader', 'rowheader', 'heading', 'tooltip'];
+  let nameTooLong = false;
+  const flat = value => {
+    const text = String(value == null ? '' : value).replace(/\s+/g, ' ').trim();
+    if (text.length > NAME_SOURCE_MAX) { nameTooLong = true; return ''; }
+    return text;
+  };
+  const attr = (el, name) => {
+    try { return el && el.getAttribute ? String(el.getAttribute(name) || '') : ''; } catch (e) { return ''; }
+  };
+  const roleOf = el => {
+    if (!el || el.nodeType !== 1) return '';
+    const explicit = attr(el, 'role').trim().toLowerCase().split(/\s+/)[0];
+    if (/^[a-z]{2,32}$/.test(explicit)) return explicit;
+    const tag = String(el.tagName || '').toLowerCase();
+    if (tag === 'input') {
+      const type = attr(el, 'type').toLowerCase();
+      if (type === 'checkbox' || type === 'radio') return type;
+      return ['submit', 'button', 'reset', 'image', 'file', 'color'].includes(type) ? 'button' : '';
+    }
+    if (tag === 'a' || tag === 'area') return el.hasAttribute('href') ? 'link' : '';
+    if (tag === 'button' || tag === 'summary') return 'button';
+    if (tag === 'option') return 'option';
+    return '';
+  };
+  // The visible text of a control or label, or an icon-only control's
+  // alternative text; nothing for one that holds a field.
+  const textOf = el => {
+    try {
+      if (el.matches(FIELD) || el.isContentEditable || el.querySelector(FIELD)) return '';
+      const text = flat(el.innerText != null ? el.innerText : el.textContent);
+      if (text) return text;
+      const icon = el.querySelector('img[alt],[role="img"][aria-label],svg title');
+      if (!icon) return '';
+      const tag = String(icon.tagName || '').toLowerCase();
+      return flat(tag === 'img' ? attr(icon, 'alt') : tag === 'title' ? icon.textContent : attr(icon, 'aria-label'));
+    } catch (e) { return ''; }
+  };
+  const nameOf = (el, role) => {
+    const ids = attr(el, 'aria-labelledby').trim().split(/\s+/).filter(Boolean).slice(0, 8);
+    if (ids.length) {
+      let root = null;
+      try { root = el.getRootNode ? el.getRootNode() : el.ownerDocument; } catch (e) { root = el.ownerDocument; }
+      const parts = [];
+      for (const id of ids) {
+        let ref = null;
+        try { ref = root && root.getElementById ? root.getElementById(id) : el.ownerDocument.getElementById(id); } catch (e) { ref = null; }
+        let field = false;
+        try { field = !!ref && ref.matches(FIELD); } catch (e) { field = true; }
+        if (ref && !field) parts.push(flat(attr(ref, 'aria-label')) || textOf(ref));
+      }
+      const joined = flat(parts.join(' '));
+      if (joined) return joined;
+    }
+    const label = flat(attr(el, 'aria-label'));
+    if (label) return label;
+    const tag = String(el.tagName || '').toLowerCase();
+    if (tag === 'input') {
+      const type = attr(el, 'type').toLowerCase();
+      // A button input's value is its label.
+      if (type === 'submit' || type === 'button' || type === 'reset') {
+        let value = '';
+        try { value = flat(el.value); } catch (e) { value = ''; }
+        if (value) return value;
+      }
+      if (type === 'image' && flat(attr(el, 'alt'))) return flat(attr(el, 'alt'));
+      let labels = [];
+      try { labels = Array.from(el.labels || []).slice(0, 4); } catch (e) { labels = []; }
+      for (const labelEl of labels) {
+        const text = textOf(labelEl);
+        if (text) return text;
+      }
+    } else if (tag === 'label' || NAME_FROM_CONTENT.includes(role)) {
+      const text = textOf(el);
+      if (text) return text;
+    }
+    return flat(attr(el, 'title'));
+  };
+  const describe = el => {
+    let role = roleOf(el);
+    // A label's click goes to its field: the field's role, the label's text.
+    if (!role && String(el.tagName || '').toLowerCase() === 'label') {
+      try { role = el.control ? roleOf(el.control) : ''; } catch (e) { role = ''; }
+    }
+    nameTooLong = false;
+    const name = nameOf(el, role);
+    return { role, name: nameTooLong ? '' : name, nameTooLong };
+  };
   const points = Array.isArray(req.points) ? req.points.slice(0, 2) : [];
   const found = points.map(point => hit(Number(point && point.x), Number(point && point.y)));
   const infos = found.map((item, index) => {
@@ -213,10 +318,35 @@ export function visionDomProbe(request) {
     const role = el.getAttribute ? el.getAttribute('role') : '';
     if (role) info.role = String(role).slice(0, 32);
     if (control) info.control = control.kind;
+    if (control && index === 0 && req.describeControl === true) {
+      const described = describe(control.el);
+      if (described.role) info.controlRole = described.role;
+      if (described.nameTooLong) info.controlNameWithheld = true;
+      else if (described.name) info.controlName = described.name;
+    }
     if (!control && !info.opaqueFrame) {
       const point = points[index] || {};
       const background = dialogBackgroundOf(el, Number(point.x), Number(point.y));
       if (background) info.dialogBackground = background;
+      // A portal menu can disappear on an outside click. Its disappearance
+      // is not evidence that an item in it was activated.
+      if (index === 0 && req.describeControl === true && !background && el.ownerDocument === document) {
+        const menus = document.querySelectorAll('[role="menu"],.dropdown-menu');
+        for (const menu of menus) {
+          if (menu.contains(el) || !menu.querySelector('[role="menuitem"],.dropdown-menu__item')) continue;
+          if (menu.checkVisibility && !menu.checkVisibility({ opacityProperty: true, visibilityProperty: true })) continue;
+          const rect = menu.getBoundingClientRect();
+          const left = Math.max(0, rect.left), right = Math.min(innerWidth, rect.right);
+          const top = Math.max(0, rect.top), bottom = Math.min(innerHeight, rect.bottom);
+          if (right <= left || bottom <= top) continue;
+          if (point.x >= left && point.x <= right && point.y >= top && point.y <= bottom) continue;
+          const middle = document.elementFromPoint((left + right) / 2, (top + bottom) / 2);
+          if (middle && menu.contains(middle)) {
+            info.outsideVisibleMenu = true;
+            break;
+          }
+        }
+      }
     }
     if (typeof el.matches === 'function' && el.matches('input[type="number"]')) {
       const root = el.getRootNode ? el.getRootNode() : el.ownerDocument;
@@ -280,12 +410,329 @@ export function visionDomProbe(request) {
       if (control) result.pair.control = control.kind;
     }
   }
+  if (req.listCandidates === true) {
+    const CAND_SELECTOR = [
+      'a[href]', 'button', 'select', 'textarea', 'summary',
+      'input:not([type="hidden"])', '[role="button"]', '[role="link"]',
+      '[role="tab"]', '[role="menuitem"]', '[role="checkbox"]', '[role="radio"]',
+      '[role="switch"]', '[role="option"]', '[role="textbox"]',
+      '[role="combobox"]', '[role="searchbox"]', '[onclick]',
+      '[contenteditable=""]', '[contenteditable="true"]', '[contenteditable="plaintext-only"]',
+    ].join(',');
+    const FIELD_CAND_SEL = 'textarea,select,[role="textbox"],[role="combobox"],[role="searchbox"],[contenteditable=""],[contenteditable="true"],[contenteditable="plaintext-only"],input:not([type="submit"]):not([type="button"]):not([type="reset"]):not([type="image"]):not([type="checkbox"]):not([type="radio"]):not([type="file"])';
+    const vw = window.innerWidth || document.documentElement?.clientWidth || 0;
+    const vh = window.innerHeight || document.documentElement?.clientHeight || 0;
+    const isHiddenEl = el => {
+      for (let n = el, i = 0; n && n.nodeType === 1 && i < 64; n = up(n), i++) {
+        if (n.hasAttribute('hidden') || n.getAttribute('aria-hidden') === 'true' || n.hasAttribute('inert')) return true;
+        if (n.disabled === true || n.getAttribute('aria-disabled') === 'true') return true;
+        const st = n.ownerDocument?.defaultView?.getComputedStyle?.(n);
+        if (st && (st.display === 'none' || st.visibility === 'hidden' || st.opacity === '0')) return true;
+      }
+      return false;
+    };
+    const sanitizeLabel = raw => String(raw || '')
+      .replace(/[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}/gi, '[email]')
+      .replace(/(?:\+?\d[\d\s().-]{7,}\d)/g, '[phone]')
+      .replace(/\s+/g, ' ')
+      .trim();
+    const labelOfCand = (el, role) => {
+      const aria = sanitizeLabel(attr(el, 'aria-label'));
+      if (aria) return aria;
+      const placeholder = sanitizeLabel(attr(el, 'placeholder'));
+      if (placeholder) return placeholder;
+      const isField = typeof el.matches === 'function' && (() => { try { return el.matches(FIELD_CAND_SEL); } catch (e) { return false; } })();
+      if (!isField) {
+        nameTooLong = false;
+        const desc = nameOf(el, role);
+        const clean = sanitizeLabel(desc);
+        if (clean) return clean;
+        const txt = sanitizeLabel(textOf(el));
+        if (txt) return txt;
+      } else if (el.id) {
+        try {
+          const lbl = el.ownerDocument.querySelector('label[for="' + el.id.replace(/["\\]/g, '\\$&') + '"]');
+          if (lbl) {
+            const ltxt = sanitizeLabel(textOf(lbl));
+            if (ltxt) return ltxt;
+          }
+        } catch (e) {}
+      }
+      return sanitizeLabel(attr(el, 'title'));
+    };
+    const kindOfCand = (el, role) => {
+      const tag = String(el.tagName || '').toLowerCase();
+      if (tag === 'select') return 'select';
+      if (tag === 'textarea' || el.isContentEditable || role === 'textbox' || role === 'combobox' || role === 'searchbox') return 'textbox';
+      if (tag === 'input') {
+        const t = attr(el, 'type').toLowerCase();
+        if (t === 'checkbox' || t === 'radio') return 'checkbox';
+        if (['submit', 'button', 'reset', 'image'].includes(t)) return 'button';
+        if (t !== 'file' && t !== 'color' && t !== 'range') return 'textbox';
+      }
+      if (role === 'tab') return 'tab';
+      if (role === 'checkbox' || role === 'radio' || role === 'switch') return 'checkbox';
+      if (role === 'button' || role === 'menuitem') return 'button';
+      if (tag === 'a' || role === 'link') return 'link';
+      if (tag === 'button') return 'button';
+      return 'control';
+    };
+    // A header or footer inside a document section belongs to that section.
+    // Keep explicit navigation separate, even when nested inside a header.
+    const candidateArea = el => {
+      let toolbar = false, headerOrFooter = false;
+      for (let n = el, d = 0; n && d < 12; n = up(n), d++) {
+        if (n.nodeType !== 1) continue;
+        const role = attr(n, 'role').toLowerCase();
+        const tag = n.localName;
+        if (role === 'toolbar') toolbar = true;
+        if (tag === 'nav' || tag === 'aside' || role === 'navigation' || role === 'complementary') {
+          return { inNavigation: true, toolbar, headerOrFooter: false };
+        }
+        if (tag === 'header' || tag === 'footer' || role === 'banner' || role === 'contentinfo') headerOrFooter = true;
+        if (tag === 'main' || role === 'main' || n === topModal
+            || (headerOrFooter && (tag === 'article' || tag === 'section' || role === 'article' || role === 'region'))) {
+          return { inNavigation: false, toolbar, headerOrFooter };
+        }
+      }
+      return { inNavigation: headerOrFooter, toolbar, headerOrFooter };
+    };
+    let activeEl = document.activeElement;
+    for (let i = 0; activeEl && i < 16; i++) {
+      const inner = activeEl.shadowRoot && activeEl.shadowRoot.activeElement;
+      if (inner && inner !== activeEl) { activeEl = inner; continue; }
+      break;
+    }
+    const visibleModals = [];
+    // Reuse open roots only within this synchronous probe. A second
+    // querySelectorAll('*') is expensive on pages with large rendered diffs.
+    const roots = [];
+    const collectModals = root => {
+      roots.push(root);
+      try {
+        root.querySelectorAll('dialog[open],[aria-modal="true"],[role="dialog"],[role="alertdialog"]').forEach(el => {
+          if (isHiddenEl(el)) return;
+          const r = el.getBoundingClientRect();
+          if (r.width >= 60 && r.height >= 60 && r.bottom > 0 && r.right > 0 && r.top < vh && r.left < vw) {
+            visibleModals.push(el);
+          }
+        });
+        root.querySelectorAll('*').forEach(host => { if (host.shadowRoot) collectModals(host.shadowRoot); });
+      } catch (e) {}
+    };
+    collectModals(document);
+    const topModal = visibleModals.length ? visibleModals[visibleModals.length - 1] : null;
+    const rawCands = [];
+    const seenEls = new Set();
+    const walkCands = root => {
+      try {
+        root.querySelectorAll(CAND_SELECTOR).forEach(el => {
+          if (seenEls.has(el)) return;
+          seenEls.add(el);
+          // Retain offscreen parents in seenEls for nested deduplication,
+          // but skip their full style and ancestor walks.
+          const r = el.getBoundingClientRect();
+          if (r.width < 6 || r.height < 6) return;
+          if (r.right <= 0 || r.bottom <= 0 || r.left >= vw || r.top >= vh) return;
+          for (let p = up(el), d = 0; p && d < 16; p = up(p), d++) {
+            if (seenEls.has(p)) {
+              const pr = p.getBoundingClientRect?.();
+              if (pr && Math.abs(pr.left - r.left) < 4 && Math.abs(pr.top - r.top) < 4) return;
+            }
+          }
+          if (isHiddenEl(el)) return;
+          const st = el.ownerDocument?.defaultView?.getComputedStyle?.(el);
+          if (st && st.pointerEvents === 'none') return;
+          const x0 = Math.max(0, r.left), y0 = Math.max(0, r.top);
+          const x1 = Math.min(vw, r.right), y1 = Math.min(vh, r.bottom);
+          if (x1 - x0 < 6 || y1 - y0 < 6) return;
+          const cx = Math.round((x0 + x1) / 2);
+          const cy = Math.round((y0 + y1) / 2);
+          const hitAt = hit(cx, cy);
+          if (!hitAt.el) return;
+          const hEl = hitAt.el;
+          if (hEl !== el && !(el.contains && el.contains(hEl)) && !(hEl.contains && hEl.contains(el))) return;
+          const role = roleOf(el);
+          // A mark must use the same accessible name as the dispatch probe.
+          // Keep the complete, bounded name local to mark selection and rechecks.
+          const markName = req.clickMarks && role ? sanitizeLabel(describe(el).name) : null;
+          const label = markName === null ? labelOfCand(el, role).slice(0, 60)
+            : Array.from(markName).slice(0, 60).join('').trimEnd();
+          const ac = attr(el, 'autocomplete').toLowerCase();
+          const idName = `${attr(el, 'id')} ${attr(el, 'name')}`;
+          const isPwd = String(el.tagName || '').toLowerCase() === 'input' && attr(el, 'type').toLowerCase() === 'password';
+          const sensitive = isPwd || /^(?:current-password|new-password|one-time-code|cc-)/.test(ac)
+            || /password|passwd|passcode|\botp\b|secret|card.?number|\bcvv\b|\bcvc\b|\bssn\b/i.test(`${markName ?? label} ${idName}`);
+          const kind = kindOfCand(el, role);
+          const { inNavigation, toolbar, headerOrFooter } = candidateArea(el);
+          rawCands.push({
+            kind,
+            role: role || '',
+            label,
+            markName,
+            rect: { x: Math.round(x0), y: Math.round(y0), w: Math.round(x1 - x0), h: Math.round(y1 - y0) },
+            cx,
+            cy,
+            focused: el === activeEl,
+            sensitive,
+            isPwd,
+            inNavigation,
+            toolbarAction: !!label && !sensitive && (toolbar || (headerOrFooter && kind !== 'link')),
+          });
+        });
+        // A dialog gets its own scoped walk so background controls stay out.
+        if (topModal) root.querySelectorAll('*').forEach(host => { if (host.shadowRoot) walkCands(host.shadowRoot); });
+      } catch (e) {}
+    };
+    if (topModal) walkCands(topModal);
+    else for (const root of roots) walkCands(root);
+    const deduped = [];
+    for (const c of rawCands) {
+      if (deduped.some(prev => Math.abs(prev.cx - c.cx) < 8 && Math.abs(prev.cy - c.cy) < 8)) continue;
+      deduped.push(c);
+    }
+    const totalVisible = deduped.length;
+    const freq = new Map();
+    for (const c of deduped) {
+      if (!c.label) continue;
+      const k = `${c.kind}:${c.label.toLowerCase()}`;
+      freq.set(k, (freq.get(k) || 0) + 1);
+    }
+    const scoreCand = c => (c.focused ? 100 : 0)
+      + (c.kind === 'textbox' ? 40 : 0)
+      + (c.label && freq.get(`${c.kind}:${c.label.toLowerCase()}`) === 1 ? 30 : 0)
+      // Global navigation can have dozens of unique links. Keep controls
+      // in the work area ahead of otherwise equivalent navigation items.
+      + (c.inNavigation ? 0 : 12)
+      + (c.label ? 15 : 0)
+      + (c.kind === 'button' ? 10 : 0);
+    let capped;
+    // Only the extension ranks by task text. Return a bounded local pool
+    // in priority order, without putting any user instructions in the page.
+    const limit = req.candidatePool === true ? 96 : 24;
+    if (deduped.length > 24) {
+      const perKeySeen = new Map();
+      const primaryPool = [];
+      const extraPool = [];
+      for (const c of deduped) {
+        if (c.focused || !c.label) {
+          primaryPool.push(c);
+          continue;
+        }
+        const k = `${c.kind}:${c.label.toLowerCase()}`;
+        const n = perKeySeen.get(k) || 0;
+        perKeySeen.set(k, n + 1);
+        if (n < 2) primaryPool.push(c);
+        else extraPool.push(c);
+      }
+      primaryPool.sort((a, b) => scoreCand(b) - scoreCand(a));
+      // Keep a few distinct actions inside both the 96-control pool and
+      // the first 18 marks, even when the request shares no label words.
+      // A long toolbar cannot claim the entire shortlist this way.
+      const actions = new Set();
+      for (const c of primaryPool) {
+        if (c.toolbarAction && freq.get(`${c.kind}:${c.label.toLowerCase()}`) === 1) actions.add(c);
+        if (actions.size === 4) break;
+      }
+      capped = [...actions, ...primaryPool.filter(c => !actions.has(c))].slice(0, limit);
+      if (capped.length < limit && extraPool.length) {
+        extraPool.sort((a, b) => scoreCand(b) - scoreCand(a));
+        capped = capped.concat(extraPool.slice(0, limit - capped.length));
+      }
+    } else {
+      capped = deduped.slice();
+    }
+    if (req.candidatePool !== true) {
+      capped.sort((a, b) => (Math.abs(a.rect.y - b.rect.y) > 6 ? a.rect.y - b.rect.y : a.rect.x - b.rect.x));
+    }
+    const hasPasswordField = deduped.some(c => c.isPwd);
+    let focusedKind = '';
+    let focusedEmpty = false;
+    if (activeEl && activeEl.nodeType === 1 && activeEl !== document.body) {
+      const aKind = kindOfCand(activeEl, roleOf(activeEl));
+      if (aKind === 'textbox') {
+        focusedKind = 'textbox';
+        try {
+          const val = 'value' in activeEl && typeof activeEl.value === 'string' ? activeEl.value : (activeEl.textContent || '');
+          focusedEmpty = !String(val).trim();
+        } catch (e) {}
+      } else {
+        focusedKind = aKind;
+      }
+    }
+    result.candidates = capped.map((c, idx) => ({
+      id: String(idx + 1),
+      kind: c.kind,
+      ...(c.role ? { role: c.role } : {}),
+      label: c.label,
+      ...(c.markName && c.markName !== c.label ? { markName: c.markName } : {}),
+      rect: c.rect,
+      cx: c.cx,
+      cy: c.cy,
+      ...(c.focused ? { focused: true } : {}),
+      ...(c.sensitive ? { sensitive: true } : {}),
+    }));
+    result.candidatesMeta = {
+      hasModal: !!topModal,
+      focusedKind,
+      focusedEmpty,
+      hasPasswordField,
+      totalVisible,
+    };
+  }
   return result;
 }
 
 /** An expression that evaluates visionDomProbe(request) in a page. */
 export function visionDomProbeExpression(request) {
   return `(${visionDomProbe.toString()})(${JSON.stringify(request || {})})`;
+}
+
+/** Longest control name a vision click result carries, in characters. */
+export const VISION_CONTROL_NAME_MAX = 80;
+
+// Control and format characters (bidi overrides, zero-width marks) that can
+// hide or reorder the rest of a name.
+const NAME_HIDDEN_RANGES = [[0x00, 0x1f], [0x7f, 0x9f], [0xad, 0xad], [0x61c, 0x61c], [0x115f, 0x1160], [0x180e, 0x180e],
+  [0x200b, 0x200f], [0x2028, 0x202e], [0x2060, 0x206f], [0xfeff, 0xfeff]];
+const visibleNameText = text => Array.from(String(text), char => {
+  const code = char.codePointAt(0);
+  return NAME_HIDDEN_RANGES.some(([from, to]) => code >= from && code <= to) ? ' ' : char;
+}).join('');
+
+/**
+ * The control a vision click activated, for its result: { role?, name? },
+ * or null when the point is on no control or the probe says nothing about
+ * it. The name is page text: one line, at most VISION_CONTROL_NAME_MAX
+ * characters, and it travels only inside the click result, which the agent
+ * wraps as untrusted page content ('click' in UNTRUSTED_CONTENT_TOOLS) and
+ * digests to a content-free line when history is trimmed. A name holding an
+ * e-mail address is withheld (a signed-in header's account button names the
+ * person and their address in a label the screenshot never shows), and with
+ * screenshot `redaction` on so is one holding a phone number, which the
+ * screenshot pixelates; `nameWithheld` says so.
+ */
+export function visionClickedControl(point, { redaction = false } = {}) {
+  const control = visionControlIdentity(point, { redaction });
+  if (!control?.name) return control;
+  const chars = Array.from(control.name);
+  if (chars.length > VISION_CONTROL_NAME_MAX) control.name = `${chars.slice(0, VISION_CONTROL_NAME_MAX - 1).join('').trimEnd()}…`;
+  return control;
+}
+
+/** Compare names before the click result's display limit can hide a changed suffix. */
+export function visionControlIdentity(point, { redaction = false } = {}) {
+  if (!point || point.found !== true || point.clickable !== true) return null;
+  const role = typeof point.controlRole === 'string' && /^[a-z]{2,32}$/.test(point.controlRole) ? point.controlRole : '';
+  const name = typeof point.controlName === 'string'
+    ? visibleNameText(point.controlName).replace(/\s+/g, ' ').trim() : '';
+  const withheld = point.controlNameWithheld === true || (!!name && (textHoldsEmail(name) || (redaction === true && textHoldsPhone(name))));
+  if (!role && !name && !withheld) return null;
+  return {
+    ...(role ? { role } : {}),
+    ...(name && !withheld ? { name } : {}),
+    ...(withheld ? { nameWithheld: true } : {}),
+  };
 }
 
 /** Minimum press-to-release distance (CSS px) for drag_at. */

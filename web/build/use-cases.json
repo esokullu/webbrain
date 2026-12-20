@@ -1,0 +1,382 @@
+[
+  {
+    "pr": 733,
+    "slug": "summarize-python-packages",
+    "title": "Summarize a Python package on PyPI",
+    "description": "Which GitHub commit produced Requests 2.34.2? See how to trace a Python package to its source from the PyPI page before installing it.",
+    "category": "Programming",
+    "demoTitle": "Review Requests on PyPI before installing it",
+    "steps": [
+      {
+        "title": "Open Requests on PyPI",
+        "body": "Check the version at the top of the project page. This example uses Requests 2.34.2. Open the WebBrain side panel beside it."
+      },
+      {
+        "title": "Choose “Summarize this library”",
+        "body": "Open the WebBrain side panel. The summary identifies the repository, both release files and the commit the publisher used."
+      },
+      {
+        "title": "Match the release to the source",
+        "body": "In this example, the summary points to commit 6e83187 in psf/requests. Open the release files on PyPI and compare the full commit hash in each file’s provenance details."
+      }
+    ],
+    "transcript": "Which commit shipped with Requests 2.34.2?\nChoose “Summarize this library” on the PyPI page.\nWebBrain found the repository and the commit behind both release files.\nCompare all 40 characters with the publishing commit on PyPI. They match.",
+    "sourceUrl": "https://pypi.org/project/requests/2.34.2/",
+    "sourceLabel": "Open Requests 2.34.2 on PyPI",
+    "date": "2026-12-16",
+    "duration": 30,
+    "faq": [
+      {
+        "question": "Does WebBrain install the package?",
+        "answer": "No. This action reads the project page and public registry data. It leaves your Python environment and project files alone."
+      },
+      {
+        "question": "Can I summarize packages outside PyPI?",
+        "answer": "Yes. The same action appears on supported package pages on npm, crates.io, RubyGems, and Packagist, among others."
+      }
+    ]
+  },
+  {
+    "pr": 734,
+    "slug": "make-flashcards-from-wikipedia",
+    "title": "Make flashcards from a Wikipedia article",
+    "description": "Could you explain photosynthesis from memory? Turn a Wikipedia article into practice questions, then check your answers alongside the source.",
+    "category": "Studying",
+    "demoTitle": "Turn the photosynthesis article into study cards",
+    "previewNote": "Interactive cards are in preview. Earlier versions show the questions and answers in a table.",
+    "productionNote": "The preview shows a sample deck in WebBrain’s flashcard interface.",
+    "steps": [
+      {
+        "title": "Open the article",
+        "body": "Start with the Wikipedia article on photosynthesis. Open the WebBrain side panel to see the study actions for that page."
+      },
+      {
+        "title": "Choose “Make flashcards”",
+        "body": "Select “Make flashcards” and read the first question. Try answering it aloud before you choose “Show answer”."
+      },
+      {
+        "title": "Review individual cards or the whole set",
+        "body": "Use Next and Previous to work through the deck. Choose Table to see all the questions and answers together, then Cards to return to practice."
+      }
+    ],
+    "transcript": "Turn the Wikipedia article on photosynthesis into flashcards.\nWhy do plants appear green? Think it through, then reveal the answer.\nChlorophyll reflects green light. Move to the next card to try another question.\nSwitch to the table to review both sides of every card.",
+    "sourceUrl": "https://en.wikipedia.org/wiki/Photosynthesis",
+    "sourceLabel": "Read Photosynthesis on Wikipedia",
+    "date": "2026-12-16",
+    "duration": 30,
+    "faq": [
+      {
+        "question": "Can I keep the answers out of sight?",
+        "answer": "Yes. In Cards view each question starts with its answer hidden. Select “Show answer” when you’re ready to check it."
+      },
+      {
+        "question": "Can I make flashcards from a course lesson?",
+        "answer": "Yes. Look for “Make flashcards” on supported lesson pages from Khan Academy, Coursera, edX, and MIT OpenCourseWare."
+      }
+    ]
+  },
+  {
+    "pr": 735,
+    "slug": "summarize-court-opinions",
+    "title": "Summarize a court opinion on Justia",
+    "description": "What did the court decide, and why? Use Brown v. Board of Education to separate the holding from the reasoning while you read the opinion.",
+    "category": "Legal research",
+    "demoTitle": "Read Brown v. Board of Education with WebBrain",
+    "steps": [
+      {
+        "title": "Open the 1954 opinion",
+        "body": "Find Brown v. Board of Education on Justia. Check the citation, 347 U.S. 483, to make sure you have the right decision."
+      },
+      {
+        "title": "Choose “Summarize this case”",
+        "body": "In the WebBrain side panel, look for the legal question, the court’s answer, and the reasons behind it. The summary also covers how the case reached the court."
+      },
+      {
+        "title": "Trace the holding to the opinion",
+        "body": "Search the opinion for “inherently unequal” with Command+F on Mac or Ctrl+F on Windows. Read the full paragraph on page 495 before quoting it in a case brief."
+      }
+    ],
+    "transcript": "Why did the Court rule that way in Brown versus Board of Education?\nUse WebBrain to identify the parties and the ruling.\nFind the passage on segregated schools on page 495.\nBefore quoting the Court, read the whole paragraph in the original opinion.",
+    "sourceUrl": "https://supreme.justia.com/cases/federal/us/347/483/",
+    "sourceLabel": "Read Brown v. Board of Education on Justia",
+    "date": "2026-12-16",
+    "duration": 30,
+    "note": "Use the summary as a reading aid. Check the opinion and later decisions before relying on a legal proposition.",
+    "faq": [
+      {
+        "question": "Can I see which cases the court cited?",
+        "answer": "Choose “Extract key citations” for the authorities discussed in the opinion and the point each supports. Check the citations against the original text."
+      },
+      {
+        "question": "Does the summary tell me whether the case is still good law?",
+        "answer": "No. WebBrain summarizes the document you opened. Use a legal citator to check how later courts have treated the decision."
+      }
+    ]
+  },
+  {
+    "pr": 736,
+    "slug": "read-sec-filings",
+    "title": "Check net sales in a 10-K filing on SEC EDGAR",
+    "description": "What were Apple’s net sales in fiscal 2024? Summarize its Form 10-K with WebBrain, then check the reporting period, units and total on SEC EDGAR.",
+    "category": "Financial research",
+    "demoTitle": "Verify Apple’s fiscal 2024 net sales in its Form 10-K",
+    "steps": [
+      {
+        "title": "Open Apple’s Form 10-K",
+        "body": "Go to Apple’s annual report on SEC EDGAR. Check the cover for the fiscal year ended September 28, 2024."
+      },
+      {
+        "title": "Choose “Summarize this filing”",
+        "body": "Open WebBrain beside the report. Under “Key financial figures,” the summary lists net sales of $391.035 billion and points to Item 8, page 29."
+      },
+      {
+        "title": "Verify the total on page 29",
+        "body": "Find “Total net sales” in the Consolidated Statements of Operations. The 2024 column shows 391,035. The heading says “In millions,” so divide by 1,000 to get $391.035 billion."
+      }
+    ],
+    "transcript": "What were Apple’s net sales in fiscal year 2024?\nAsk WebBrain to summarize the annual filing. Check the year.\nPage 29 gives the figures in millions of dollars.\nLook at the total. That comes to just over 391 billion dollars.",
+    "sourceUrl": "https://www.sec.gov/Archives/edgar/data/320193/000032019324000123/aapl-20240928.htm",
+    "sourceLabel": "Open Apple’s 2024 Form 10-K on SEC EDGAR",
+    "date": "2026-12-16",
+    "duration": 30,
+    "note": "WebBrain read only part of this long filing. Check each figure in the original financial statements. This walkthrough does not provide investment advice.",
+    "faq": [
+      {
+        "question": "Can I focus on the financial statements and risks?",
+        "answer": "Choose “Key financials & risk factors” to focus on figures such as revenue, net income, cash, and debt, along with the risks the company describes."
+      },
+      {
+        "question": "Can I compare this filing with the previous one?",
+        "answer": "Look for “Compare with prior filing” when the SEC filing URL includes the company’s Central Index Key (CIK). WebBrain uses that identifier to look up the previous filing of the same type."
+      }
+    ]
+  },
+  {
+    "pr": 737,
+    "slug": "summarize-pubchem-compounds",
+    "title": "Summarize a PubChem compound",
+    "description": "Which record did that formula come from? See how WebBrain brings caffeine’s PubChem ID, molecular formula and weight together in the side panel.",
+    "category": "Chemistry",
+    "demoTitle": "Look up caffeine in PubChem",
+    "steps": [
+      {
+        "title": "Open the compound record",
+        "body": "Search PubChem for caffeine and open the result with compound ID 2519. That number identifies the exact record you’re reading."
+      },
+      {
+        "title": "Choose “Summarize this compound”",
+        "body": "Choose the suggested action or reopen it under Page actions during a chat. Match the PubChem ID in the answer to the number on the record."
+      },
+      {
+        "title": "Check the values against the source",
+        "body": "Look for C₈H₁₀N₄O₂ and 194.19 g/mol on the caffeine page. Select a value with its unit, then choose More… → Copy & save → Copy with source to keep the record link."
+      }
+    ],
+    "transcript": "What’s the molecular weight of caffeine? Open its record on PubChem.\nChoose “Summarize this compound” and check that the record numbers match.\nWebBrain lists the formula and a weight of 194.19 grams per mole.\nCompare both values with the original record. Keep the units with the number.",
+    "sourceUrl": "https://pubchem.ncbi.nlm.nih.gov/compound/2519",
+    "sourceLabel": "Open caffeine on PubChem",
+    "date": "2026-12-16",
+    "duration": 30,
+    "faq": [
+      {
+        "question": "Why don’t I see the action on PubChem’s home page?",
+        "answer": "WebBrain looks for an individual compound record. Open a result with /compound/ in its address, then check the side panel."
+      },
+      {
+        "question": "Does WebBrain contact PubChem directly?",
+        "answer": "Yes. The action requests computed properties from PubChem’s PUG REST service using the compound name."
+      }
+    ]
+  },
+  {
+    "pr": 738,
+    "slug": "read-patent-claims",
+    "title": "Read patent claims in plain English",
+    "description": "How do two toy bricks hold together? Follow WebBrain’s explanation of a 1961 patent back to the numbered claim and the drawing.",
+    "category": "Patent research",
+    "demoTitle": "Read the toy building brick patent",
+    "steps": [
+      {
+        "title": "Open the patent on Google Patents",
+        "body": "Look up US3005282A, “Toy building brick.” Keep the drawings visible so you can compare the words in the claims with the parts they describe."
+      },
+      {
+        "title": "Choose “Summarize this patent”",
+        "body": "WebBrain reads the document and explains the problem the inventor set out to solve. Look for the independent claim numbers in the summary."
+      },
+      {
+        "title": "Find the connection in claim 1",
+        "body": "Compare the wording of claim 1 with figure 2. Look at the four studs grouped around each tube and notice where they touch the side walls."
+      }
+    ],
+    "transcript": "How do two toy bricks lock together? Open the original patent.\nAsk WebBrain for a summary. Find the description of the first claim.\nThe claim describes a stud held between a tube and a side wall.\nLook at figure two. Each group of four studs grips a tube in the middle.",
+    "sourceUrl": "https://patents.google.com/patent/US3005282A/en",
+    "sourceLabel": "Open US3005282A on Google Patents",
+    "date": "2026-12-16",
+    "duration": 30,
+    "note": "This excerpt focuses on claim 1. The summary covered part of the page. Read the full patent and its disclaimer before drawing conclusions about legal scope.",
+    "faq": [
+      {
+        "question": "Can I see the exact claim language?",
+        "answer": "Choose “Extract claims & legal status” to request the original text of the independent claims and a summary of the dependent ones. Check the wording in the published document."
+      },
+      {
+        "question": "What if I want to compare similar inventions?",
+        "answer": "Choose “Find prior art & similar patents” to search Google Patents and Espacenet. Use the publication numbers to open promising matches."
+      }
+    ]
+  },
+  {
+    "pr": 739,
+    "slug": "extract-job-requirements",
+    "title": "Extract salary and job requirements",
+    "description": "What does this hybrid engineering role pay in San Francisco? Find the salary range, office schedule and benefits in a Greenhouse listing.",
+    "category": "Job search",
+    "demoTitle": "Check the pay range on a Greenhouse listing",
+    "steps": [
+      {
+        "title": "Open a single job posting",
+        "body": "The example is a Next.js engineering role at Vercel. The listing names both San Francisco and New York City, so the location attached to the salary matters."
+      },
+      {
+        "title": "Choose “Extract salary, requirements & benefits”",
+        "body": "WebBrain reads the posting in the current tab. It pulls out the pay range, required experience and benefits, with the employer’s wording for pay and qualifications."
+      },
+      {
+        "title": "Check which city the range covers",
+        "body": "Compare the pay quote with the compensation section. Vercel lists $196,000–$294,000 in base pay for San Francisco and says pay elsewhere may vary. Ask the recruiter for the New York City range."
+      }
+    ],
+    "transcript": "What does this software engineering job pay in San Francisco?\nAsk WebBrain to pull out the pay range, requirements and benefits.\nThe role is hybrid, with three days a week in the office.\nThe listing confirms a base salary of $196,000 to $294,000 in San Francisco.",
+    "sourceUrl": "https://job-boards.greenhouse.io/vercel/jobs/6137958004",
+    "sourceLabel": "Open Vercel’s listing on Greenhouse",
+    "date": "2026-12-16",
+    "duration": 30,
+    "note": "Job listings can change or close. If this one has expired, try another open role on Greenhouse or Lever.",
+    "faq": [
+      {
+        "question": "What happens if the employer leaves out the salary?",
+        "answer": "The action asks WebBrain to mark the pay as unstated. It does not request a market estimate."
+      },
+      {
+        "question": "Does this send an application?",
+        "answer": "No. This action reads the posting. You can review the requirements and decide whether to apply yourself."
+      }
+    ]
+  },
+  {
+    "pr": 740,
+    "slug": "summarize-property-listings",
+    "title": "Summarize a property listing",
+    "description": "The asking price is easy to spot. What about recurring fees? Use WebBrain to find the charges listed alongside a home’s price, floor area and features.",
+    "category": "Real estate",
+    "demoTitle": "Find recurring fees in a property listing",
+    "steps": [
+      {
+        "title": "Open one property",
+        "body": "Open the full listing so WebBrain can read the description and property details together. This Rightmove example shows a two-bedroom flat in London."
+      },
+      {
+        "title": "Choose “Summarize this listing”",
+        "body": "In the WebBrain side panel, start with the asking price of £1,095,000. Scroll down to “Costs shown” to see the service charge and its billing period."
+      },
+      {
+        "title": "Check how often each fee applies",
+        "body": "Compare the summary with “Key features” in the listing. The agent quotes approximately £3,500 per year. Keep both the estimate and the yearly period with the amount."
+      }
+    ],
+    "transcript": "Beyond the asking price, what’s the annual service charge?\nUse WebBrain to check the Rightmove listing for this flat.\nThe summary puts the charge at about 3,500 pounds.\nCheck the wording in the listing. That figure is an estimate for one year.",
+    "sourceUrl": "https://www.rightmove.co.uk/properties/96295503",
+    "sourceLabel": "Open the Rightmove listing",
+    "date": "2026-12-16",
+    "duration": 30,
+    "note": "Listings change. If the example has been removed, open another property on Rightmove, Zoopla or Redfin.",
+    "faq": [
+      {
+        "question": "Can I see previous asking prices?",
+        "answer": "WebBrain looks for price changes on the page you have open. A listing without a price history may only show the current asking price."
+      },
+      {
+        "question": "Does the summary contact the agent?",
+        "answer": "No. The action reads the listing without sending a message or booking a tour."
+      }
+    ]
+  },
+  {
+    "pr": 741,
+    "slug": "trace-news-sources",
+    "title": "Trace a news story to its source",
+    "description": "How many years make up “decades”? Follow a claim about Neptune’s rings from The Guardian to the original Webb telescope announcement and compare the wording.",
+    "category": "News research",
+    "demoTitle": "Check a claim about Neptune’s rings against the Webb release",
+    "steps": [
+      {
+        "title": "Start with one claim",
+        "body": "In September 2022, The Guardian reported that the Webb telescope had captured Neptune’s rings in “detail not seen in decades”. How long had it been since astronomers had such a clear view?"
+      },
+      {
+        "title": "Choose “Trace this story to its source”",
+        "body": "Open the WebBrain side panel and choose “Trace this story to its source”. Follow the link to the primary source, Webb release 2022-046."
+      },
+      {
+        "title": "Read the release alongside the story",
+        "body": "The Space Telescope Science Institute published release 2022-046 for NASA on September 21, 2022. The announcement describes the clearest view of the rings in more than 30 years. That supports the article’s wording about the rings."
+      }
+    ],
+    "transcript": "When did we last see Neptune’s rings this clearly?\nAsk WebBrain to trace the story to its source.\nOpen the original NASA announcement and compare the dates.\nMore than 30 years. That backs up the newspaper’s claim about decades.",
+    "sourceUrl": "https://www.theguardian.com/science/2022/sep/21/neptune-and-its-rings-shown-in-striking-new-light-by-webb-telescope",
+    "sourceLabel": "Open the story in The Guardian",
+    "date": "2026-12-16",
+    "duration": 30,
+    "note": "The recording skips waiting time and permission prompts. Review any requests to access another site.",
+    "faq": [
+      {
+        "question": "How do I know I have the right release?",
+        "answer": "Match the release number, publication date and subject. In this example the September 21 announcement describes Webb’s image of Neptune’s rings. Check the sentence about the rings to see how long it had been."
+      },
+      {
+        "question": "Does that verify the entire article?",
+        "answer": "No. This comparison supports the claim about the clarity of the rings. Other details, including quotations attributed to scientists, need their own sources."
+      }
+    ]
+  },
+  {
+    "pr": 742,
+    "slug": "check-hotel-cancellation-rules",
+    "title": "Check hotel cancellation rules",
+    "description": "A London hotel lists a fully refundable rate. If you cancel in time, will you get the money you paid for breakfast and Wi-Fi back too?",
+    "category": "Travel",
+    "demoTitle": "Check which hotel extras are refundable",
+    "productionNote": "This edited walkthrough uses a guided WebBrain session on Travelodge’s public site. A local model selected the terms link and answered from the retrieved clauses.",
+    "steps": [
+      {
+        "title": "Start with a room and rate",
+        "body": "At Travelodge London Covent Garden, the Standard Room for April 15–16, 2027 had a Flexible Rate marked “fully refundable”. The room page left out which extras qualify."
+      },
+      {
+        "title": "Ask about the extras",
+        "body": "Ask WebBrain “Does the Flexible Rate refund breakfast and paid WiFi? Find the refund clauses in the Booking T&Cs.” Review the request to read the hotel’s terms."
+      },
+      {
+        "title": "Check the two clauses",
+        "body": "Section C covers the room and prepaid food and drink if you cancel before noon on the day of arrival, before checking in. Section F excludes paid Wi-Fi."
+      }
+    ],
+    "transcript": "Travelodge says “fully refundable.” Does that include breakfast and Wi-Fi?\nAsk WebBrain to find the refund clauses in the booking terms.\nCancel before noon on arrival day and you get the room and prepaid breakfast back.\nPaid Wi-Fi is excluded. That exception is in the section on extras.",
+    "sourceUrl": "https://www.travelodge.co.uk/about/booking-terms-conditions/",
+    "sourceLabel": "Read the Travelodge booking terms",
+    "date": "2026-12-16",
+    "duration": 30,
+    "note": "This example uses the terms shown on December 16, 2026. The recording skips loading time and permission prompts. Check the terms for your own rate and booking date.",
+    "faq": [
+      {
+        "question": "Does this also apply to the Semi-Flex rate?",
+        "answer": "No. The Travelodge terms shown in the video exclude refunds for Semi-Flex bookings. Check the name of your rate before relying on a cancellation deadline."
+      },
+      {
+        "question": "Does this action reserve or cancel a room?",
+        "answer": "No. WebBrain reads the open page and explains the terms. It leaves reservations and payments untouched."
+      }
+    ]
+  }
+]

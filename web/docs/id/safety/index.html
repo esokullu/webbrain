@@ -1,6 +1,6 @@
 <!doctype html>
 <html lang="id" data-theme="dark">
-<head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Mode, Keamanan, dan Privasi — Panduan Pengguna WebBrain</title><meta name="description" content="Pelajari mode Ask, Act, dan Dev WebBrain, izin situs web, batas privasi, memori, dan pengesampingan lanjutan."><link rel="canonical" href="https://webbrain.one/docs/id/safety/"><link rel="alternate" hreflang="en" href="https://webbrain.one/docs/safety/"><link rel="alternate" hreflang="hi" href="https://webbrain.one/docs/hi/safety/"><link rel="alternate" hreflang="zh" href="https://webbrain.one/docs/zh/safety/"><link rel="alternate" hreflang="ar" href="https://webbrain.one/docs/ar/safety/"><link rel="alternate" hreflang="nl" href="https://webbrain.one/docs/nl/safety/"><link rel="alternate" hreflang="tl" href="https://webbrain.one/docs/tl/safety/"><link rel="alternate" hreflang="fr" href="https://webbrain.one/docs/fr/safety/"><link rel="alternate" hreflang="de" href="https://webbrain.one/docs/de/safety/"><link rel="alternate" hreflang="id" href="https://webbrain.one/docs/id/safety/"><link rel="alternate" hreflang="es" href="https://webbrain.one/docs/es/safety/"><link rel="alternate" hreflang="tr" href="https://webbrain.one/docs/tr/safety/"><link rel="alternate" hreflang="x-default" href="https://webbrain.one/docs/safety/"><link rel="icon" href="/favicon.png"><script>try{document.documentElement.dataset.theme=localStorage.getItem('webbrain-theme')||'dark'}catch(_){}</script><link rel="stylesheet" href="/docs/assets/docs.css?v=20261107">  <!-- Plausible analytics: start -->
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Mode, Keamanan, dan Privasi — Panduan Pengguna WebBrain</title><meta name="description" content="Pelajari mode Ask, Act, dan Dev WebBrain, izin situs web, batas privasi, memori, dan pengesampingan lanjutan."><link rel="canonical" href="https://webbrain.one/docs/id/safety/"><link rel="alternate" hreflang="en" href="https://webbrain.one/docs/safety/"><link rel="alternate" hreflang="hi" href="https://webbrain.one/docs/hi/safety/"><link rel="alternate" hreflang="zh" href="https://webbrain.one/docs/zh/safety/"><link rel="alternate" hreflang="ar" href="https://webbrain.one/docs/ar/safety/"><link rel="alternate" hreflang="nl" href="https://webbrain.one/docs/nl/safety/"><link rel="alternate" hreflang="tl" href="https://webbrain.one/docs/tl/safety/"><link rel="alternate" hreflang="fr" href="https://webbrain.one/docs/fr/safety/"><link rel="alternate" hreflang="de" href="https://webbrain.one/docs/de/safety/"><link rel="alternate" hreflang="id" href="https://webbrain.one/docs/id/safety/"><link rel="alternate" hreflang="es" href="https://webbrain.one/docs/es/safety/"><link rel="alternate" hreflang="tr" href="https://webbrain.one/docs/tr/safety/"><link rel="alternate" hreflang="x-default" href="https://webbrain.one/docs/safety/"><link rel="icon" href="/favicon.png"><script>try{document.documentElement.dataset.theme=localStorage.getItem('webbrain-theme')||'dark'}catch(_){}</script><link rel="stylesheet" href="/docs/assets/docs.css?v=20261213">  <!-- Plausible analytics: start -->
   <!-- Privacy-friendly analytics by Plausible -->
   <script async src="https://157.230.3.9.sslip.io/js/pa-omp0F7DsOXM4sGKR50l7S.js"></script>
   <script>
@@ -39,6 +39,35 @@
     .wb-footer-copy { margin: 0; }
     .wb-footer-copy a { color: var(--wb-footer-text); font-weight: 650; text-decoration: none; }
     .wb-footer-links { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 18px; }
+    /* "Use cases" drop-up: a footer link that opens the list of use-case pages. */
+    .wb-footer-usecases { position: relative; }
+    .wb-footer-usecases > summary {
+      list-style: none; cursor: pointer; color: var(--wb-footer-dim); font-weight: 600;
+      display: inline-flex; align-items: center; gap: 6px;
+    }
+    .wb-footer-usecases > summary::-webkit-details-marker { display: none; }
+    .wb-footer-usecases > summary:hover { color: var(--wb-footer-text); }
+    .wb-footer-usecases-caret { font-size: 10px; opacity: 0.7; }
+    .wb-footer-usecases[open] .wb-footer-usecases-caret { transform: rotate(180deg); }
+    .wb-footer-usecases-list {
+      position: absolute; bottom: calc(100% + 8px); inset-inline-start: 0; z-index: 20;
+      display: grid; width: 324px; max-height: 60vh; overflow-y: auto;
+      padding: 6px; border: 1px solid var(--wb-footer-line); border-radius: 12px;
+      background: var(--wb-footer-bg, var(--bg-card, #111827)); box-shadow: 0 10px 30px rgba(0,0,0,0.28);
+    }
+    /* Pages that define neither --wb-footer-bg nor --bg-card (e.g. the light
+       Desktop chooser) still need a light drop-up behind light-mode text. */
+    :root[data-theme="light"] .wb-footer-usecases-list {
+      background: var(--wb-footer-bg, var(--bg-card, #ffffff));
+    }
+    .wb-footer .wb-footer-usecases-list a {
+      padding: 7px 10px; border-radius: 7px; color: var(--wb-footer-text); font-size: 13px;
+    }
+    .wb-footer-usecases-list a:hover { background: var(--wb-footer-line); }
+    @media (max-width: 640px) {
+      .wb-footer-usecases[open] { flex-basis: 100%; }
+      .wb-footer-usecases-list { position: static; margin-top: 8px; width: auto; }
+    }
     .wb-footer-social { display: flex; align-items: center; gap: 8px; }
     .wb-footer-links a { color: var(--wb-footer-dim); font-weight: 600; text-decoration: none; }
     .wb-footer a:hover { color: var(--wb-footer-text); text-decoration: none; }
@@ -57,7 +86,7 @@
 </head>
 <body class="doc-page">
   <a class="skip-link" href="#main">Lompat ke konten utama</a><header class="site-header"><div class="header-inner"><a class="brand" href="/"><img src="/logo-github.png" alt=""><span>WebBrain</span><span class="brand-docs">Panduan Pengguna</span></a><nav class="top-nav" aria-label="Navigasi utama"><a href="/">Beranda</a><a href="/docs/id/" aria-current="page">Dokumentasi</a><a href="/blog/">Blog</a><a href="https://github.com/webbrain-one/webbrain">GitHub</a></nav><div class="header-tools"><label class="lang-switch"><select data-docs-language aria-label="Ganti bahasa"><option value="/docs/safety/">English</option><option value="/docs/hi/safety/">हिन्दी</option><option value="/docs/zh/safety/">中文</option><option value="/docs/ar/safety/">العربية</option><option value="/docs/nl/safety/">Nederlands</option><option value="/docs/tl/safety/">Filipino</option><option value="/docs/fr/safety/">Français</option><option value="/docs/de/safety/">Deutsch</option><option value="/docs/id/safety/" selected>Bahasa Indonesia</option><option value="/docs/es/safety/">Español</option><option value="/docs/tr/safety/">Türkçe</option></select></label><button class="icon-button" type="button" data-theme-toggle aria-label="Ganti tema">☀</button><button class="sidebar-toggle" type="button" data-sidebar-toggle aria-expanded="false" aria-label="Buka menu dokumentasi">☰</button></div></div></header>
-  <div class="docs-shell"><aside class="docs-sidebar" aria-label="Daftar isi dokumentasi"><div class="sidebar-group"><div class="sidebar-label">Mulai dari sini</div><nav><a href="/docs/id/">Ringkasan</a><a href="/docs/id/faq/">Pertanyaan Umum</a></nav></div><div class="sidebar-group"><div class="sidebar-label">Gunakan WebBrain</div><nav><a href="/docs/id/settings/">Penjelasan Pengaturan</a><a href="/docs/id/providers/">Penyedia dan Model</a><a href="/companion/">WebBrain Companion</a><a href="/docs/id/safety/" aria-current="page">Mode, Keamanan, dan Privasi</a><a href="/docs/id/apocalypse-mode/">Mode Kiamat</a><a href="/docs/id/formats/">Ekspor dan Alur Kerja</a><a href="/docs/id/mcp/">Server MCP</a><a href="/docs/id/lm-studio/">Plugin LM Studio</a><a href="/docs/id/ollama/">Ollama</a></nav></div><div class="sidebar-group"><div class="sidebar-label">Komunitas</div><nav><a href="https://discord.gg/cgC325ssfw">Dukungan Discord</a></nav></div></aside>
+  <div class="docs-shell"><aside class="docs-sidebar" aria-label="Daftar isi dokumentasi"><div class="sidebar-group"><div class="sidebar-label">Mulai dari sini</div><nav><a href="/docs/id/">Ringkasan</a><a href="/docs/id/faq/">Pertanyaan Umum</a></nav></div><div class="sidebar-group"><div class="sidebar-label">Gunakan WebBrain</div><nav><a href="/docs/id/settings/">Penjelasan Pengaturan</a><a href="/docs/id/shortcuts/">Pintasan keyboard</a><a href="/docs/id/providers/">Penyedia dan Model</a><a href="/companion/">WebBrain Companion</a><a href="/docs/id/safety/" aria-current="page">Mode, Keamanan, dan Privasi</a><a href="/docs/id/apocalypse-mode/">Mode Kiamat</a><a href="/docs/id/formats/">Ekspor dan Alur Kerja</a><a href="/docs/id/mcp/">Server MCP</a><a href="/docs/id/lm-studio/">Plugin LM Studio</a><a href="/docs/id/ollama/">Ollama</a></nav></div><div class="sidebar-group"><div class="sidebar-label">Komunitas</div><nav><a href="https://discord.gg/cgC325ssfw">Dukungan Discord</a></nav></div></aside>
     <main class="doc-main" id="main"><div class="breadcrumb"><a href="/docs/id/">Dokumentasi</a> / Mode, Keamanan, dan Privasi</div><section class="doc-hero"><div class="eyebrow">Manusia dalam lingkaran</div><h1>WebBrain bekerja di dalam sesi login Anda, jadi perlakukan aksesnya dengan hati-hati.</h1><p class="lede">Agen dapat melihat dan menggunakan situs yang bisa Anda akses. Mode, peninjauan rencana, dan izin per situs dapat menurunkan risiko, tetapi Anda tetap bertanggung jawab atas prompt, tujuan, dan hasil akhir.</p></section>
       <section class="doc-section" id="modes"><h2>Mode menentukan jenis pekerjaan</h2><div class="mode-strip"><div class="mode ask"><strong>Ask</strong><span>Alat pembacaan semantik dan riset; tidak mengklik, mengetik, menavigasi, mengunggah, atau mengubah halaman.</span></div><div class="mode act"><strong>Act</strong><span>Aksi browser biasa untuk tugas yang Anda minta secara eksplisit; aksi berdampak tetap melewati gerbang izin.</span></div><div class="mode dev"><strong>Dev</strong><span>Act ditambah alat kode sumber, gaya, DOM, frame, dan debugging; membutuhkan penyedia Mid atau Full.</span></div></div><p>Gunakan Ask bila tugas bisa selesai dengan membaca; beralih ke Act hanya bila hasil yang diminta mengharuskan perubahan halaman; Dev untuk pengembangan web dan pemecahan masalah, bukan mode untuk “membuat model lemah jadi pintar”.</p></section>
       <section class="doc-section" id="permissions"><h2>Izin menargetkan kemampuan tertentu</h2><p>Sebelum aksi berdampak, WebBrain dapat menawarkan “izinkan sekali”, “selalu izinkan kemampuan ini di situs ini”, atau “tolak”. Catatan permanennya adalah kombinasi <strong>situs + kemampuan</strong> yang jelas.</p><figure class="shot"><a href="/docs/assets/screenshots/settings-permissions.jpg"><img src="/docs/assets/screenshots/settings-permissions.jpg" alt="Antarmuka pengaturan izin WebBrain berbahasa Inggris, menampilkan sakelar utama dan pemberian izin per kemampuan"></a><figcaption>Mengizinkan mengetik tidak otomatis mengizinkan unduhan, unggahan, menjalankan JavaScript, atau penjadwalan tugas.</figcaption></figure><div class="table-wrap"><table><thead><tr><th>Pilihan</th><th>Kapan digunakan</th><th>Apa yang terjadi setelahnya</th></tr></thead><tbody><tr><td>Izinkan sekali</td><td>Aksi ini wajar, tetapi Anda tidak ingin izin permanen.</td><td>Akan ditanya lagi saat kemampuan serupa dibutuhkan.</td></tr><tr><td>Selalu izinkan</td><td>Anda mempercayai situs itu dan akan mengulangi aksi sejenis.</td><td>Catatan “situs + kemampuan” muncul di Pengaturan → Izin dan privasi.</td></tr><tr><td>Jangan izinkan</td><td>Aksi, tujuan, atau waktunya tidak tepat.</td><td>Aksi diblokir; Anda tetap mengendalikan proses yang berjalan.</td></tr></tbody></table></div></section>
@@ -78,12 +107,31 @@
     <div class="wb-footer-row">
       <div class="wb-footer-links">
         <a href="/id/">Ekstensi peramban</a>
+      <details class="wb-footer-usecases">
+        <summary>Contoh penggunaan<span class="wb-footer-usecases-caret" aria-hidden="true">▴</span></summary>
+        <div class="wb-footer-usecases-list">
+          <a href="/support-email-actions/id/" lang="id" dir="auto">Jalankan petunjuk dari email tim dukungan</a>
+          <a href="/ai-coupon-finder/id/" lang="id" dir="auto">Temukan kode kupon dengan sekali klik</a>
+          <a href="/ai-grocery-shopping/id/" lang="id" dir="auto">Dari ide masakan ke keranjang belanja</a>
+          <a href="/use-cases/summarize-python-packages/id/" lang="id" dir="auto">Ringkas paket Python di PyPI</a>
+          <a href="/use-cases/make-flashcards-from-wikipedia/id/" lang="id" dir="auto">Buat kartu flash dari artikel Wikipedia</a>
+          <a href="/use-cases/summarize-court-opinions/id/" lang="id" dir="auto">Ringkas putusan pengadilan di Justia</a>
+          <a href="/use-cases/read-sec-filings/id/" lang="id" dir="auto">Periksa penjualan bersih dalam laporan 10-K di SEC EDGAR</a>
+          <a href="/use-cases/summarize-pubchem-compounds/id/" lang="id" dir="auto">Ringkas senyawa PubChem</a>
+          <a href="/use-cases/read-patent-claims/id/" lang="id" dir="auto">Baca klaim paten dengan bahasa sederhana</a>
+          <a href="/use-cases/extract-job-requirements/id/" lang="id" dir="auto">Ekstrak gaji dan persyaratan kerja</a>
+          <a href="/use-cases/summarize-property-listings/id/" lang="id" dir="auto">Ringkas iklan properti</a>
+          <a href="/use-cases/trace-news-sources/id/" lang="id" dir="auto">Telusuri berita hingga ke sumbernya</a>
+          <a href="/use-cases/check-hotel-cancellation-rules/id/" lang="id" dir="auto">Periksa aturan pembatalan hotel</a>
+        </div>
+      </details>
         <a href="/websites/">Untuk situs web</a>
-        <a href="/companion/id/">Companion desktop</a>
+        <a href="/desktop/id/">Desktop</a>
         <a href="/research/">Riset</a>
         <a href="/docs/id/">Docs</a>
         <a href="/docs/id/faq/">FAQ</a>
         <a href="/blog/">Blog</a>
+        <a href="/ambassadors/">Ambassador</a>
         <a href="/privacy">Kebijakan Privasi</a>
         <a href="https://github.com/webbrain-one/webbrain/issues" target="_blank" rel="noopener">Laporkan Bug</a>
         <a href="https://github.com/webbrain-one/webbrain/blob/main/LICENSE" target="_blank" rel="noopener">Lisensi GPL-3.0</a>

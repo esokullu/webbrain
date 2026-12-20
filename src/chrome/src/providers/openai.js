@@ -20,6 +20,7 @@ import {
   applyOpenRouterRoutingVariant,
   openRouterMuseToolOptions,
   mandatoryReasoningOptions,
+  isTextOnlyRouterModel,
 } from './provider-compatibility.js';
 import { normalizeRuntimeTraceConfig } from '../trace/runtime-config.js';
 import { canonicalizeOllamaBaseUrl } from './context-windows.js';
@@ -152,6 +153,7 @@ export class OpenAICompatibleProvider extends BaseLLMProvider {
 
   get supportsVision() {
     const providerName = String(this.config.providerName || '').toLowerCase();
+    if (isTextOnlyRouterModel(this.config)) return false;
     if (providerName === 'ollama' && this.config.visionMode != null) {
       const mode = ['auto', 'on', 'off'].includes(this.config.visionMode)
         ? this.config.visionMode
@@ -244,8 +246,12 @@ export class OpenAICompatibleProvider extends BaseLLMProvider {
     if (providerName === 'webbrain-cloud') {
       if (this.config.deviceGuid) headers['X-WebBrain-Device-Id'] = this.config.deviceGuid;
       headers['X-WebBrain-Client'] = 'extension';
-      const helpImprove = options.helpImprove ?? (this.config.helpImproveWebBrain === false ? '0' : '1');
+      const helpImprove = options.helpImprove ?? (this.config.helpImproveWebBrain === true ? '1' : '0');
       headers['X-WebBrain-Help-Improve'] = helpImprove;
+      if (helpImprove === '1' && this.config.baseUrl === 'https://webbrain.cloud/v1'
+          && this.config._providerId === 'webbrain_cloud' && /^[a-f0-9]{32}$/.test(options.visualTrainingRunId || '')) {
+        headers['X-WebBrain-Visual-Run-Id'] = options.visualTrainingRunId;
+      }
     }
     // OpenRouter-specific headers
     if (providerName === 'openrouter') {
@@ -277,7 +283,7 @@ export class OpenAICompatibleProvider extends BaseLLMProvider {
     return this._opencodeSessionFallback;
   }
 
-  async sendRuntimeEvents(sessionId, events, { timeoutMs = 2500 } = {}) {
+  async sendRuntimeEvents(sessionId, events, { timeoutMs = 2500, visualTrainingRunId } = {}) {
     if (String(this.config.providerName || '').toLowerCase() !== 'webbrain-cloud') {
       return { ok: false, retryable: false, status: 0 };
     }
@@ -286,7 +292,8 @@ export class OpenAICompatibleProvider extends BaseLLMProvider {
     try {
       const response = await fetchWithFallback(`${this.baseUrl}/improvement/runtime-events`, {
         method: 'POST',
-        headers: this._headers(),
+        headers: this._headers({ visualTrainingRunId }),
+        ...(visualTrainingRunId ? { redirect: 'error', credentials: 'omit' } : {}),
         body: JSON.stringify({ session_id: String(sessionId || ''), events }),
         ...(controller ? { signal: controller.signal } : {}),
       });
@@ -459,7 +466,12 @@ export class OpenAICompatibleProvider extends BaseLLMProvider {
       if (status === 402 && (this.config.providerName || '').toLowerCase() === 'webbrain-cloud') {
         error.quota = { code: providerCode, usage: parsed.usage || {},
           subscribe_url: parsed.subscribe_url || this._webbrainSubscribeUrl(),
-          upgrade_url: parsed.upgrade_url, manage_billing_url: parsed.manage_billing_url };
+          upgrade_url: parsed.upgrade_url, manage_billing_url: parsed.manage_billing_url,
+          // A free-tier 402 can also mean this browser's device id lost its
+          // subscription link (new PC, reinstalled extension, changed profile).
+          // The account page routes both cases: attach the existing subscription
+          // or start a checkout, without silently offering a duplicate payment link.
+          account_url: this._webbrainAccountUrl() };
       }
       if (typeof providerCode === 'string' && providerCode) error.code = providerCode;
     } catch { /* keep the formatted HTTP error without provider metadata */ }
@@ -600,7 +612,12 @@ export class OpenAICompatibleProvider extends BaseLLMProvider {
   }
 
   _supportsCurrentToolReasoningReplay() {
-    if (String(this.config.providerName || '').trim().toLowerCase() !== 'kimi') return false;
+    const providerName = String(this.config.providerName || '').trim().toLowerCase();
+    if (providerName === 'morse') {
+      // Morse requires the assistant's reasoning when sending back tool results.
+      return /^https:\/\/(?:inference|api)\.trymorse\.ai\/v1\/*$/i.test(this.baseUrl);
+    }
+    if (providerName !== 'kimi') return false;
     // K2.5 lacks cross-turn Preserved Thinking, but Kimi still requires the
     // reasoning attached to a tool call on that loop's immediate follow-up.
     return KIMI_CURRENT_TOOL_REASONING_MODELS.has(
@@ -675,6 +692,7 @@ export class OpenAICompatibleProvider extends BaseLLMProvider {
       body.tool_stream = true;
     }
     if (stream) this._addStreamUsageOptions(body);
+    this._assertImageLimit(body.messages);
     return body;
   }
 
@@ -834,11 +852,11 @@ export class OpenAICompatibleProvider extends BaseLLMProvider {
       // GPT-5 Pro only accepts high reasoning effort.
       body.reasoning.effort = 'high';
     } else if (
-      /^gpt-6\.1-sol(?:$|[-_.:])/.test(normalizedModel)
+      /^(?:gpt-6\.[12]-sol|gpt-6\.2-astra)(?:$|[-_.:])/.test(normalizedModel)
       && !['low', 'medium', 'high', 'xhigh', 'max'].includes(body.reasoning.effort)
     ) {
-      // GPT-6.1 Sol rejects `none` and `minimal`, including the compact
-      // classifier override used by plannerRequestBody.
+      // GPT-6.1/6.2 Sol and GPT-6.2 Astra reject `none` and `minimal`, including
+      // the compact classifier override used by plannerRequestBody.
       body.reasoning.effort = 'low';
     } else if (
       /^gpt-5\.(?:2|4|5)-pro(?:$|-\d{4}-\d{2}-\d{2}$)/.test(normalizedModel)
@@ -865,6 +883,7 @@ export class OpenAICompatibleProvider extends BaseLLMProvider {
       };
     }
     delete body.response_format;
+    this._assertImageLimit(body.input);
     return body;
   }
 
@@ -1017,6 +1036,7 @@ export class OpenAICompatibleProvider extends BaseLLMProvider {
       res = await fetchWithFallback(url, {
         method: 'POST',
         headers: this._headers(options),
+        ...(options.visualTrainingRunId ? { redirect: 'error', credentials: 'omit' } : {}),
         body: JSON.stringify(this._responsesBody(messages, options, false)),
         ...this._chatAbortOptions(options),
       });
@@ -1044,6 +1064,7 @@ export class OpenAICompatibleProvider extends BaseLLMProvider {
       res = await fetchWithFallback(url, {
         method: 'POST',
         headers: this._headers(options),
+        ...(options.visualTrainingRunId ? { redirect: 'error', credentials: 'omit' } : {}),
         body: JSON.stringify(this._responsesBody(messages, options, true)),
         signal: options.signal,
       });
@@ -1199,6 +1220,7 @@ export class OpenAICompatibleProvider extends BaseLLMProvider {
       res = await fetchWithFallback(url, {
         method: 'POST',
         headers: this._headers(options),
+        ...(options.visualTrainingRunId ? { redirect: 'error', credentials: 'omit' } : {}),
         body: JSON.stringify(body),
         ...this._chatAbortOptions(options),
       });
@@ -1268,6 +1290,7 @@ export class OpenAICompatibleProvider extends BaseLLMProvider {
       res = await fetchWithFallback(streamUrl, {
         method: 'POST',
         headers: this._headers(options),
+        ...(options.visualTrainingRunId ? { redirect: 'error', credentials: 'omit' } : {}),
         body: JSON.stringify(body),
         signal: options.signal,
       });

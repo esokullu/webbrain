@@ -1,8 +1,8 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { BidiSession } from '../firefox-companion/session.mjs';
-import { nativeReplyMessages } from '../firefox-companion/native-messages.mjs';
+import { BidiSession } from '../src/firefox-companion/session.mjs';
+import { nativeReplyMessages } from '../src/firefox-companion/native-messages.mjs';
 import { FirefoxBidiClient } from '../src/firefox/src/bidi/client.js';
 import { saveScreenshot } from '../src/firefox/src/ui/screenshot-download.js';
 
@@ -116,6 +116,25 @@ test('disabling the connection during privacy preparation prevents screenshot di
   assert.deepEqual(sent.map(item => item.command), ['connect']);
   assert.equal(client.captures.size, 0);
 });
+test('the Safari screenshot Save button starts a native download during the click', async () => {
+  const originalDocument = globalThis.document;
+  const clicks = [];
+  globalThis.document = { createElement(name) {
+    assert.equal(name, 'a');
+    return { click() { clicks.push([this.href, this.download]); } };
+  } };
+  try {
+    const dataUrl = 'data:image/png;base64,' + pngHeader(10, 10);
+    const saved = saveScreenshot(dataUrl, 'page.png', { api: {} });
+    assert.deepEqual(clicks, [[dataUrl, 'page.png']]);
+    assert.equal(await saved, null);
+    await assert.rejects(saveScreenshot('https://example.test/image', 'page.png', { api: {} }), /Invalid/);
+    assert.equal(clicks.length, 1);
+  } finally {
+    if (originalDocument === undefined) delete globalThis.document;
+    else globalThis.document = originalDocument;
+  }
+});
 test('Firefox saving uses a live blob URL and releases it on completion', async () => {
   let listener, savedUrl;
   const api = { downloads: {
@@ -154,7 +173,10 @@ test('full-page captures stage only stable, complete privacy geometry', async ()
   const snapshot = { coordinateSpace: 'page', viewport: { width: 800, height: 3000 }, regions: [{ kind: 'input', rect: { x: 1, y: 2400, w: 50, h: 20 } }] };
   for (const after of [{ ok: true, snapshot }, { ok: false }, { ok: true, snapshot: { ...snapshot, regions: [] } }]) {
     const method = Function('firefoxBidi', `return ({${captureMethod}}).captureFullPageScreenshotForUser` )({
-      captureFullPage: async (_tab, prepare) => { await prepare(); return { dataUrl: 'original', captureBounds: { x: 0, y: 0, width: 800, height: 3000 } }; },
+      captureFullPage: async (_tab, prepare, processCapture) => {
+        await prepare();
+        return processCapture({ dataUrl: 'original', captureBounds: { x: 0, y: 0, width: 800, height: 3000 } });
+      },
     });
     let scans = 0;
     const result = await method.call({ screenshotRedaction: true, _withIndicatorsHidden: (_tab, fn) => fn(), captureScreenshotRedactionSnapshotForUser: async () => ++scans === 1 ? { ok: true, snapshot } : after }, 7);

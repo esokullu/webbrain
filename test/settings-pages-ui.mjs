@@ -8,7 +8,9 @@
 // in General (settings-presets.js) with the Advanced controls they stand for,
 // the provider refresh after a profile sync in another Settings tab, the
 // Permissions & privacy switches while the other sections are still loading,
-// and an unsaved Vision endpoint surviving a refocus (Chrome).
+// the Bridge client guides and their saved endpoint, and an unsaved Vision
+// endpoint surviving a refocus (Chrome), and the per-provider share-for-research
+// toggle opting in on the click itself with an (i) hover tip.
 import { chromium, firefox } from 'playwright';
 import { createServer } from 'node:http';
 import { readFile } from 'node:fs/promises';
@@ -97,6 +99,10 @@ function stub({ build, lang, seed }) {
     if (msg.action === 'get_user_memory') return { ok: true, enabled: true, records: [] };
     if (msg.action === 'get_webgpu_vision_choice') return { ok: true, choice: 'auto', bonsaiReady: false };
     if (msg.action === 'profile_sync_state') return window.testProfileSyncState || {};
+    if (msg.action === 'apocalypse_mode') {
+      if (msg.command === 'enable') { data.testApocalypseEnabled = msg.enabled === true; save(); }
+      return { enabled: data.testApocalypseEnabled === true, archives: [], installedCount: 0, totalBytes: 0, storage: { usage: 0 } };
+    }
     return {};
   };
   window.chrome = window.browser = {
@@ -115,6 +121,13 @@ function stub({ build, lang, seed }) {
     },
     commands: { getAll: async () => [] },
     tabs: { create: async () => ({}) },
+    // Firefox asks its own consent before research sharing can save.
+    permissions: {
+      async request(permission) {
+        (window.testPermissionRequests ||= []).push(permission);
+        return true;
+      },
+    },
   };
 }
 
@@ -144,6 +157,135 @@ const tabsOf = page => page.locator('.tab-btn').evaluateAll(buttons => buttons.m
 const activeTab = page => page.locator('.tab-btn.active').getAttribute('data-tab');
 const store = (page, key) => page.evaluate(k => window.testStore[k], key);
 const visible = (page, selector) => page.locator(selector).isVisible();
+
+async function testCompassPlan(browser, build) {
+  for (const [tier, lang, expectedPlan] of [
+    ['free', 'en', /Cloud model.*free weekly usage.*US\$5\/month/],
+    ['paid', 'tr', /bulut modeli.*Haftalık ücretsiz kullanım.*5 ABD doları/],
+    [null, 'ko', /클라우드 모델.*매주 무료 사용량.*5달러/],
+  ]) {
+    const page = await browser.newPage({ viewport: { width: 520, height: 900 } });
+    try {
+      // The real settings screen, with synthetic allowance and billing data.
+      // Never go to real checkout or send a real browser device ID.
+      await page.addInitScript(stub, {
+        build, lang, seed: { providers: {}, activeProvider: 'webbrain_cloud', webbrainDeviceGuid: '00000000-0000-4000-8000-000000000123' },
+      });
+      await page.route('https://api.webbrain.one/**', route => {
+        const usage = new URL(route.request().url()).pathname === '/usage';
+        return route.fulfill({
+          status: usage && !tier ? 503 : 200,
+          json: usage ? { tier, weekly_limit_usd: 0.375, weekly_used_usd: 0.1875,
+            next_reset_at: '2030-01-07T00:00:00Z' } : { subscription_status: tier === 'paid' ? 'active' : null },
+        });
+      });
+      await page.goto(origin + '/src/' + build + '/src/ui/settings.html#llm');
+      const card = page.locator('.provider-card[data-provider-id="webbrain_cloud"]');
+      const plan = card.locator('.compass-plan');
+      await plan.waitFor();
+      assert.match(await plan.innerText(), expectedPlan);
+      assert.equal(await plan.locator('a').getAttribute('href'), 'https://www.webbrain.one/docs/faq/#cloud-subscription');
+      assert.equal(await page.locator('.compass-plan').count(), 1, 'only the Compass card describes the plan');
+      const usage = card.locator('.compass-usage');
+      if (!tier) {
+        assert.equal(await usage.isVisible(), false, 'offline usage must not fabricate a balance');
+      } else {
+        await usage.waitFor();
+        if (tier === 'free') {
+          assert.match(await usage.innerText(), /Free weekly allowance: \$0\.375 in usage credit/);
+          assert.match(await usage.innerText(), /50% left/);
+          assert.match(await usage.innerText(), /resets .*2030/);
+          const signup = usage.locator('.compass-usage-signup');
+          assert.equal(new URL(await signup.getAttribute('href')).searchParams.get('client_reference_id'), '00000000-0000-4000-8000-000000000123');
+        } else {
+          assert.doesNotMatch(await usage.innerText(), /0[.,]375/);
+          assert.equal(await usage.locator('.compass-usage-signup').count(), 0);
+          assert.equal(await card.locator('.btn-manage-billing').isEnabled(), true);
+        }
+      }
+    } finally {
+      await page.close();
+    }
+  }
+  console.log('PASS ' + build + ': Compass plan, free credit, paid and unavailable usage');
+}
+
+async function testBridgeSetup(browser, build) {
+  const mcp = 'ws://127.0.0.1:17374/extension';
+  const manual = 'ws://localhost:18374/extension';
+  const { page, errors } = await open(browser, build, 'settings.html#cloudbridge', {
+    seed: { webbrainCloudBridgeUrl: mcp, webbrainCloudBridgePairingKey: 'test-only-key' },
+  });
+  const selected = page.locator('#cb-presets [aria-pressed="true"]');
+  const url = page.locator('#cb-url');
+  async function checkClient(client, endpoint) {
+    await page.locator(`[data-cb-client="${client}"][aria-pressed="true"]`).waitFor();
+    assert.equal(await selected.count(), 1, `${build}: only ${client} is selected`);
+    assert.equal(await url.inputValue(), endpoint);
+  }
+
+  // An existing installation can have only the URL. MCP is its original label.
+  await checkClient('mcp', mcp);
+  assert.equal(await page.locator('#cb-enabled').isChecked(), false);
+  await page.evaluate(() => Object.defineProperty(navigator, 'clipboard', {
+    value: { async writeText(text) { window.testClipboard = text; } },
+  }));
+  for (const [client, instructions] of [
+    ['opencode', ['opencode mcp add webbrain -- npx -y @webbrain/mcp-server@0.1.2', 'opencode mcp list']],
+    ['deepseek-harness', ['Add plugin', '@webbrain/dsh-local@0.1.0', 'Enable now']],
+    ['claude-code', ['claude mcp add']],
+    ['cursor', ['mcp.json', '@webbrain/mcp-server']],
+  ]) {
+    await page.locator(`[data-cb-client="${client}"]`).click();
+    await checkClient(client, mcp);
+    const guide = page.locator('#cb-setup');
+    await guide.locator(`[data-cb-guide~="${client}"]`).first().waitFor();
+    const text = await guide.innerText();
+    const checkTool = client === 'deepseek-harness' ? 'mcp__webbrain__webbrain_connection' : 'webbrain_connection';
+    for (const step of [...instructions, 'npx -y @webbrain/mcp-server@0.1.2 pairing-key', checkTool]) {
+      assert.ok(text.includes(step), `${build}: ${client} setup includes ${step}`);
+    }
+    const snippet = guide.locator('.cb-snippet:visible').first();
+    const expected = await snippet.locator('code').textContent();
+    await snippet.locator('button').click();
+    assert.equal(await page.evaluate(() => window.testClipboard), expected, `${build}: copy the install snippet exactly`);
+    assert.equal(await store(page, 'webbrainCloudBridgeClient'), client);
+    assert.equal(await store(page, 'webbrainCloudBridgeEnabled'), false);
+  }
+  assert.equal(await store(page, 'webbrainCloudBridgePairingKey'), 'test-only-key');
+  assert.equal(await page.evaluate(() => window.testRequests.some(msg => msg.action === 'cloud_bridge_start')), false);
+  await page.reload();
+  await checkClient('cursor', mcp);
+  await page.locator('#cb-setup [data-cb-guide~="cursor"]').first().waitFor();
+  assert.equal(await page.locator('#cb-setup [data-cb-guide="deepseek-harness"]:visible').count(), 0);
+
+  // A custom choice survives even if the entered address matches a built-in.
+  await page.locator('[data-cb-client="custom"]').click();
+  await page.reload();
+  await checkClient('custom', mcp);
+  await page.locator('[data-cb-client="opencode"]').click();
+  await url.fill(manual);
+  await checkClient('custom', manual);
+  await page.locator('#cb-enabled').locator('..').click();
+  await page.waitForFunction(endpoint => window.testRequests.some(msg => msg.action === 'cloud_bridge_start' && msg.url === endpoint), manual);
+  await page.reload();
+  await checkClient('custom', manual);
+  // Older versions saved the address alone, including hand-entered URLs.
+  for (const [client, endpoint] of [['cloud', 'ws://127.0.0.1:17373/extension'], ['lmstudio', 'ws://127.0.0.1:17375/extension'], ['custom', manual]]) {
+    await page.evaluate(async value => {
+      await chrome.storage.local.remove('webbrainCloudBridgeClient');
+      await chrome.storage.local.set({ webbrainCloudBridgeUrl: value });
+    }, endpoint);
+    await page.reload();
+    await checkClient(client, endpoint);
+  }
+  await page.evaluate(() => chrome.storage.local.set({ webbrainCloudBridgeClient: 'opencode' }));
+  await page.reload();
+  await checkClient('custom', manual);
+  assert.deepEqual(errors, [], `${build}: Bridge client setup page errors`);
+  await page.close();
+}
+
 // Keys that resolved to nothing: i18n.js renders a missing key as the key itself.
 const untranslated = page => page.evaluate(() => {
   const missing = [];
@@ -164,6 +306,8 @@ try {
     if (process.env.SETTINGS_PAGES_BROWSER && process.env.SETTINGS_PAGES_BROWSER !== build) continue;
     const browser = await engine.launch();
     try {
+      await testCompassPlan(browser, build);
+      await testBridgeSetup(browser, build);
       // --- settings.html: tabs, moved controls, defaults ---
       for (const lang of ['en', 'tr', 'ar']) {
         const { page, errors } = await open(browser, build, 'settings.html', { lang });
@@ -217,6 +361,11 @@ try {
 
       // One switch records traces with full request details, or neither.
       await page.locator('[data-tab="advanced"]').click();
+      const helpImprove = page.locator('#toggle-help-improve');
+      assert.equal(await helpImprove.isChecked(), false, `${build}: sharing starts unchecked`);
+      assert.equal(await store(page, 'helpImproveWebBrain'), undefined);
+      await helpImprove.locator('..').click();
+      await page.waitForFunction(() => window.testStore.helpImproveWebBrain === true);
       const actionGuards = page.locator('#toggle-enforce-action-guards');
       assert.equal(await actionGuards.isChecked(), true);
       const leanBefore = await page.locator('#select-lean-mode').inputValue();
@@ -226,6 +375,9 @@ try {
       await page.waitForFunction(() => document.getElementById('toggle-enforce-action-guards')?.checked === false);
       assert.equal(await page.locator('#select-lean-mode').inputValue(), leanBefore);
       await page.locator('[data-tab="advanced"]').click();
+      assert.equal(await helpImprove.isChecked(), true, `${build}: an explicit opt-in survives reload`);
+      await helpImprove.locator('..').click();
+      await page.waitForFunction(() => window.testStore.helpImproveWebBrain === false);
       await actionGuards.locator('..').click();
       assert.equal(await store(page, 'enforceActionGuards'), true);
       await page.locator('#toggle-tracing').locator('..').click();
@@ -249,7 +401,7 @@ try {
       await page.locator('#select-preset-supervision').selectOption('fast');
       assert.equal(await store(page, 'leanMode'), 'on', `${build}: Fast turns lean mode on`);
       assert.equal(await store(page, 'planReviewMode'), 'never', `${build}: Fast runs plans without a review stop`);
-      assert.equal(await store(page, 'enforceActionGuards'), true, `${build}: no preset turns action guards off`);
+      assert.equal(await store(page, 'enforceActionGuards'), true, `${build}: Fast keeps action guards on`);
       assert.equal(await store(page, 'askBeforeConsequentialActions'), undefined, `${build}: no preset touches the permission gate`);
       assert.equal(await page.locator('#select-lean-mode').inputValue(), 'on', `${build}: the Advanced control follows the preset`);
       assert.equal(await page.locator('#range-plan-review-confidence').isDisabled(), true, `${build}: the threshold row follows the preset's review mode`);
@@ -280,6 +432,14 @@ try {
       assert.equal(await page.locator('#toggle-enforce-action-guards').isChecked(), false, `${build}: a storage change reaches the Advanced control`);
       await page.locator('#select-preset-supervision').selectOption('balanced');
       assert.equal(await store(page, 'enforceActionGuards'), true, `${build}: a preset turns guards back on`);
+      // Unsupervised is Fast with action guards off.
+      await page.locator('#select-preset-supervision').selectOption('unsupervised');
+      assert.equal(await store(page, 'enforceActionGuards'), false, `${build}: Unsupervised turns action guards off`);
+      assert.equal(await store(page, 'leanMode'), 'on', `${build}: Unsupervised keeps Fast's lean mode`);
+      assert.equal(await store(page, 'planReviewMode'), 'never', `${build}: Unsupervised keeps Fast's plan review`);
+      assert.equal(await page.locator('#toggle-enforce-action-guards').isChecked(), false, `${build}: the Advanced control follows Unsupervised`);
+      assert.equal(await page.locator('#preset-supervision-note').getAttribute('data-tone'), 'warning', `${build}: Unsupervised flags guards off`);
+      await page.locator('#select-preset-supervision').selectOption('balanced');
       await page.locator('#select-preset-image').selectOption('sharp');
       assert.deepEqual([await store(page, 'visionQuality'), await store(page, 'imageDetail'), await store(page, 'maxImageDimension'), await store(page, 'autoScreenshot')],
         ['sharp', 'high', 2048, 'state_change'], `${build}: Sharp raises every image setting`);
@@ -455,6 +615,32 @@ try {
       await providers.locator('[data-tab="decision"]').click();
       assert.ok(await visible(providers, '#decision-mode'), `${build}: decision modes in the Decision section`);
       assert.deepEqual(providerErrors, [], `${build}: model sections page errors`);
+
+      // Checking "Share queries for research" is the opt-in itself: the click
+      // stands on its own, and the (i) beside the label carries the disclosure
+      // as a hover tip instead of a dialog of its own.
+      await providers.locator('[data-tab="llm"]').click();
+      const shareToggle = providers.locator('.provider-card[data-provider-id="llamacpp"] input[data-key="shareQueriesForResearch"]');
+      await shareToggle.waitFor();
+      const shareTip = providers.locator('.provider-card[data-provider-id="llamacpp"] .field-info[data-tip]');
+      assert.equal(await shareTip.count(), 1, `${build}: the share toggle should show an (i) tip`);
+      assert.match(String(await shareTip.getAttribute('data-tip')), /WebBrain/, `${build}: the (i) tip should explain what is shared`);
+      const tipOpacity = () => providers.evaluate(() => getComputedStyle(
+        document.querySelector('.provider-card[data-provider-id="llamacpp"] .field-info'), '::after').opacity);
+      assert.equal(await tipOpacity(), '0', `${build}: the (i) tip stays hidden until asked`);
+      await shareTip.hover();
+      await providers.waitForFunction(() => getComputedStyle(
+        document.querySelector('.provider-card[data-provider-id="llamacpp"] .field-info'), '::after').opacity === '1')
+        .catch(() => assert.fail(`${build}: the (i) tip shows on hover`));
+      const shareDialogs = [];
+      providers.on('dialog', async dialog => { shareDialogs.push(dialog.type()); await dialog.dismiss(); });
+      await shareToggle.click();
+      assert.deepEqual(shareDialogs, [], `${build}: checking the share toggle must not open a confirmation dialog`);
+      assert.equal(await shareToggle.isChecked(), true, `${build}: checking the share toggle keeps the opt-in`);
+      const shareConsent = await providers.evaluate(() => window.testPermissionRequests || []);
+      assert.equal(shareConsent.length, build === 'firefox' ? 1 : 0, `${build}: only Firefox asks its own data-collection consent`);
+      if (build === 'firefox') assert.ok(shareConsent[0].data_collection.includes('websiteContent'), `${build}: research consent names what it collects`);
+      assert.deepEqual(providerErrors, [], `${build}: share toggle errors`);
       await providers.close();
 
       // A profile sync in one Settings tab refreshes the model sections of
@@ -497,6 +683,23 @@ try {
       assert.deepEqual(permissionErrors, [], `${build}: Permissions & privacy page errors`);
       await permissions.close();
 
+      // --- Offline opens Apocalypse Mode, and its Enabled switch works ---
+      // Firefox's copy of the page imported a module only Chrome ships until
+      // 48.1.x: the import failed the whole script, so the page looked right
+      // but nothing on it ran and the switch never reached the background.
+      const { page: apocalypse, errors: apocalypseErrors } = await open(browser, build, 'apocalypse-mode.html');
+      const ran = await apocalypse.waitForFunction(() => window.testRequests.some(msg => msg.action === 'apocalypse_mode' && msg.command === 'status')
+        && document.getElementById('storage-usage').textContent.trim() !== '').then(() => true, () => false);
+      assert.ok(ran, `${build}: apocalypse-mode.js runs and shows the background's status`);
+      assert.equal(await apocalypse.locator('#enabled').isChecked(), false, `${build}: Apocalypse Mode starts off`);
+      await apocalypse.locator('#enabled').check();
+      await apocalypse.waitForFunction(() => window.testStore.testApocalypseEnabled === true
+        && document.getElementById('notice').dataset.kind === 'success');
+      assert.equal(await apocalypse.locator('#enabled').isChecked(), true, `${build}: the switch stays on once the background turns it on`);
+      await apocalypse.locator('#enabled').uncheck();
+      await apocalypse.waitForFunction(() => window.testStore.testApocalypseEnabled === false);
+      assert.deepEqual(apocalypseErrors, [], `${build}: Apocalypse Mode page errors`);
+      await apocalypse.close();
       // The side panel opens this section while the rest of Settings can
       // still be waiting on the background (held here at the memory list).
       // Its switches already show what is stored and save from the first click.

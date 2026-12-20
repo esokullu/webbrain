@@ -7,7 +7,7 @@
   <meta name="description" content="Hubungkan Codex, Claude Code, Cursor, OpenClaw, OpenCode, atau klien stdio MCP lainnya ke WebBrain di browser Chromium Anda yang sudah login, lalu jalankan, ekstrak, pantau, klarifikasi, dan hentikan tugas browser dengan aman.">
   <link rel="canonical" href="https://webbrain.one/docs/id/mcp/"><link rel="alternate" hreflang="en" href="https://webbrain.one/docs/mcp/"><link rel="alternate" hreflang="hi" href="https://webbrain.one/docs/hi/mcp/"><link rel="alternate" hreflang="zh" href="https://webbrain.one/docs/zh/mcp/"><link rel="alternate" hreflang="ar" href="https://webbrain.one/docs/ar/mcp/"><link rel="alternate" hreflang="nl" href="https://webbrain.one/docs/nl/mcp/"><link rel="alternate" hreflang="tl" href="https://webbrain.one/docs/tl/mcp/"><link rel="alternate" hreflang="fr" href="https://webbrain.one/docs/fr/mcp/"><link rel="alternate" hreflang="de" href="https://webbrain.one/docs/de/mcp/"><link rel="alternate" hreflang="id" href="https://webbrain.one/docs/id/mcp/"><link rel="alternate" hreflang="es" href="https://webbrain.one/docs/es/mcp/"><link rel="alternate" hreflang="tr" href="https://webbrain.one/docs/tr/mcp/"><link rel="alternate" hreflang="x-default" href="https://webbrain.one/docs/mcp/"><link rel="icon" href="/favicon.png">
   <script>try{document.documentElement.dataset.theme=localStorage.getItem('webbrain-theme')||'dark'}catch(_){}</script>
-  <link rel="stylesheet" href="/docs/assets/docs.css?v=20261107">
+  <link rel="stylesheet" href="/docs/assets/docs.css?v=20261213">
   <!-- Plausible analytics: start -->
   <!-- Privacy-friendly analytics by Plausible -->
   <script async src="https://157.230.3.9.sslip.io/js/pa-omp0F7DsOXM4sGKR50l7S.js"></script>
@@ -47,6 +47,35 @@
     .wb-footer-copy { margin: 0; }
     .wb-footer-copy a { color: var(--wb-footer-text); font-weight: 650; text-decoration: none; }
     .wb-footer-links { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 18px; }
+    /* "Use cases" drop-up: a footer link that opens the list of use-case pages. */
+    .wb-footer-usecases { position: relative; }
+    .wb-footer-usecases > summary {
+      list-style: none; cursor: pointer; color: var(--wb-footer-dim); font-weight: 600;
+      display: inline-flex; align-items: center; gap: 6px;
+    }
+    .wb-footer-usecases > summary::-webkit-details-marker { display: none; }
+    .wb-footer-usecases > summary:hover { color: var(--wb-footer-text); }
+    .wb-footer-usecases-caret { font-size: 10px; opacity: 0.7; }
+    .wb-footer-usecases[open] .wb-footer-usecases-caret { transform: rotate(180deg); }
+    .wb-footer-usecases-list {
+      position: absolute; bottom: calc(100% + 8px); inset-inline-start: 0; z-index: 20;
+      display: grid; width: 324px; max-height: 60vh; overflow-y: auto;
+      padding: 6px; border: 1px solid var(--wb-footer-line); border-radius: 12px;
+      background: var(--wb-footer-bg, var(--bg-card, #111827)); box-shadow: 0 10px 30px rgba(0,0,0,0.28);
+    }
+    /* Pages that define neither --wb-footer-bg nor --bg-card (e.g. the light
+       Desktop chooser) still need a light drop-up behind light-mode text. */
+    :root[data-theme="light"] .wb-footer-usecases-list {
+      background: var(--wb-footer-bg, var(--bg-card, #ffffff));
+    }
+    .wb-footer .wb-footer-usecases-list a {
+      padding: 7px 10px; border-radius: 7px; color: var(--wb-footer-text); font-size: 13px;
+    }
+    .wb-footer-usecases-list a:hover { background: var(--wb-footer-line); }
+    @media (max-width: 640px) {
+      .wb-footer-usecases[open] { flex-basis: 100%; }
+      .wb-footer-usecases-list { position: static; margin-top: 8px; width: auto; }
+    }
     .wb-footer-social { display: flex; align-items: center; gap: 8px; }
     .wb-footer-links a { color: var(--wb-footer-dim); font-weight: 600; text-decoration: none; }
     .wb-footer a:hover { color: var(--wb-footer-text); text-decoration: none; }
@@ -68,7 +97,7 @@
   <header class="site-header"><div class="header-inner"><a class="brand" href="/"><img src="/logo-github.png" alt=""><span>WebBrain</span><span class="brand-docs">Panduan Pengguna</span></a><nav class="top-nav" aria-label="Navigasi utama"><a href="/">Beranda</a><a href="/docs/id/" aria-current="page">Dokumentasi</a><a href="/blog/">Blog</a><a href="https://github.com/webbrain-one/webbrain">GitHub</a></nav><div class="header-tools"><label class="lang-switch"><select data-docs-language aria-label="Ganti bahasa"><option value="/docs/mcp/">English</option><option value="/docs/hi/mcp/">हिन्दी</option><option value="/docs/zh/mcp/">中文</option><option value="/docs/ar/mcp/">العربية</option><option value="/docs/nl/mcp/">Nederlands</option><option value="/docs/tl/mcp/">Filipino</option><option value="/docs/fr/mcp/">Français</option><option value="/docs/de/mcp/">Deutsch</option><option value="/docs/id/mcp/" selected>Bahasa Indonesia</option><option value="/docs/es/mcp/">Español</option><option value="/docs/tr/mcp/">Türkçe</option></select></label><button class="icon-button" type="button" data-theme-toggle aria-label="Ganti tema">☀</button><button class="sidebar-toggle" type="button" data-sidebar-toggle aria-expanded="false" aria-label="Buka menu dokumentasi">☰</button></div></div></header>
 
   <div class="docs-shell">
-    <aside class="docs-sidebar" aria-label="Dokumentasi"><div class="sidebar-group"><div class="sidebar-label">Mulai dari Sini</div><nav><a href="/docs/id/">Ikhtisar</a><a href="/docs/id/faq/">FAQ</a></nav></div><div class="sidebar-group"><div class="sidebar-label">Menggunakan WebBrain</div><nav><a href="/docs/id/settings/">Pengaturan</a><a href="/docs/id/providers/">Penyedia dan Model</a><a href="/companion/">WebBrain Companion</a><a href="/docs/id/safety/">Mode, Keamanan, dan Privasi</a><a href="/docs/id/formats/">Ekspor dan Alur Kerja</a><a href="/docs/id/mcp/" aria-current="page">Server MCP</a><a href="/docs/id/lm-studio/">Plugin LM Studio</a><a href="/docs/id/ollama/">Ollama</a></nav></div><div class="sidebar-group"><div class="sidebar-label">Sumber MCP</div><nav><a href="https://github.com/webbrain-one/webbrain/tree/main/mcp-server">Paket Server ↗</a><a href="https://www.npmjs.com/package/@webbrain/mcp-server">Paket npm ↗</a><a href="/blog/mcp-server-introduction">Artikel Pengumuman ↗</a></nav></div><div class="sidebar-group"><div class="sidebar-label">Komunitas</div><nav><a href="https://discord.gg/cgC325ssfw">Dukungan Discord</a></nav></div></aside>
+    <aside class="docs-sidebar" aria-label="Dokumentasi"><div class="sidebar-group"><div class="sidebar-label">Mulai dari Sini</div><nav><a href="/docs/id/">Ikhtisar</a><a href="/docs/id/faq/">FAQ</a></nav></div><div class="sidebar-group"><div class="sidebar-label">Menggunakan WebBrain</div><nav><a href="/docs/id/settings/">Pengaturan</a><a href="/docs/id/shortcuts/">Pintasan keyboard</a><a href="/docs/id/providers/">Penyedia dan Model</a><a href="/companion/">WebBrain Companion</a><a href="/docs/id/safety/">Mode, Keamanan, dan Privasi</a><a href="/docs/id/formats/">Ekspor dan Alur Kerja</a><a href="/docs/id/mcp/" aria-current="page">Server MCP</a><a href="/docs/id/lm-studio/">Plugin LM Studio</a><a href="/docs/id/ollama/">Ollama</a></nav></div><div class="sidebar-group"><div class="sidebar-label">Sumber MCP</div><nav><a href="https://github.com/webbrain-one/webbrain/tree/main/integrations/mcp-server">Paket Server ↗</a><a href="https://www.npmjs.com/package/@webbrain/mcp-server">Paket npm ↗</a><a href="/blog/mcp-server-introduction">Artikel Pengumuman ↗</a></nav></div><div class="sidebar-group"><div class="sidebar-label">Komunitas</div><nav><a href="https://discord.gg/cgC325ssfw">Dukungan Discord</a></nav></div></aside>
 
     <main class="doc-main" id="main">
       <div class="breadcrumb"><a href="/docs/id/">Dokumentasi</a> / Server MCP</div>
@@ -99,7 +128,7 @@ tool_timeout_sec = 360</code></pre><p>Mulai ulang aplikasi atau ekstensi IDE set
   --command npx \
   --arg -y \
   --arg @webbrain/mcp-server \
-  --timeout 360</code></pre><p><code>mcp add</code> akan mendeteksi server stdio sebelum menyimpannya. Jalankan <code>openclaw mcp status --verbose</code> untuk memeriksa definisi yang tersimpan. Profil alat <code>coding</code> dan <code>messaging</code> yang biasa menyertakan server MCP yang terkonfigurasi; profil <code>minimal</code>, penolakan <code>bundle-mcp</code> eksplisit, atau kebijakan alat sandbox mungkin menyembunyikannya. Lihat <a href="https://docs.openclaw.ai/cli/mcp">panduan MCP OpenClaw</a> untuk detail registri dan kebijakan saat ini.</p><h3>Menjalankan secara manual</h3><p>Peluncuran manual berguna untuk mendiagnosis listener, tetapi tidak diperlukan dalam penggunaan MCP yang normal:</p><pre class="code-block"><code>npx -y @webbrain/mcp-server</code></pre><p>Biarkan terminal itu tetap terbuka. Menutupnya akan menutup listener jembatan. Dari checkout sumber, jalankan <code>npm install</code>, <code>npm run build</code>, lalu <code>npm start</code> di dalam <code>mcp-server/</code>.</p></section>
+  --timeout 360</code></pre><p><code>mcp add</code> akan mendeteksi server stdio sebelum menyimpannya. Jalankan <code>openclaw mcp status --verbose</code> untuk memeriksa definisi yang tersimpan. Profil alat <code>coding</code> dan <code>messaging</code> yang biasa menyertakan server MCP yang terkonfigurasi; profil <code>minimal</code>, penolakan <code>bundle-mcp</code> eksplisit, atau kebijakan alat sandbox mungkin menyembunyikannya. Lihat <a href="https://docs.openclaw.ai/cli/mcp">panduan MCP OpenClaw</a> untuk detail registri dan kebijakan saat ini.</p><h3>Menjalankan secara manual</h3><p>Peluncuran manual berguna untuk mendiagnosis listener, tetapi tidak diperlukan dalam penggunaan MCP yang normal:</p><pre class="code-block"><code>npx -y @webbrain/mcp-server</code></pre><p>Biarkan terminal itu tetap terbuka. Menutupnya akan menutup listener jembatan. Dari checkout sumber, jalankan <code>npm install</code>, <code>npm run build</code>, lalu <code>npm start</code> di dalam <code>integrations/mcp-server/</code>.</p></section>
 
       <section class="doc-section" id="browser"><div class="eyebrow">Langkah 2</div><h2>Arahkan WebBrain ke listener lokal</h2><ol class="step-list"><li><strong>Mulai atau mulai ulang klien MCP Anda.</strong> Server WebBrain-nya harus berjalan sebelum ekstensi dapat terhubung.</li><li><strong>Buka Pengaturan WebBrain.</strong> Masuk ke <strong>Pengaturan → Bridge</strong>.</li><li><strong>Pasang URL yang tepat.</strong> Masukkan <code>ws://127.0.0.1:17374/extension</code>.</li><li><strong>Tempel kunci pasangan.</strong> Jalankan <code>npx -y @webbrain/mcp-server pairing-key</code> di terminal (atau buka <code>~/.webbrain/bridge-key</code>) dan tempel kunci ke kolom <strong>Kunci pasangan</strong>. Server hanya mempercayai browser yang dapat membuktikan memegang kunci itu. Jika kolom tidak tersedia, perbarui WebBrain terlebih dahulu.</li><li><strong>Aktifkan jembatan cloud.</strong> Status harus berubah dari "Menghubungkan" menjadi "Terhubung". Namanya karena alasan historis: target ini lokal.</li><li><strong>Verifikasi koneksi end-to-end.</strong> Minta klien MCP memanggil <code>webbrain_connection</code>. "Connected" membuktikan klien, server lokal, listener WebSocket, dan jabat tangan ekstensi telah siap.</li></ol><div class="callout"><strong class="callout-title">Hanya satu target jembatan pada satu waktu</strong><p>Ekstensi memegang satu soket jembatan keluar: WebBrain Cloud di <code>17373</code>, server MCP ini di <code>17374</code>, atau plugin LM Studio di <code>17375</code>. Mengubah URL akan mengganti target, bukan melakukan multiplexing.</p></div></section>
 
@@ -173,12 +202,31 @@ webbrain_status(run_id: "mcp_…")</code></pre><p>Waktu tunggu proses WebBrain m
     <div class="wb-footer-row">
       <div class="wb-footer-links">
         <a href="/id/">Ekstensi peramban</a>
+      <details class="wb-footer-usecases">
+        <summary>Contoh penggunaan<span class="wb-footer-usecases-caret" aria-hidden="true">▴</span></summary>
+        <div class="wb-footer-usecases-list">
+          <a href="/support-email-actions/id/" lang="id" dir="auto">Jalankan petunjuk dari email tim dukungan</a>
+          <a href="/ai-coupon-finder/id/" lang="id" dir="auto">Temukan kode kupon dengan sekali klik</a>
+          <a href="/ai-grocery-shopping/id/" lang="id" dir="auto">Dari ide masakan ke keranjang belanja</a>
+          <a href="/use-cases/summarize-python-packages/id/" lang="id" dir="auto">Ringkas paket Python di PyPI</a>
+          <a href="/use-cases/make-flashcards-from-wikipedia/id/" lang="id" dir="auto">Buat kartu flash dari artikel Wikipedia</a>
+          <a href="/use-cases/summarize-court-opinions/id/" lang="id" dir="auto">Ringkas putusan pengadilan di Justia</a>
+          <a href="/use-cases/read-sec-filings/id/" lang="id" dir="auto">Periksa penjualan bersih dalam laporan 10-K di SEC EDGAR</a>
+          <a href="/use-cases/summarize-pubchem-compounds/id/" lang="id" dir="auto">Ringkas senyawa PubChem</a>
+          <a href="/use-cases/read-patent-claims/id/" lang="id" dir="auto">Baca klaim paten dengan bahasa sederhana</a>
+          <a href="/use-cases/extract-job-requirements/id/" lang="id" dir="auto">Ekstrak gaji dan persyaratan kerja</a>
+          <a href="/use-cases/summarize-property-listings/id/" lang="id" dir="auto">Ringkas iklan properti</a>
+          <a href="/use-cases/trace-news-sources/id/" lang="id" dir="auto">Telusuri berita hingga ke sumbernya</a>
+          <a href="/use-cases/check-hotel-cancellation-rules/id/" lang="id" dir="auto">Periksa aturan pembatalan hotel</a>
+        </div>
+      </details>
         <a href="/websites/">Untuk situs web</a>
-        <a href="/companion/id/">Companion desktop</a>
+        <a href="/desktop/id/">Desktop</a>
         <a href="/research/">Riset</a>
         <a href="/docs/id/">Docs</a>
         <a href="/docs/id/faq/">FAQ</a>
         <a href="/blog/">Blog</a>
+        <a href="/ambassadors/">Ambassador</a>
         <a href="/privacy">Kebijakan Privasi</a>
         <a href="https://github.com/webbrain-one/webbrain/issues" target="_blank" rel="noopener">Laporkan Bug</a>
         <a href="https://github.com/webbrain-one/webbrain/blob/main/LICENSE" target="_blank" rel="noopener">Lisensi GPL-3.0</a>

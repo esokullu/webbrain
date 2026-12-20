@@ -15,6 +15,34 @@
  * give it a solid background with --wb-footer-bg.
  */
 
+import { existsSync, readFileSync } from 'node:fs';
+
+// Share one catalog with the homepage and guide builders. The standalone
+// template tests import the builder without any content or assets.
+const catalog = new URL('./use-cases.json', import.meta.url);
+export const USE_CASES = existsSync(catalog) ? JSON.parse(readFileSync(catalog, 'utf8')) : [];
+
+// The docs and blog build independently of the homepage. Keep their menus on
+// the same localized routes, including interactive guides without recordings.
+const menus = new Map();
+export function useCaseLinks(lang = 'en') {
+  if (menus.has(lang)) return menus.get(lang);
+  if (!USE_CASES.length) return [];
+  const read = file => JSON.parse(readFileSync(new URL(file, import.meta.url), 'utf8'));
+  const local = lang !== 'en';
+  const suffix = local ? `${lang}/` : '';
+  const demos = local ? read(`./locales/use-cases/${lang}.json`) : USE_CASES;
+  const { pages } = read(local ? `./locales/landing/${lang}.json` : './landing.json');
+  const links = [
+    ...pages.filter(page => page.example).map(({ slug, title, example }) => ({
+      title, href: `/${slug}/${suffix}`, lang, sites: example.sites,
+    })),
+    ...demos.map(({ slug, title }) => ({ title, href: `/use-cases/${slug}/${suffix}`, lang })),
+  ];
+  menus.set(lang, links);
+  return links;
+}
+
 // Whether the site shows WebBrain for websites: the homepage's "On your
 // website" block, the For websites links, and the /websites/ actions that lead
 // to the dashboard at sites.webbrain.one. Set it to false (or build with
@@ -67,6 +95,35 @@ export const SITE_FOOTER_STYLES = `  <!-- Site footer styles: start -->
     .wb-footer-copy { margin: 0; }
     .wb-footer-copy a { color: var(--wb-footer-text); font-weight: 650; text-decoration: none; }
     .wb-footer-links { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 18px; }
+    /* "Use cases" drop-up: a footer link that opens the list of use-case pages. */
+    .wb-footer-usecases { position: relative; }
+    .wb-footer-usecases > summary {
+      list-style: none; cursor: pointer; color: var(--wb-footer-dim); font-weight: 600;
+      display: inline-flex; align-items: center; gap: 6px;
+    }
+    .wb-footer-usecases > summary::-webkit-details-marker { display: none; }
+    .wb-footer-usecases > summary:hover { color: var(--wb-footer-text); }
+    .wb-footer-usecases-caret { font-size: 10px; opacity: 0.7; }
+    .wb-footer-usecases[open] .wb-footer-usecases-caret { transform: rotate(180deg); }
+    .wb-footer-usecases-list {
+      position: absolute; bottom: calc(100% + 8px); inset-inline-start: 0; z-index: 20;
+      display: grid; width: 324px; max-height: 60vh; overflow-y: auto;
+      padding: 6px; border: 1px solid var(--wb-footer-line); border-radius: 12px;
+      background: var(--wb-footer-bg, var(--bg-card, #111827)); box-shadow: 0 10px 30px rgba(0,0,0,0.28);
+    }
+    /* Pages that define neither --wb-footer-bg nor --bg-card (e.g. the light
+       Desktop chooser) still need a light drop-up behind light-mode text. */
+    :root[data-theme="light"] .wb-footer-usecases-list {
+      background: var(--wb-footer-bg, var(--bg-card, #ffffff));
+    }
+    .wb-footer .wb-footer-usecases-list a {
+      padding: 7px 10px; border-radius: 7px; color: var(--wb-footer-text); font-size: 13px;
+    }
+    .wb-footer-usecases-list a:hover { background: var(--wb-footer-line); }
+    @media (max-width: 640px) {
+      .wb-footer-usecases[open] { flex-basis: 100%; }
+      .wb-footer-usecases-list { position: static; margin-top: 8px; width: auto; }
+    }
     .wb-footer-social { display: flex; align-items: center; gap: 8px; }
     .wb-footer-links a { color: var(--wb-footer-dim); font-weight: 600; text-decoration: none; }
     .wb-footer a:hover { color: var(--wb-footer-text); text-decoration: none; }
@@ -104,24 +161,38 @@ export function siteFooter(dict, {
   // null leaves the link out (see WEBSITES_LAUNCHED).
   websitesPath = WEBSITES_LAUNCHED ? '/websites/' : null,
   companionPath = '/companion/',
+  desktopPath = null,
   researchPath = '/research/',
   docsPath = '/docs/',
   faqPath = '/docs/faq/',
   blogPath = '/blog/',
+  ambassadorsPath = '/ambassadors/',
   privacyPath = '/privacy',
   languages = [],
+  locale = 'en',
 } = {}) {
   const t = (key) => {
     if (!(key in dict)) throw new Error(`Site footer: missing locale key ${key}`);
     return esc(dict[key]);
   };
   if (!('footer.copyright_html' in dict)) throw new Error('Site footer: missing locale key footer.copyright_html');
+  const desktopLabel = desktopPath ? t('nav.desktop') : t('footer.link_companion');
   const languageList = languages.length
     ? `
     <div class="wb-footer-languages">
       <span>${t('nav.language_aria')}</span>
 ${languages.map((l) => `      <a href="${esc(l.href)}" hreflang="${esc(l.code)}" lang="${esc(l.code)}">${esc(l.label)}</a>`).join('\n')}
     </div>`
+    : '';
+  const links = useCaseLinks(locale);
+  const useCasesDropup = links.length
+    ? `
+      <details class="wb-footer-usecases">
+        <summary>${t('footer.link_use_cases')}<span class="wb-footer-usecases-caret" aria-hidden="true">▴</span></summary>
+        <div class="wb-footer-usecases-list">
+${links.map((u) => `          <a href="${esc(u.href)}" lang="${esc(u.lang)}" dir="${u.lang === 'en' ? 'ltr' : 'auto'}">${esc(u.title)}</a>`).join('\n')}
+        </div>
+      </details>`
     : '';
   return `<!-- Site footer: start -->
 <footer class="wb-footer">
@@ -132,13 +203,14 @@ ${languages.map((l) => `      <a href="${esc(l.href)}" hreflang="${esc(l.code)}"
     </div>
     <div class="wb-footer-row">
       <div class="wb-footer-links">
-        <a href="${esc(browserPath)}">${t('nav.browser_extension')}</a>
+        <a href="${esc(browserPath)}">${t('nav.browser_extension')}</a>${useCasesDropup}
 ${websitesPath ? `        <a href="${esc(websitesPath)}">${t('nav.for_websites')}</a>
-` : ''}        <a href="${esc(companionPath)}">${t('footer.link_companion')}</a>
+` : ''}        <a href="${esc(desktopPath || companionPath)}">${desktopLabel}</a>
         <a href="${esc(researchPath)}">${t('nav.research')}</a>
         <a href="${esc(docsPath)}">${t('nav.docs')}</a>
         <a href="${esc(faqPath)}">${t('nav.faq')}</a>
         <a href="${esc(blogPath)}">${t('nav.blog')}</a>
+        <a href="${esc(ambassadorsPath)}">${t('nav.ambassadors')}</a>
         <a href="${esc(privacyPath)}">${t('footer.link_privacy')}</a>
         <a href="https://github.com/webbrain-one/webbrain/issues" target="_blank" rel="noopener">${t('footer.link_report_bug')}</a>
         <a href="https://github.com/webbrain-one/webbrain/blob/main/LICENSE" target="_blank" rel="noopener">${t('footer.link_license')}</a>

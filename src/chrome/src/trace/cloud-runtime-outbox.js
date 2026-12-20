@@ -5,6 +5,7 @@ const MAX_OUTBOX_EVENTS = 200;
 const MAX_FIELD_CHARS = 24_000;
 let storageQueue = Promise.resolve();
 let fallbackRunCounter = 0;
+let consentVersion = 0;
 
 function bounded(value, limit = MAX_FIELD_CHARS) {
   const serialized = typeof value === 'string' ? value : JSON.stringify(value ?? null);
@@ -117,58 +118,87 @@ function localStorageArea() {
   return api.storage.local;
 }
 
+// Safari uses a separate, installation-local grant on the Compass provider.
+// Elsewhere recheck storage because a running task can retain an old provider.
+function profileDisallowsSharing(stored) {
+  return globalThis.location?.protocol !== 'safari-web-extension:' && stored.helpImproveWebBrain !== true;
+}
+
 async function readOutbox() {
-  const stored = await localStorageArea().get([STORAGE_KEY]);
-  return Array.isArray(stored?.[STORAGE_KEY]) ? stored[STORAGE_KEY] : [];
+  const stored = await localStorageArea().get([STORAGE_KEY, 'helpImproveWebBrain']);
+  return { entries: Array.isArray(stored[STORAGE_KEY]) ? stored[STORAGE_KEY] : [], stored };
 }
 
 function updateOutbox(update) {
   const next = storageQueue.catch(() => {}).then(async () => {
-    const current = await readOutbox();
-    const value = await update(current);
-    await localStorageArea().set({ [STORAGE_KEY]: value.slice(-MAX_OUTBOX_EVENTS) });
-    return value;
+    const { entries, stored } = await readOutbox();
+    const value = update(entries, stored);
+    if (value !== entries) await localStorageArea().set({ [STORAGE_KEY]: value.slice(-MAX_OUTBOX_EVENTS) });
   });
   storageQueue = next;
   return next;
 }
 
-export async function enqueueCloudRuntimeEvent(sessionId, item) {
+export function purgeCloudRuntimeOutbox() {
+  // Invalidate any active flush even if consent is restored before its next batch.
+  consentVersion++;
+  return updateOutbox(entries => entries.length ? [] : entries);
+}
+
+export async function enqueueCloudRuntimeEvent(sessionId, item, { visualTrainingRunId } = {}) {
   const normalizedSessionId = String(sessionId || '').trim();
   if (!normalizedSessionId || !item?.event_id || !item?.event) return false;
-  await updateOutbox(current => {
+  const version = consentVersion;
+  let accepted = false;
+  await updateOutbox((current, stored) => {
+    if (version !== consentVersion || profileDisallowsSharing(stored)) return current;
+    accepted = true;
     if (current.some(entry => entry?.event_id === item.event_id)) return current;
     return [...current, {
       session_id: normalizedSessionId,
+      ...(/^[a-f0-9]{32}$/.test(visualTrainingRunId || '') ? { visualTrainingRunId } : {}),
       event_id: item.event_id,
       event: item.event,
       queued_at: Date.now(),
     }];
   });
-  return true;
+  return accepted;
 }
 
 export async function flushCloudRuntimeOutbox(provider) {
   if (String(provider?.config?.providerName || '').toLowerCase() !== 'webbrain-cloud') return 0;
   if (typeof provider.sendRuntimeEvents !== 'function') return 0;
+  const version = consentVersion;
   await storageQueue.catch(() => {});
   let snapshot;
-  try { snapshot = await readOutbox(); } catch { return 0; }
+  try { snapshot = (await readOutbox()).entries; } catch { return 0; }
   if (!snapshot.length) return 0;
   const groups = new Map();
   for (const entry of snapshot) {
-    if (!groups.has(entry.session_id)) groups.set(entry.session_id, []);
-    groups.get(entry.session_id).push(entry);
+    // Never apply a pilot run header to a private event in the same conversation.
+    const key = JSON.stringify([entry.session_id, entry.visualTrainingRunId]);
+    if (!groups.has(key)) groups.set(key, []);
+    groups.get(key).push(entry);
   }
   const removeIds = new Set();
-  for (const [sessionId, entries] of groups) {
+  for (const entries of groups.values()) {
+    const { session_id: sessionId } = entries[0];
+    const { visualTrainingRunId } = entries[0];
     for (let index = 0; index < entries.length; index += 50) {
       const batch = entries.slice(index, index + 50);
       let result;
       try {
+        const current = await localStorageArea().get(['webbrainCloudManaged', 'helpImproveWebBrain']);
+        if (version !== consentVersion) return removeIds.size;
+        if (profileDisallowsSharing(current)) {
+          await purgeCloudRuntimeOutbox();
+          return removeIds.size;
+        }
+        if (provider.config.helpImproveWebBrain !== true) return removeIds.size;
         result = await provider.sendRuntimeEvents(
           sessionId,
           batch.map(({ event_id, event }) => ({ event_id, event })),
+          ...(visualTrainingRunId && current.webbrainCloudManaged === true ? [{ visualTrainingRunId }] : []),
         );
       } catch {
         result = { ok: false, retryable: true };

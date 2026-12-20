@@ -7,7 +7,7 @@
   <meta name="description" content="LM Studio में WebBrain Web Tools प्लगइन इंस्टॉल करें, लोकल मॉडल्स से पब्लिक URL पढ़ें, और चाहें तो अपने साइन-इन किए हुए Chromium ब्राउज़र में कार्य सौंपें।">
   <link rel="canonical" href="https://webbrain.one/docs/hi/lm-studio/"><link rel="alternate" hreflang="en" href="https://webbrain.one/docs/lm-studio/"><link rel="alternate" hreflang="hi" href="https://webbrain.one/docs/hi/lm-studio/"><link rel="alternate" hreflang="zh" href="https://webbrain.one/docs/zh/lm-studio/"><link rel="alternate" hreflang="ar" href="https://webbrain.one/docs/ar/lm-studio/"><link rel="alternate" hreflang="nl" href="https://webbrain.one/docs/nl/lm-studio/"><link rel="alternate" hreflang="tl" href="https://webbrain.one/docs/tl/lm-studio/"><link rel="alternate" hreflang="fr" href="https://webbrain.one/docs/fr/lm-studio/"><link rel="alternate" hreflang="de" href="https://webbrain.one/docs/de/lm-studio/"><link rel="alternate" hreflang="id" href="https://webbrain.one/docs/id/lm-studio/"><link rel="alternate" hreflang="es" href="https://webbrain.one/docs/es/lm-studio/"><link rel="alternate" hreflang="tr" href="https://webbrain.one/docs/tr/lm-studio/"><link rel="alternate" hreflang="x-default" href="https://webbrain.one/docs/lm-studio/"><link rel="icon" href="/favicon.png">
   <script>try{document.documentElement.dataset.theme=localStorage.getItem('webbrain-theme')||'dark'}catch(_){}</script>
-  <link rel="stylesheet" href="/docs/assets/docs.css?v=20261107">
+  <link rel="stylesheet" href="/docs/assets/docs.css?v=20261213">
   <!-- Plausible analytics: start -->
   <!-- Privacy-friendly analytics by Plausible -->
   <script async src="https://157.230.3.9.sslip.io/js/pa-omp0F7DsOXM4sGKR50l7S.js"></script>
@@ -47,6 +47,35 @@
     .wb-footer-copy { margin: 0; }
     .wb-footer-copy a { color: var(--wb-footer-text); font-weight: 650; text-decoration: none; }
     .wb-footer-links { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 18px; }
+    /* "Use cases" drop-up: a footer link that opens the list of use-case pages. */
+    .wb-footer-usecases { position: relative; }
+    .wb-footer-usecases > summary {
+      list-style: none; cursor: pointer; color: var(--wb-footer-dim); font-weight: 600;
+      display: inline-flex; align-items: center; gap: 6px;
+    }
+    .wb-footer-usecases > summary::-webkit-details-marker { display: none; }
+    .wb-footer-usecases > summary:hover { color: var(--wb-footer-text); }
+    .wb-footer-usecases-caret { font-size: 10px; opacity: 0.7; }
+    .wb-footer-usecases[open] .wb-footer-usecases-caret { transform: rotate(180deg); }
+    .wb-footer-usecases-list {
+      position: absolute; bottom: calc(100% + 8px); inset-inline-start: 0; z-index: 20;
+      display: grid; width: 324px; max-height: 60vh; overflow-y: auto;
+      padding: 6px; border: 1px solid var(--wb-footer-line); border-radius: 12px;
+      background: var(--wb-footer-bg, var(--bg-card, #111827)); box-shadow: 0 10px 30px rgba(0,0,0,0.28);
+    }
+    /* Pages that define neither --wb-footer-bg nor --bg-card (e.g. the light
+       Desktop chooser) still need a light drop-up behind light-mode text. */
+    :root[data-theme="light"] .wb-footer-usecases-list {
+      background: var(--wb-footer-bg, var(--bg-card, #ffffff));
+    }
+    .wb-footer .wb-footer-usecases-list a {
+      padding: 7px 10px; border-radius: 7px; color: var(--wb-footer-text); font-size: 13px;
+    }
+    .wb-footer-usecases-list a:hover { background: var(--wb-footer-line); }
+    @media (max-width: 640px) {
+      .wb-footer-usecases[open] { flex-basis: 100%; }
+      .wb-footer-usecases-list { position: static; margin-top: 8px; width: auto; }
+    }
     .wb-footer-social { display: flex; align-items: center; gap: 8px; }
     .wb-footer-links a { color: var(--wb-footer-dim); font-weight: 600; text-decoration: none; }
     .wb-footer a:hover { color: var(--wb-footer-text); text-decoration: none; }
@@ -68,7 +97,7 @@
   <header class="site-header"><div class="header-inner"><a class="brand" href="/"><img src="/logo-github.png" alt=""><span>WebBrain</span><span class="brand-docs">यूज़र गाइड</span></a><nav class="top-nav" aria-label="प्राथमिक नेविगेशन"><a href="/">होम</a><a href="/docs/hi/" aria-current="page">डॉक्स</a><a href="/blog/">ब्लॉग</a><a href="https://github.com/webbrain-one/webbrain">GitHub</a></nav><div class="header-tools"><label class="lang-switch"><select data-docs-language aria-label="भाषा बदलें"><option value="/docs/lm-studio/">English</option><option value="/docs/hi/lm-studio/" selected>हिन्दी</option><option value="/docs/zh/lm-studio/">中文</option><option value="/docs/ar/lm-studio/">العربية</option><option value="/docs/nl/lm-studio/">Nederlands</option><option value="/docs/tl/lm-studio/">Filipino</option><option value="/docs/fr/lm-studio/">Français</option><option value="/docs/de/lm-studio/">Deutsch</option><option value="/docs/id/lm-studio/">Bahasa Indonesia</option><option value="/docs/es/lm-studio/">Español</option><option value="/docs/tr/lm-studio/">Türkçe</option></select></label><button class="icon-button" type="button" data-theme-toggle aria-label="थीम बदलें">☀</button><button class="sidebar-toggle" type="button" data-sidebar-toggle aria-expanded="false" aria-label="डॉक्स मेनू खोलें">☰</button></div></div></header>
 
   <div class="docs-shell">
-    <aside class="docs-sidebar" aria-label="डॉक्स अनुक्रमणिका"><div class="sidebar-group"><div class="sidebar-label">यहाँ से शुरू करें</div><nav><a href="/docs/hi/">अवलोकन</a><a href="/docs/hi/faq/">सामान्य प्रश्न</a></nav></div><div class="sidebar-group"><div class="sidebar-label">WebBrain का उपयोग करें</div><nav><a href="/docs/hi/settings/">सेटिंग्स की व्याख्या</a><a href="/docs/hi/providers/">प्रोवाइडर और मॉडल</a><a href="/companion/">WebBrain Companion</a><a href="/docs/hi/safety/">मोड, सुरक्षा और निजता</a><a href="/docs/hi/formats/">एक्सपोर्ट और वर्कफ़्लो</a><a href="/docs/hi/lm-studio/" aria-current="page">LM Studio प्लगइन</a><a href="/docs/hi/ollama/">Ollama</a></nav></div><div class="sidebar-group"><div class="sidebar-label">LM Studio सोर्स</div><nav><a href="https://lmstudio.ai/webbrain/web-tools">Hub लिस्टिंग ↗</a><a href="https://github.com/webbrain-one/webbrain/tree/main/lmstudio-plugin">प्लगइन पैकेज ↗</a><a href="https://lmstudio.ai/docs/typescript/plugins">LM Studio प्लगइन डॉक्स ↗</a></nav></div><div class="sidebar-group"><div class="sidebar-label">कम्युनिटी</div><nav><a href="https://discord.gg/cgC325ssfw">Discord सहायता</a></nav></div></aside>
+    <aside class="docs-sidebar" aria-label="डॉक्स अनुक्रमणिका"><div class="sidebar-group"><div class="sidebar-label">यहाँ से शुरू करें</div><nav><a href="/docs/hi/">अवलोकन</a><a href="/docs/hi/faq/">सामान्य प्रश्न</a></nav></div><div class="sidebar-group"><div class="sidebar-label">WebBrain का उपयोग करें</div><nav><a href="/docs/hi/settings/">सेटिंग्स की व्याख्या</a><a href="/docs/hi/shortcuts/">कीबोर्ड शॉर्टकट</a><a href="/docs/hi/providers/">प्रोवाइडर और मॉडल</a><a href="/companion/">WebBrain Companion</a><a href="/docs/hi/safety/">मोड, सुरक्षा और निजता</a><a href="/docs/hi/formats/">एक्सपोर्ट और वर्कफ़्लो</a><a href="/docs/hi/lm-studio/" aria-current="page">LM Studio प्लगइन</a><a href="/docs/hi/ollama/">Ollama</a></nav></div><div class="sidebar-group"><div class="sidebar-label">LM Studio सोर्स</div><nav><a href="https://lmstudio.ai/webbrain/web-tools">Hub लिस्टिंग ↗</a><a href="https://github.com/webbrain-one/webbrain/tree/main/integrations/lmstudio-plugin">प्लगइन पैकेज ↗</a><a href="https://lmstudio.ai/docs/typescript/plugins">LM Studio प्लगइन डॉक्स ↗</a></nav></div><div class="sidebar-group"><div class="sidebar-label">कम्युनिटी</div><nav><a href="https://discord.gg/cgC325ssfw">Discord सहायता</a></nav></div></aside>
 
     <main class="doc-main" id="main">
       <div class="breadcrumb"><a href="/docs/hi/">डॉक्स</a> / LM Studio प्लगइन</div>
@@ -90,7 +119,7 @@ lms dev --install</code></pre><p>CLI व्यवहार के लिए LM S
 
       <section class="doc-section" id="lifecycle"><h2>चल रहे ब्राउज़र रन को चलने दें</h2><p><code>browser_task</code> रिज़ल्ट का इंतज़ार करता है, पर उसका टाइमआउट एक्सटेंशन में पहले से चल रहे काम को रद्द नहीं करता। लौटा हुआ <code>runId</code> संभालें और स्थिति के अनुसार रिकवरी टूल इस्तेमाल करें।</p><div class="status-strip" aria-label="LM Studio ब्राउज़र कार्य स्थितियां"><div class="status-item"><code>running</code><span>browser_status से पोल करें</span></div><div class="status-item waiting"><code>needs_user_input</code><span>पूछें, फिर browser_respond इस्तेमाल करें</span></div><div class="status-item done"><code>completed</code><span>रिज़ल्ट तैयार है</span></div><div class="status-item"><code>failed</code><span>एरर और सबूत देखें</span></div><div class="status-item"><code>aborted</code><span>रुक गया; पहले की क्रियाएं बरकरार</span></div></div><ul><li>टाइमआउट के बाद दोहरा <code>browser_task</code> न चलाएं; मौजूदा रन को पोल करें।</li><li>WebBrain के स्पष्टीकरण वाले सवालों का जवाब कभी गढ़ें नहीं। उपयोगकर्ता से पूछें और उनका जवाब शब्दशः आगे भेजें।</li><li><code>browser_abort</code> आगे के कदम रोकता है। यह सबमिट किए फॉर्म, भेजे संदेश या पूरी हुई अन्य क्रियाओं को वापस नहीं कर सकता।</li></ul></section>
 
-      <section class="doc-section" id="security"><h2>दोनों ट्रस्ट सरफेस को साफ़ रखें</h2><ul><li><strong>पब्लिक HTTP लोकल प्लगइन प्रोसेस में चलता है।</strong><code>fetch_url</code> मेथड, हेडर और बॉडी भेज सकता है, इसलिए बदलाव का अनुरोध तभी करें जब आप बदलाव चाहते हों।</li><li><strong>प्राइवेट नेटवर्क टारगेट डिफ़ॉल्ट रूप से ब्लॉक होते हैं।</strong>लूपबैक, RFC1918, लिंक-लोकल, क्लाउड मेटाडेटा और आम इनट्रानेट होस्टनेम अस्वीकार होते हैं। localhost या LAN तक पहुंचने के लिए, सिर्फ़ ज़रूरत वाली चैट में, LM Studio के प्लगइन सेटिंग्स में <strong>Allow private network access</strong> चालू करें। मॉडल खुद इसे चालू नहीं कर सकता, और चालू होने पर भी क्लाउड मेटाडेटा एंडपॉइंट ब्लॉक रहेंगे।</li><li><strong>रिडायरेक्ट दोबारा जांचे जाते हैं।</strong>प्लगइन हर गंतव्य सत्यापित करता है और डोमेन-पार रिडायरेक्ट पर क्रेडेंशियल जैसे हेडर हटा देता है।</li><li><strong>ब्राउज़र लिस्टनर लूपबैक पर ही रहता है।</strong>पोर्ट <code>17375</code> को कभी फॉरवर्ड या प्रॉक्सी न करें। एक्सटेंशन हैंडशेक क्लाइंट को पहचानता है पर शेयर्ड-सीक्रेट ऑथेंटिकेशन नहीं है; लोकल सॉफ्टवेयर को भरोसेमंद मानें।</li><li><strong>Ask मोड डिफ़ॉल्ट है।</strong>Act तभी इस्तेमाल करें जब मांगे नतीजे के लिए दिखने वाली ब्राउज़र इंटरैक्शन ज़रूरी हो, और ब्राउज़र ऐसी जगह रखें जहां आप अनचाहा व्यवहार रोक सकें।</li><li><strong>LM Studio मॉडल टूल रिज़ल्ट देखता है।</strong>ब्राउज़र रन WebBrain में कॉन्फ़िगर सक्रिय प्रोवाइडर से कार्य संदर्भ भी भेजता है। दोनों मॉडलों की सीमाएं सोच-समझकर चुनें।</li></ul><p>इम्प्लीमेंेशन-लेवल विवरणों के लिए (इसमें यह भी कि हर कनेक्शन जांची गई पते पर कैसे फिक्स होता है), प्लगइन के <a href="https://github.com/webbrain-one/webbrain/blob/main/lmstudio-plugin/README.md#safety-notes">सुरक्षा नोट्स</a> पढ़ें।</p></section>
+      <section class="doc-section" id="security"><h2>दोनों ट्रस्ट सरफेस को साफ़ रखें</h2><ul><li><strong>पब्लिक HTTP लोकल प्लगइन प्रोसेस में चलता है।</strong><code>fetch_url</code> मेथड, हेडर और बॉडी भेज सकता है, इसलिए बदलाव का अनुरोध तभी करें जब आप बदलाव चाहते हों।</li><li><strong>प्राइवेट नेटवर्क टारगेट डिफ़ॉल्ट रूप से ब्लॉक होते हैं।</strong>लूपबैक, RFC1918, लिंक-लोकल, क्लाउड मेटाडेटा और आम इनट्रानेट होस्टनेम अस्वीकार होते हैं। localhost या LAN तक पहुंचने के लिए, सिर्फ़ ज़रूरत वाली चैट में, LM Studio के प्लगइन सेटिंग्स में <strong>Allow private network access</strong> चालू करें। मॉडल खुद इसे चालू नहीं कर सकता, और चालू होने पर भी क्लाउड मेटाडेटा एंडपॉइंट ब्लॉक रहेंगे।</li><li><strong>रिडायरेक्ट दोबारा जांचे जाते हैं।</strong>प्लगइन हर गंतव्य सत्यापित करता है और डोमेन-पार रिडायरेक्ट पर क्रेडेंशियल जैसे हेडर हटा देता है।</li><li><strong>ब्राउज़र लिस्टनर लूपबैक पर ही रहता है।</strong>पोर्ट <code>17375</code> को कभी फॉरवर्ड या प्रॉक्सी न करें। एक्सटेंशन हैंडशेक क्लाइंट को पहचानता है पर शेयर्ड-सीक्रेट ऑथेंटिकेशन नहीं है; लोकल सॉफ्टवेयर को भरोसेमंद मानें।</li><li><strong>Ask मोड डिफ़ॉल्ट है।</strong>Act तभी इस्तेमाल करें जब मांगे नतीजे के लिए दिखने वाली ब्राउज़र इंटरैक्शन ज़रूरी हो, और ब्राउज़र ऐसी जगह रखें जहां आप अनचाहा व्यवहार रोक सकें।</li><li><strong>LM Studio मॉडल टूल रिज़ल्ट देखता है।</strong>ब्राउज़र रन WebBrain में कॉन्फ़िगर सक्रिय प्रोवाइडर से कार्य संदर्भ भी भेजता है। दोनों मॉडलों की सीमाएं सोच-समझकर चुनें।</li></ul><p>इम्प्लीमेंेशन-लेवल विवरणों के लिए (इसमें यह भी कि हर कनेक्शन जांची गई पते पर कैसे फिक्स होता है), प्लगइन के <a href="https://github.com/webbrain-one/webbrain/blob/main/integrations/lmstudio-plugin/README.md#safety-notes">सुरक्षा नोट्स</a> पढ़ें।</p></section>
 
       <section class="doc-section" id="troubleshooting"><h2>लक्षण के हिसाब से समस्या-निदान</h2><div class="table-wrap"><table><thead><tr><th>लक्षण</th><th>आमतौर पर इसका मतलब</th><th>उपाय</th></tr></thead><tbody><tr><td>टूल नहीं दिखते</td><td>इस चैट में प्लगइन सक्षम नहीं है, या चुना मॉडल टूल कॉल नहीं कर सकता।</td><td>चैट इनपुट के बगल में <strong>webbrain/web-tools</strong> चालू करें और tool-capable मॉडल चुनें।</td></tr><tr><td><code>browser_status</code> डिस्कनेक्टेड बताता है</td><td>प्लगइन मौजूद है, पर WebBrain एक्सटेंशन अभी जुड़ा नहीं।</td><td>Chromium इस्तेमाल करें, क्लाउड ब्रिज चालू करें, और ठीक <code>ws://127.0.0.1:17375/extension</code> दर्ज करें।</td></tr><tr><td>लिस्टनर नहीं चलता या एड्रेस टक्कर बताता है</td><td>दूसरा प्लगइन इंस्टेंस या प्रोसेस पहले से पोर्ट <code>17375</code> पकड़े हुए है।</td><td>डुप्लिकेट इंस्टेंस बंद करें, फिर प्लगइन रीलोड करें। पहले <code>lsof -nP -iTCP:17375 -sTCP:LISTEN</code> से जांचें।</td></tr><tr><td>पब्लिक पेज खाली है</td><td>पेज JavaScript से रेंडर होता है या सामग्री लॉगिन के पीछे छिपी है।</td><td>अगर <code>spaSuspected</code> true है, एक्सटेंशन जोड़ें और <code>browser_task</code> इस्तेमाल करें।</td></tr><tr><td>कार्य टाइमआउट हो गया पर ब्राउज़र अभी भी काम कर रहा है</td><td>इंतज़ार का बजट खत्म हुआ, पर WebBrain रन रद्द नहीं हुआ।</td><td>लौटे हुए <code>runId</code> से <code>browser_status</code> कॉल करें, या रोकने के लिए <code>browser_abort</code> इस्तेमाल करें।</td></tr><tr><td>Firefox कभी नहीं जुड़ता</td><td>Firefox में ऑफस्क्रीन-डॉक्युमेंट ब्रिज रनटाइम नहीं है।</td><td>ब्राउज़र टूल के लिए Chromium ब्राउज़र इस्तेमाल करें। दोनों पब्लिक HTTP टूल बिना एक्सटेंशन के चलते रहते हैं।</td></tr><tr><td>MCP या WebBrain Cloud डिस्कनेक्ट हो गया</td><td>LM Studio URL ने एक्सटेंशन के एकमात्र ब्रिज गंतव्य को बदल दिया।</td><td>काम पूरा होने पर सेटिंग्स पोर्ट <code>17374</code> (MCP) या <code>17373</code> (WebBrain Cloud) पर वापस कर दें।</td></tr></tbody></table></div></section>
 
@@ -112,12 +141,31 @@ lms dev --install</code></pre><p>CLI व्यवहार के लिए LM S
     <div class="wb-footer-row">
       <div class="wb-footer-links">
         <a href="/hi/">ब्राउज़र एक्सटेंशन</a>
+      <details class="wb-footer-usecases">
+        <summary>इस्तेमाल के उदाहरण<span class="wb-footer-usecases-caret" aria-hidden="true">▴</span></summary>
+        <div class="wb-footer-usecases-list">
+          <a href="/support-email-actions/hi/" lang="hi" dir="auto">सहायता टीम के ईमेल में बताए गए निर्देशों पर अमल करें</a>
+          <a href="/ai-coupon-finder/hi/" lang="hi" dir="auto">एक क्लिक में कूपन कोड खोजें</a>
+          <a href="/ai-grocery-shopping/hi/" lang="hi" dir="auto">खाने का आइडिया दें, सामान कार्ट में पाएँ</a>
+          <a href="/use-cases/summarize-python-packages/hi/" lang="hi" dir="auto">PyPI पर Python पैकेज का सारांश लें</a>
+          <a href="/use-cases/make-flashcards-from-wikipedia/hi/" lang="hi" dir="auto">Wikipedia आर्टिकल से फ़्लैशकार्ड बनाएं</a>
+          <a href="/use-cases/summarize-court-opinions/hi/" lang="hi" dir="auto">Justia पर कोर्ट ओपिनियन का सारांश लें</a>
+          <a href="/use-cases/read-sec-filings/hi/" lang="hi" dir="auto">SEC EDGAR पर 10-K फ़िलिंग में नेट सेल्स जांचें</a>
+          <a href="/use-cases/summarize-pubchem-compounds/hi/" lang="hi" dir="auto">PubChem कंपाउंड का सारांश लें</a>
+          <a href="/use-cases/read-patent-claims/hi/" lang="hi" dir="auto">पेटेंट क्लेम्स सादे अंग्रेज़ी में पढ़ें</a>
+          <a href="/use-cases/extract-job-requirements/hi/" lang="hi" dir="auto">सैलरी और जॉब रिक्वायरमेंट्स निकालें</a>
+          <a href="/use-cases/summarize-property-listings/hi/" lang="hi" dir="auto">प्रॉपर्टी लिस्टिंग का सारांश लें</a>
+          <a href="/use-cases/trace-news-sources/hi/" lang="hi" dir="auto">खबर को उसके स्रोत तक ले जाएं</a>
+          <a href="/use-cases/check-hotel-cancellation-rules/hi/" lang="hi" dir="auto">होटल के कैंसलेशन रूल्स जांचें</a>
+        </div>
+      </details>
         <a href="/websites/">वेबसाइटों के लिए</a>
-        <a href="/companion/hi/">डेस्कटॉप Companion</a>
+        <a href="/desktop/hi/">डेस्कटॉप</a>
         <a href="/research/">शोध</a>
         <a href="/docs/hi/">दस्तावेज़</a>
         <a href="/docs/hi/faq/">अक्सर पूछे जाने वाले प्रश्न</a>
         <a href="/blog/">ब्लॉग</a>
+        <a href="/ambassadors/">राजदूत</a>
         <a href="/privacy">गोपनीयता नीति</a>
         <a href="https://github.com/webbrain-one/webbrain/issues" target="_blank" rel="noopener">बग की रिपोर्ट करें</a>
         <a href="https://github.com/webbrain-one/webbrain/blob/main/LICENSE" target="_blank" rel="noopener">GPL-3.0 लाइसेंस</a>

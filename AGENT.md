@@ -64,6 +64,7 @@ vanilla JS/CSS unless there is a very strong reason to add a framework.
 ## Docs To Read First
 
 - `docs/architecture.md`: system overview and browser-extension boundaries.
+- `docs/v50-decision-first-architecture.md`: V50 decision-first architecture (provider-agnostic, Jev 1.14 first), typed Stage-2 LLM escalations, and parallel tool execution.
 - `docs/adding-a-tool.md`: required checklist for new or changed agent tools.
 - `docs/accessibility-tree-and-refs.md`: AX refs, page reads, and interaction
   targeting.
@@ -102,6 +103,11 @@ vanilla JS/CSS unless there is a very strong reason to add a framework.
   `web/build/template.html` and `web/build/locales/*.json`, then run
   `npm run build:web`. Do not hand-edit only `web/index.html` or localized
   `web/*/index.html`, because the next build will erase those changes.
+  The English search-intent landing pages (`/ai-browser-agent/`,
+  `/automate-chrome-with-ai/`, `/local-ai-browser/`, `/ollama-browser-agent/`,
+  `/ai-web-research/`, `/web-data-extraction/`, `/ai-page-summarizer/`) are
+  generated from `web/build/landing.json` + `landing-template.html` +
+  `landing.css` via `landing.mjs`; edit those, not the page HTML.
   `npm test` enforces this: the test `generated landing pages stay in sync with
   the web build template` fails when a page and the template disagree.
 

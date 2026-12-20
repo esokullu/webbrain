@@ -50,6 +50,14 @@ function guideLanguageFor(normalizedPath) {
   return match && GUIDE_LANGUAGES[match[1]] ? match[1] : 'en';
 }
 
+// Localized "Keyboard shortcuts" sidebar label, matching the /docs/.../shortcuts/
+// pages. Inserted after the Settings link in every guide page.
+const SHORTCUT_NAV_LABELS = {
+  en: 'Keyboard shortcuts', tr: 'Klavye kısayolları', fr: 'Raccourcis clavier',
+  es: 'Atajos de teclado', de: 'Tastenkürzel', zh: '键盘快捷键', hi: 'कीबोर्ड शॉर्टकट',
+  ar: 'اختصارات لوحة المفاتيح', nl: 'Sneltoetsen', id: 'Pintasan keyboard', tl: 'Mga keyboard shortcut',
+};
+
 function withGuideNavigation(html, file) {
   const normalized = file.replace(/\\/g, '/');
   // FAQ pages have a page-specific topic rail instead of the guide index.
@@ -69,6 +77,17 @@ function withGuideNavigation(html, file) {
     generated = withFaq;
   }
 
+  // Keyboard shortcuts: reachable from every guide page's sidebar.
+  const shortcutsHref = `${overviewHref}shortcuts/`;
+  if (!generated.includes(`href="${shortcutsHref}"`)) {
+    const settingsLink = new RegExp(`(<a href="${overviewHref.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}settings/"[^>]*>[^<]*<\\/a>)`);
+    const withShortcuts = generated.replace(settingsLink, `$1<a href="${shortcutsHref}">${SHORTCUT_NAV_LABELS[lang]}</a>`);
+    if (withShortcuts === generated) {
+      throw new Error(`${path.relative(REPO_ROOT, file)} is missing the settings guide navigation anchor for the shortcuts link`);
+    }
+    generated = withShortcuts;
+  }
+
   const hasApocalypseModeNavigation = /<a href="\/docs\/apocalypse-mode\/"[^>]*>Apocalypse Mode<\/a>/.test(generated);
   if (isEnglish && !hasApocalypseModeNavigation) {
     const safetyLink = /(<a href="\/docs\/safety\/"[^>]*>[^<]*<\/a>)/;
@@ -80,6 +99,29 @@ function withGuideNavigation(html, file) {
       throw new Error(`${path.relative(REPO_ROOT, file)} is missing the safety guide navigation anchor`);
     }
     generated = withApocalypseMode;
+  }
+
+  const hasGoogleWorkspaceNavigation = /<a href="\/docs\/google-workspace\/"[^>]*>Google Workspace<\/a>/.test(generated);
+  if (isEnglish && !hasGoogleWorkspaceNavigation) {
+    const formatsLink = /(<a href="\/docs\/formats\/"[^>]*>[^<]*<\/a>)/;
+    const withGoogleWorkspace = generated.replace(
+      formatsLink,
+      '$1<a href="/docs/google-workspace/">Google Workspace</a>',
+    );
+    if (withGoogleWorkspace === generated) {
+      throw new Error(`${path.relative(REPO_ROOT, file)} is missing the formats guide navigation anchor`);
+    }
+    generated = withGoogleWorkspace;
+  }
+
+  const hasOmarchyNavigation = /<a href="\/docs\/omarchy\/"[^>]*>Omarchy<\/a>/.test(generated);
+  if (isEnglish && !hasOmarchyNavigation) {
+    const mcpLink = /(<a href="\/docs\/mcp\/"[^>]*>[^<]*<\/a>)/;
+    const withOmarchy = generated.replace(mcpLink, '$1<a href="/docs/omarchy/">Omarchy</a>');
+    if (withOmarchy === generated) {
+      throw new Error(`${path.relative(REPO_ROOT, file)} is missing the MCP guide navigation anchor`);
+    }
+    generated = withOmarchy;
   }
 
   const companionHref = '/companion/';
@@ -123,16 +165,24 @@ function withDocsFooter(html, file, dictionaries) {
   // renders the footer in each FAQ's own language.
   if (normalized.endsWith('/faq/index.html')) return html;
   const lang = guideLanguageFor(normalized);
+  // Keep the footer's "For websites" link in sync with the localized homepage:
+  // /websites/<lang>/ where a localized websites page exists, else English.
+  // Mirror WEBSITES_LANGS in web/build/build.mjs.
+  const WEBSITES_LANGS = ['tr', 'fr', 'zh'];
+  const websitesPath = WEBSITES_LANGS.includes(lang) ? `/websites/${lang}/` : '/websites/';
   if (lang !== 'en') {
     const { overview, faq } = GUIDE_LANGUAGES[lang];
     return withSiteFooter(html, dictionaries[lang], {
+      locale: lang,
       browserPath: `/${lang}/`,
       companionPath: `/companion/${lang}/`,
+      desktopPath: `/desktop/${lang}/`,
+      websitesPath,
       docsPath: overview,
       faqPath: faq,
     });
   }
-  return withSiteFooter(html, dictionaries.en);
+  return withSiteFooter(html, dictionaries.en, { desktopPath: '/desktop/', websitesPath });
 }
 
 async function main() {

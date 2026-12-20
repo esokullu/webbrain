@@ -20,6 +20,7 @@ export const PROVIDER_ICON_FILES = {
   ods: 'ods.png',
   lmstudio: 'lmstudio.svg',
   osaurus: 'osaurus.svg',
+  rapidmlx: 'rapidmlx.svg',
   jan: 'jan.png',
   vllm: 'vllm.svg',
   sglang: 'sglang.png',
@@ -49,6 +50,7 @@ export const PROVIDER_ICON_FILES = {
   z_ai: 'z_ai.svg',
   ...Object.fromEntries(ADDITIONAL_PROVIDER_IDS.map((id) => [id, `${id}.svg`])),
   'api-route': 'api-route.png',
+  xindu: 'xindu.png',
 };
 
 export function providerIconUrl(id) {
@@ -92,6 +94,7 @@ export const PROVIDER_SHORT_LABELS = {
   ods: 'ODS',
   lmstudio: 'LM Studio',
   osaurus: 'Osaurus',
+  rapidmlx: 'Rapid-MLX',
   jan: 'Jan',
   vllm: 'vLLM',
   sglang: 'SGLang',

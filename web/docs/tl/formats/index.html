@@ -2,7 +2,7 @@
 <html lang="tl" data-theme="dark">
 <head>
   <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Mga Export at Naka-save na Workflow — Gabay sa Gumagamit ng WebBrain</title><meta name="description" content="Pumili ng tamang format ng export ng WebBrain, gumawa ng muling magagamit na workflow sa pamamagitan ng pagtuturo, at ligtas na ilipat ang mga naka-save na workflow.">
-  <link rel="canonical" href="https://webbrain.one/docs/tl/formats/"><link rel="alternate" hreflang="en" href="https://webbrain.one/docs/formats/"><link rel="alternate" hreflang="hi" href="https://webbrain.one/docs/hi/formats/"><link rel="alternate" hreflang="zh" href="https://webbrain.one/docs/zh/formats/"><link rel="alternate" hreflang="ar" href="https://webbrain.one/docs/ar/formats/"><link rel="alternate" hreflang="nl" href="https://webbrain.one/docs/nl/formats/"><link rel="alternate" hreflang="tl" href="https://webbrain.one/docs/tl/formats/"><link rel="alternate" hreflang="fr" href="https://webbrain.one/docs/fr/formats/"><link rel="alternate" hreflang="de" href="https://webbrain.one/docs/de/formats/"><link rel="alternate" hreflang="id" href="https://webbrain.one/docs/id/formats/"><link rel="alternate" hreflang="es" href="https://webbrain.one/docs/es/formats/"><link rel="alternate" hreflang="tr" href="https://webbrain.one/docs/tr/formats/"><link rel="alternate" hreflang="x-default" href="https://webbrain.one/docs/formats/"><link rel="icon" href="/favicon.png"><script>try{document.documentElement.dataset.theme=localStorage.getItem('webbrain-theme')||'dark'}catch(_){}</script><link rel="stylesheet" href="/docs/assets/docs.css?v=20261107">
+  <link rel="canonical" href="https://webbrain.one/docs/tl/formats/"><link rel="alternate" hreflang="en" href="https://webbrain.one/docs/formats/"><link rel="alternate" hreflang="hi" href="https://webbrain.one/docs/hi/formats/"><link rel="alternate" hreflang="zh" href="https://webbrain.one/docs/zh/formats/"><link rel="alternate" hreflang="ar" href="https://webbrain.one/docs/ar/formats/"><link rel="alternate" hreflang="nl" href="https://webbrain.one/docs/nl/formats/"><link rel="alternate" hreflang="tl" href="https://webbrain.one/docs/tl/formats/"><link rel="alternate" hreflang="fr" href="https://webbrain.one/docs/fr/formats/"><link rel="alternate" hreflang="de" href="https://webbrain.one/docs/de/formats/"><link rel="alternate" hreflang="id" href="https://webbrain.one/docs/id/formats/"><link rel="alternate" hreflang="es" href="https://webbrain.one/docs/es/formats/"><link rel="alternate" hreflang="tr" href="https://webbrain.one/docs/tr/formats/"><link rel="alternate" hreflang="x-default" href="https://webbrain.one/docs/formats/"><link rel="icon" href="/favicon.png"><script>try{document.documentElement.dataset.theme=localStorage.getItem('webbrain-theme')||'dark'}catch(_){}</script><link rel="stylesheet" href="/docs/assets/docs.css?v=20261213">
   <!-- Plausible analytics: start -->
   <!-- Privacy-friendly analytics by Plausible -->
   <script async src="https://157.230.3.9.sslip.io/js/pa-omp0F7DsOXM4sGKR50l7S.js"></script>
@@ -42,6 +42,35 @@
     .wb-footer-copy { margin: 0; }
     .wb-footer-copy a { color: var(--wb-footer-text); font-weight: 650; text-decoration: none; }
     .wb-footer-links { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 18px; }
+    /* "Use cases" drop-up: a footer link that opens the list of use-case pages. */
+    .wb-footer-usecases { position: relative; }
+    .wb-footer-usecases > summary {
+      list-style: none; cursor: pointer; color: var(--wb-footer-dim); font-weight: 600;
+      display: inline-flex; align-items: center; gap: 6px;
+    }
+    .wb-footer-usecases > summary::-webkit-details-marker { display: none; }
+    .wb-footer-usecases > summary:hover { color: var(--wb-footer-text); }
+    .wb-footer-usecases-caret { font-size: 10px; opacity: 0.7; }
+    .wb-footer-usecases[open] .wb-footer-usecases-caret { transform: rotate(180deg); }
+    .wb-footer-usecases-list {
+      position: absolute; bottom: calc(100% + 8px); inset-inline-start: 0; z-index: 20;
+      display: grid; width: 324px; max-height: 60vh; overflow-y: auto;
+      padding: 6px; border: 1px solid var(--wb-footer-line); border-radius: 12px;
+      background: var(--wb-footer-bg, var(--bg-card, #111827)); box-shadow: 0 10px 30px rgba(0,0,0,0.28);
+    }
+    /* Pages that define neither --wb-footer-bg nor --bg-card (e.g. the light
+       Desktop chooser) still need a light drop-up behind light-mode text. */
+    :root[data-theme="light"] .wb-footer-usecases-list {
+      background: var(--wb-footer-bg, var(--bg-card, #ffffff));
+    }
+    .wb-footer .wb-footer-usecases-list a {
+      padding: 7px 10px; border-radius: 7px; color: var(--wb-footer-text); font-size: 13px;
+    }
+    .wb-footer-usecases-list a:hover { background: var(--wb-footer-line); }
+    @media (max-width: 640px) {
+      .wb-footer-usecases[open] { flex-basis: 100%; }
+      .wb-footer-usecases-list { position: static; margin-top: 8px; width: auto; }
+    }
     .wb-footer-social { display: flex; align-items: center; gap: 8px; }
     .wb-footer-links a { color: var(--wb-footer-dim); font-weight: 600; text-decoration: none; }
     .wb-footer a:hover { color: var(--wb-footer-text); text-decoration: none; }
@@ -62,7 +91,7 @@
   <a class="skip-link" href="#main">Dumiretso sa nilalaman</a>
   <header class="site-header"><div class="header-inner"><a class="brand" href="/"><img src="/logo-github.png" alt=""><span>WebBrain</span><span class="brand-docs">Gabay sa Gumagamit</span></a><nav class="top-nav" aria-label="Pangunahing nabigasyon"><a href="/">Home</a><a href="/docs/tl/" aria-current="page">Docs</a><a href="/blog/">Blog</a><a href="https://github.com/webbrain-one/webbrain">GitHub</a></nav><div class="header-tools"><label class="lang-switch"><select data-docs-language aria-label="Palitan ang wika"><option value="/docs/formats/">English</option><option value="/docs/hi/formats/">हिन्दी</option><option value="/docs/zh/formats/">中文</option><option value="/docs/ar/formats/">العربية</option><option value="/docs/nl/formats/">Nederlands</option><option value="/docs/tl/formats/" selected>Filipino</option><option value="/docs/fr/formats/">Français</option><option value="/docs/de/formats/">Deutsch</option><option value="/docs/id/formats/">Bahasa Indonesia</option><option value="/docs/es/formats/">Español</option><option value="/docs/tr/formats/">Türkçe</option></select></label><button class="icon-button" type="button" data-theme-toggle aria-label="Palitan ang tema">☀</button><button class="sidebar-toggle" type="button" data-sidebar-toggle aria-expanded="false" aria-label="Buksan ang menu ng dokumentasyon">☰</button></div></div></header>
   <div class="docs-shell">
-    <aside class="docs-sidebar" aria-label="Talaan ng dokumentasyon"><div class="sidebar-group"><div class="sidebar-label">Magsimula Dito</div><nav><a href="/docs/tl/">Pangkalahatang-tanaw</a><a href="/docs/tl/faq/">Mga Karaniwang Tanong</a></nav></div><div class="sidebar-group"><div class="sidebar-label">Gamitin ang WebBrain</div><nav><a href="/docs/tl/settings/">Paliwanag sa mga Setting</a><a href="/docs/tl/providers/">Mga Provider at Modelo</a><a href="/companion/">WebBrain Companion</a><a href="/docs/tl/safety/">Mga Mode, Kaligtasan at Privacy</a><a href="/docs/tl/apocalypse-mode/">Apocalypse Mode</a><a href="/docs/tl/formats/" aria-current="page">Mga Export at Workflow</a><a href="/docs/tl/mcp/">MCP Server</a><a href="/docs/tl/lm-studio/">Plugin ng LM Studio</a><a href="/docs/tl/ollama/">Ollama</a></nav></div><div class="sidebar-group"><div class="sidebar-label">Mga Developer</div><nav><a href="https://github.com/webbrain-one/webbrain/blob/main/docs/export-and-workflow-formats.md">Reference ng Format (Ingles)↗</a></nav></div><div class="sidebar-group"><div class="sidebar-label">Komunidad</div><nav><a href="https://discord.gg/cgC325ssfw">Suporta sa Discord</a></nav></div></aside>
+    <aside class="docs-sidebar" aria-label="Talaan ng dokumentasyon"><div class="sidebar-group"><div class="sidebar-label">Magsimula Dito</div><nav><a href="/docs/tl/">Pangkalahatang-tanaw</a><a href="/docs/tl/faq/">Mga Karaniwang Tanong</a></nav></div><div class="sidebar-group"><div class="sidebar-label">Gamitin ang WebBrain</div><nav><a href="/docs/tl/settings/">Paliwanag sa mga Setting</a><a href="/docs/tl/shortcuts/">Mga keyboard shortcut</a><a href="/docs/tl/providers/">Mga Provider at Modelo</a><a href="/companion/">WebBrain Companion</a><a href="/docs/tl/safety/">Mga Mode, Kaligtasan at Privacy</a><a href="/docs/tl/apocalypse-mode/">Apocalypse Mode</a><a href="/docs/tl/formats/" aria-current="page">Mga Export at Workflow</a><a href="/docs/tl/mcp/">MCP Server</a><a href="/docs/tl/lm-studio/">Plugin ng LM Studio</a><a href="/docs/tl/ollama/">Ollama</a></nav></div><div class="sidebar-group"><div class="sidebar-label">Mga Developer</div><nav><a href="https://github.com/webbrain-one/webbrain/blob/main/docs/export-and-workflow-formats.md">Reference ng Format (Ingles)↗</a></nav></div><div class="sidebar-group"><div class="sidebar-label">Komunidad</div><nav><a href="https://discord.gg/cgC325ssfw">Suporta sa Discord</a></nav></div></aside>
     <main class="doc-main" id="main">
       <div class="breadcrumb"><a href="/docs/tl/">Docs</a> / Mga Export at Naka-save na Workflow</div>
       <section class="doc-hero"><div class="eyebrow">Madaling ilipat, may mga hangganan</div><h1>Pumili ng format ng export — o magturo ng workflow — batay sa kailangan mong muling gamitin.</h1><p class="lede">Ang nababasang usapan, diagnostic trace, backup ng mga setting, at muling magagamit na workflow ay ibat-ibang uri ng output. Ang pinakaligtas na pagpili ay mag-export lamang ng pinakakaunting nilalaman na kailangan para sa layunin; kung alam mo na ang mga hakbang, maaaring matutunan ng teach mode ang mga ito mula sa isang manu-manong demonstrasyon.</p></section>
@@ -93,12 +122,31 @@
     <div class="wb-footer-row">
       <div class="wb-footer-links">
         <a href="/tl/">Browser extension</a>
+      <details class="wb-footer-usecases">
+        <summary>Mga halimbawa ng paggamit<span class="wb-footer-usecases-caret" aria-hidden="true">▴</span></summary>
+        <div class="wb-footer-usecases-list">
+          <a href="/support-email-actions/tl/" lang="tl" dir="auto">Sundin ang mga tagubilin sa email ng support</a>
+          <a href="/ai-coupon-finder/tl/" lang="tl" dir="auto">Maghanap ng coupon code sa isang click</a>
+          <a href="/ai-grocery-shopping/tl/" lang="tl" dir="auto">Mula sa naisip mong lutuin hanggang sa cart</a>
+          <a href="/use-cases/summarize-python-packages/tl/" lang="tl" dir="auto">Magbuod ng Python package sa PyPI</a>
+          <a href="/use-cases/make-flashcards-from-wikipedia/tl/" lang="tl" dir="auto">Gumawa ng flashcards mula sa artikulo sa Wikipedia</a>
+          <a href="/use-cases/summarize-court-opinions/tl/" lang="tl" dir="auto">Magbuod ng court opinion sa Justia</a>
+          <a href="/use-cases/read-sec-filings/tl/" lang="tl" dir="auto">Suriin ang net sales sa 10-K filing sa SEC EDGAR</a>
+          <a href="/use-cases/summarize-pubchem-compounds/tl/" lang="tl" dir="auto">Magbuod ng PubChem compound</a>
+          <a href="/use-cases/read-patent-claims/tl/" lang="tl" dir="auto">Basahin ang mga patent claim sa simpleng English</a>
+          <a href="/use-cases/extract-job-requirements/tl/" lang="tl" dir="auto">Kunin ang sahod at mga requirement ng trabaho</a>
+          <a href="/use-cases/summarize-property-listings/tl/" lang="tl" dir="auto">Magbuod ng property listing</a>
+          <a href="/use-cases/trace-news-sources/tl/" lang="tl" dir="auto">Sundan ang kwento sa balita hanggang sa source nito</a>
+          <a href="/use-cases/check-hotel-cancellation-rules/tl/" lang="tl" dir="auto">Suriin ang patakaran sa pagkansela ng hotel</a>
+        </div>
+      </details>
         <a href="/websites/">Para sa mga website</a>
-        <a href="/companion/tl/">Desktop Companion</a>
+        <a href="/desktop/tl/">Desktop</a>
         <a href="/research/">Pananaliksik</a>
         <a href="/docs/tl/">Docs</a>
         <a href="/docs/tl/faq/">FAQ</a>
         <a href="/blog/">Blog</a>
+        <a href="/ambassadors/">Mga Ambassador</a>
         <a href="/privacy">Patakaran sa Privacy</a>
         <a href="https://github.com/webbrain-one/webbrain/issues" target="_blank" rel="noopener">Mag-ulat ng Bug</a>
         <a href="https://github.com/webbrain-one/webbrain/blob/main/LICENSE" target="_blank" rel="noopener">GPL-3.0 License</a>

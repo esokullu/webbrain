@@ -134,7 +134,14 @@
     }
     return false;
   };
+  let captureReads = null;
   const visible = el => {
+    if (!captureReads || el?.nodeType !== 1) return isVisible(el);
+    const { visibility } = captureReads;
+    if (!visibility.has(el)) visibility.set(el, isVisible(el));
+    return visibility.get(el);
+  };
+  const isVisible = el => {
     if (ignored(el)) return false;
     const style = getComputedStyle(el);
     if (style.display === 'none' || style.visibility === 'hidden' || style.opacity === '0' || el.getClientRects().length === 0) return false;
@@ -213,7 +220,7 @@
           || (proof.focusRequired !== false && deepActiveElement() !== op.preparedBinding.target)) continue;
       const before = proof.binding, keyboard = !before.relaxed && keyboardBoundField(op);
       const footprint = before.relaxed
-        ? relaxedTargetBinding(before.target, before.grantToken) : actionFootprint(before.target, before.readonlyPreparation, { keyboard });
+        ? relaxedTargetBinding(before.target, before.grantToken) : actionFootprint(before.target, before.readonlyPreparation, { keyboard, fieldEdge: op.preparedBinding.fieldEdgeOnly });
       // A keyboard-bound proof keeps its original hit (see keyboardBoundField).
       const after = footprint && keyboard ? { ...footprint, hit: before.hit } : footprint;
       if (!after) continue;
@@ -758,7 +765,7 @@
     if (op.preparedBinding?.model !== true || op.preparedBinding.relaxed || op.allowPassiveRebase !== true
         || op.modelBindingInvalid || op.layoutInvalidated || authorityChanged(op)) return;
     const before = preparedBindingFor(op.preparedBinding), keyboard = keyboardBoundField(op);
-    const after = actionFootprint(op.preparedBinding.target, op.preparedBinding.readonlyPreparation, { keyboard });
+    const after = actionFootprint(op.preparedBinding.target, op.preparedBinding.readonlyPreparation, { keyboard, fieldEdge: op.preparedBinding.fieldEdgeOnly });
     if (keyboard ? sameKeyboardBinding(before, after, true) : samePreparationSemantics(before, after) && before.hit === after.hit) {
       rebaseOwnedGeometry(op.preparedBinding, keyboard ? { ...after, hit: before.hit } : after,
         phase.kind === 'selector-scroll' && (phase.scrollX !== window.scrollX || phase.scrollY !== window.scrollY));
@@ -974,7 +981,19 @@
     }
     return text;
   }
-  function modelSemantic(el, { text = false, directText = false, control = false, observedName = false, nameOnly = false, structuralFile = false } = {}) {
+  // A control is often collateral to every other control in the form.
+  // Share only immutable signatures during one synchronous capture. The
+  // target's observed name and every dispatch check stay fresh.
+  function modelSemantic(el, options) {
+    let cache;
+    if (!options) cache = captureReads?.ancestors;
+    else if (options.control && options.text && !options.observedName && !options.nameOnly && !options.structuralFile && !options.directText)
+      cache = captureReads?.controls;
+    if (!cache) return readModelSemantic(el, options);
+    if (!cache.has(el)) cache.set(el, readModelSemantic(el, options));
+    return cache.get(el);
+  }
+  function readModelSemantic(el, { text = false, directText = false, control = false, observedName = false, nameOnly = false, structuralFile = false } = {}) {
     const style = getComputedStyle(el);
     const redundantDescription = redundantDescriptionBinding(el);
     let accessibleName = null;
@@ -998,6 +1017,12 @@
       el instanceof HTMLImageElement ? el.currentSrc : null]);
   }
   function modelLabels(el) {
+    if (!captureReads) return readModelLabels(el);
+    const { labels } = captureReads;
+    if (!labels.has(el)) labels.set(el, readModelLabels(el));
+    return labels.get(el);
+  }
+  function readModelLabels(el) {
     const labels = new Set(el.labels || []);
     const redundantDescription = redundantDescriptionBinding(el);
     for (const attribute of ['aria-labelledby', 'aria-describedby']) {
@@ -1269,8 +1294,12 @@
       const publishers = [...owner.querySelectorAll('[data-testid="tweetButtonInline"]')];
       if (!editors.length || !publishers.length) continue;
       const editor = editors[0], publisher = publishers[0];
-      if (editors.length !== 1 || publishers.length !== 1 || !editor.isContentEditable
-          || editor.getAttribute('role') !== 'textbox' || editor.getAttribute('data-testid') !== 'tweetTextarea_0'
+      const role = editor.getAttribute('role');
+      const writableTextbox = editor instanceof HTMLTextAreaElement
+        ? !editor.matches(':disabled') && !editor.readOnly && (!role || role === 'textbox')
+        : editor.isContentEditable && role === 'textbox';
+      if (editors.length !== 1 || publishers.length !== 1 || !writableTextbox
+          || editor.getAttribute('data-testid') !== 'tweetTextarea_0'
           || publisher.tagName !== 'BUTTON' || publisher.type !== 'button' || publisher.form
           || !rendered(editor) || !rendered(publisher)) return null;
       const accountLinks = [...owner.querySelectorAll('a[href]')].filter(link => accountKey(link));
@@ -1283,8 +1312,7 @@
   // A model capture certifies every visible control on the page, and each
   // control in the primary landmark asks for the same landmark scan. Within
   // one synchronous capture the page cannot change, so captureModel keeps
-  // each landmark's scan here and drops them when it returns.
-  let mainOwnerScans = null;
+  // each landmark's scan and drops them when it returns.
   function scanMainOwner(main) {
     const mains = document.querySelectorAll('main,[role="main"]');
     if (mains.length > 64 || [...mains].some(other => other !== main && visible(other))) return null;
@@ -1313,12 +1341,12 @@
       return active;
     };
     const activeNode = (node, structuralFile = false) => chainActive(structuralFile ? bindingParent(node) : node);
-    const headings = nodes.filter(node => local(node) && visible(node) && activeNode(node)
-      && node.matches('h1,h2,h3,h4,h5,h6,[role="heading"],[aria-current]'));
-    const controls = nodes.filter(node => local(node) && node.matches(modelControlSelector)
+    const headings = nodes.filter(node => node.matches('h1,h2,h3,h4,h5,h6,[role="heading"],[aria-current]')
+      && local(node) && visible(node) && activeNode(node));
+    const controls = nodes.filter(node => node.matches(modelControlSelector) && local(node)
       && activeNode(node, node.matches('input[type="file"]')));
-    const identities = nodes.filter(node => local(node) && visible(node) && activeNode(node) && node.matches(modelEntityIdentitySelector));
-    const owners = nodes.filter(node => local(node) && activeNode(node) && node.matches(entityOwnerSelector + ',form,[role="form"]'));
+    const identities = nodes.filter(node => node.matches(modelEntityIdentitySelector) && local(node) && visible(node) && activeNode(node));
+    const owners = nodes.filter(node => node.matches(entityOwnerSelector + ',form,[role="form"]') && local(node) && activeNode(node));
     // A main heading already supplies ownership. Its own account imagery is
     // still material collateral; another entity, feed item, form or navigation
     // must not turn all page imagery into the action's current account proof.
@@ -1330,10 +1358,10 @@
   function mainActionOwner(action) {
     const main = action.closest('main,[role="main"]');
     if (!main || main === action || main === document.body || main === document.documentElement || !visible(main)) return null;
-    let scan = mainOwnerScans?.get(main);
+    let scan = captureReads?.mains.get(main);
     if (scan === undefined) {
       scan = scanMainOwner(main);
-      mainOwnerScans?.set(main, scan);
+      captureReads?.mains.set(main, scan);
     }
     if (!scan) return null;
     const ownedHeadings = scan.headings.filter(node => !action.contains(node)
@@ -1470,7 +1498,7 @@
   // `keyboard` leaves out which node is on top at the target's centre; only
   // keyboard input to the focused field is checked against such a footprint
   // (see keyboardBoundField).
-  function actionFootprint(target, readonlyPreparation = null, { keyboard = false } = {}) {
+  function actionFootprint(target, readonlyPreparation = null, { keyboard = false, fieldEdge = false } = {}) {
     if (readonlyPreparation && !readonlyPreparationMatches(readonlyPreparation, target)) return null;
     const structuralFile = target instanceof Element && target.tagName === 'INPUT' && target.type === 'file';
     if (!(target instanceof Element) || target.ownerDocument !== document || !target.isConnected
@@ -1579,6 +1607,11 @@
       // below, instead of including unrelated body counters in its owner.
       owner = form; unstructuredOwner = true; meaningfulOwner = true;
     }
+    // Native form membership can bind a complete editor without guessing an
+    // enclosing region. Its controls, associated labels and metabox headings
+    // may exceed the generic owner budget (e.g. Classic Editor: 301 nodes).
+    // Keep every binding and a hard bound; arbitrary/ARIA owners stay smaller.
+    const nodeLimit = form instanceof HTMLFormElement ? 512 : 256;
     const nodes = [], ancestors = [], boundTextNodes = new Set(), dialogIdentities = new Set(), namedNavigationControls = new Set(), visualImages = new Set();
     let uncoveredLabel = false;
     const addNode = (node, options = {}) => {
@@ -1599,7 +1632,7 @@
         if (options.directText && !boundTextNodes.has(node)) previous.value = modelSemantic(node, { directText: true });
         return !options.fullTextRequired || boundTextNodes.has(node);
       }
-      if (nodes.length >= 256 || (node.tagName === 'INPUT' && node.type === 'file' && node.files?.length > 32)) return false;
+      if (nodes.length >= nodeLimit || (node.tagName === 'INPUT' && node.type === 'file' && node.files?.length > 32)) return false;
       if (node instanceof HTMLImageElement && [node.currentSrc, node.getAttribute('src'), node.getAttribute('srcset'), node.getAttribute('sizes')]
         .some(value => String(value || '').length > 8192)) return false;
       const labels = modelLabels(node);
@@ -1609,9 +1642,10 @@
         ...(node.tagName === 'INPUT' && node.type === 'file' ? { files: [...node.files || []] } : {}) });
       if (options.text) boundTextNodes.add(node);
       for (const label of labels) {
-        if (nodes.length >= 256) return false;
+        if (nodes.length >= nodeLimit) return false;
         if (!nodes.some(item => item.node === label.node)) {
-          nodes.push(label); boundTextNodes.add(label.node);
+          // A later control can strengthen its own label record in place.
+          nodes.push({ ...label }); boundTextNodes.add(label.node);
         } else if (!boundTextNodes.has(label.node)) uncoveredLabel = true;
       }
       return true;
@@ -1782,7 +1816,23 @@
       for (const heading of headings) if (!addNode(heading, { text: true })) return null;
     }
     const rect = structuralFile ? null : target.getBoundingClientRect();
-    const rawHit = structuralFile || keyboard ? null : deepElementFromPoint(rect.left + rect.width / 2, rect.top + rect.height / 2);
+    let rawHit = structuralFile || keyboard ? null : deepElementFromPoint(rect.left + rect.width / 2, rect.top + rect.height / 2);
+    // A floating frame can cover the centre of a labelled field and leave
+    // one end exposed. Only a ref-bound text fill may use that visible end.
+    let fieldEdgeOnly = false;
+    if (fieldEdge && rawHit instanceof HTMLIFrameElement && target instanceof HTMLInputElement && target.type === 'text'
+        && textEntryField(target) && target.labels?.length === 1 && visible(target.labels[0]) && rect.width >= 40 && rect.height >= 16
+        && ![...document.querySelectorAll('dialog[open],[aria-modal="true"],[role="dialog"],[role="alertdialog"]')]
+          .some(dialog => visible(dialog) && !dialog.contains(target))) {
+      const cy = rect.top + rect.height / 2;
+      for (const x of [rect.left + 12, rect.right - 12]) {
+        if ([x - 4, x, x + 4].every(px => deepElementFromPoint(px, cy) === target)) {
+          rawHit = target;
+          fieldEdgeOnly = true;
+          break;
+        }
+      }
+    }
     if (!structuralFile && !keyboard && (!rawHit || !(target === rawHit || target.contains(rawHit) || (action.contains(target) && action.contains(rawHit))))) return null;
     const hit = structuralFile || keyboard ? null : modelHit(target, action, rawHit);
     // Whether the target was an editable host when certified; a later
@@ -1790,6 +1840,7 @@
     const editable = target.isContentEditable === true || /^(INPUT|TEXTAREA)$/.test(target.tagName);
     return { model: true, structuralFile, target, scope: owner || form || action, ancestors, nodes, hit, editable,
       dialogIdentities,
+      ...(fieldEdgeOnly ? { fieldEdgeOnly: true } : {}),
       visualImages,
       ...(fileWidget ? { fileWidget } : {}),
       ...(inlinePostOwner ? { observedAccountLinks: inlinePostOwner.accountLinks } : {}),
@@ -1805,9 +1856,9 @@
   function operationBinding(op, target = op?.preparedBinding?.target) {
     if (op?.preparedBinding?.relaxed) return relaxedTargetBinding(target, op.preparedBinding.grantToken);
     return op?.preparedBinding?.model === true ? actionFootprint(target, op.preparedBinding.readonlyPreparation,
-      { keyboard: target === op.preparedBinding.target && keyboardBoundField(op) }) : preparedBinding(target);
+      { keyboard: target === op.preparedBinding.target && keyboardBoundField(op), fieldEdge: op.preparedBinding.fieldEdgeOnly }) : preparedBinding(target);
   }
-  function inputContinuationValue(item, target) {
+  function inputContinuationValue(item, target, reflectedText = false) {
     if (item.node !== target) return item.value;
     const value = JSON.parse(item.value);
     if (value[11]) {
@@ -1816,13 +1867,14 @@
       // field. Names, default values, disabled/read-only state and recipients
       // remain part of the immutable context.
       for (const index of [1, 3, 4, 8, 9]) state[index] = null;
+      if (reflectedText && state[0] === value[12]) state[0] = null;
       value[11] = JSON.stringify(state);
     }
     value[12] = null;
     if (target.isContentEditable) { value[9] = null; value[13] = null; }
     return JSON.stringify(value);
   }
-  function inputContinuationBindingMatches(op, after) {
+  function inputContinuationBindingMatches(op, after, reflectedText = false) {
     const before = preparedBindingFor(op?.preparedBinding);
     if (before?.relaxed) return op?.dispatched && op.kind === 'input'
       && sameRelaxedBinding(before, after, true);
@@ -1833,7 +1885,7 @@
         const current = after[key][index];
         return item.node === current.node
           && item.clickHandler === current.clickHandler
-          && (key === 'nodes' ? inputContinuationValue(item, before.target) === inputContinuationValue(current, before.target) : item.value === current.value)
+          && (key === 'nodes' ? inputContinuationValue(item, before.target, reflectedText) === inputContinuationValue(current, before.target, reflectedText) : item.value === current.value)
           && (!item.files || (item.files.length === current.files?.length && item.files.every((file, fileIndex) => file === current.files[fileIndex])));
       }));
   }
@@ -1850,8 +1902,7 @@
     if (!op?.batchId || !modelSnapshotLive(snapshot) || snapshot.runToken !== runToken
         || op.batchId !== owner.batchId || op.modelBindingInvalid || op.preparedBinding?.relaxed || authorityChanged(op)
         || typeof params.batchInputText !== 'string') return false;
-    const current = operationBinding(op);
-    if (!inputContinuationBindingMatches(op, current)) return false;
+    if (op.preparedBinding?.model !== true) return false;
     const target = op.preparedBinding.target;
     // A password field is a text field here too: its typed value is checked
     // in this realm and never leaves it, so a login's username, password and
@@ -1859,9 +1910,17 @@
     if (target.tagName !== 'TEXTAREA' && !(target.tagName === 'INPUT'
         && !['file', 'hidden', 'checkbox', 'radio', 'button', 'submit', 'reset', 'image'].includes(target.type))) return false;
     const originalField = preparedBindingFor(op.preparedBinding).nodes.find(item => item.node === target);
-    const originalValue = originalField && JSON.parse(originalField.value)[12];
+    if (!originalField) return false;
+    const fieldState = JSON.parse(originalField.value);
+    const originalValue = fieldState[12];
     const expectedValue = params.batchInputClear === true ? params.batchInputText : originalValue + params.batchInputText;
-    if (typeof originalValue !== 'string' || target.value !== expectedValue
+    if (typeof originalValue !== 'string' || target.value !== expectedValue) return false;
+    // Some controlled text fields mirror the typed value into their value
+    // attribute. Seal that exact reflection only after verified readback.
+    const reflectedText = target.tagName === 'INPUT' && target.type === 'text'
+      && fieldState[11] && JSON.parse(fieldState[11])[0] === originalValue && target.getAttribute('value') === expectedValue;
+    const current = operationBinding(op);
+    if (!inputContinuationBindingMatches(op, current, reflectedText)
         || (op.batchFinalBinding && !samePreparedBinding(op.batchFinalBinding, current))) return false;
     // Carry only this verified input's own value into the original certificates.
     // Names, recipients, form identity, other controls and node identity stay
@@ -1881,6 +1940,7 @@
         const value = JSON.parse(item.value);
         if (!value[11] || !changedState) return item;
         const state = JSON.parse(value[11]);
+        if (reflectedText && state[0] === originalValue && value[12] === originalValue) state[0] = expectedValue;
         for (const index of [1, 3, 4, 8, 9]) state[index] = changedState[index];
         value[11] = JSON.stringify(state);
         value[12] = changedValue[12];
@@ -2108,6 +2168,8 @@
       return { binding: original, relaxed: true, certificationFailure: snapshot.captureFailures.get(target) || undefined };
     }
     if (before?.readonlyPreparation && params.tool !== 'click_ax') return {};
+    if (before?.fieldEdgeOnly && (params.tool !== 'set_field' || !params.ref_id || params.submit === true))
+      return { reason: 'target_uncovered', certificationFailure: 'target_uncovered' };
     if (before?.keyboardOnly) {
       // Only keyboard input to the still focused field may use it.
       if (!keyboardInputTools.has(params.tool)) return { reason: 'target_uncovered', certificationFailure: 'target_uncovered' };
@@ -2118,13 +2180,48 @@
       return { binding: before };
     }
     if (before) {
-      const reason = modelDecisionPredicate(before, actionFootprint(target, before.readonlyPreparation));
+      const reason = modelDecisionPredicate(before, actionFootprint(target, before.readonlyPreparation, { fieldEdge: before.fieldEdgeOnly }));
       return reason ? { reason } : { binding: before };
     }
     const current = modelCandidateIdentity(target);
     return current && previous.value === current.value && previous.parent === current.parent && previous.form === current.form
       ? { uncertified: true, certificationFailure: snapshot.captureFailures.get(target) || 'owner_unresolved' } : {};
   }
+  // The private snapshot binds an *unsent suggestion* to a blank PR editor.
+  // A new model decision and the normal dispatch certificate are still required.
+  // Only boolean facts leave the content script, never form values or paths.
+  function pullRequestEditor(params, focusTarget, focusedEditor) {
+    if (!params.includePullRequest || location.origin !== 'https://github.com'
+        || !/^\/[^/]+\/[^/]+\/(compare(?:\/|$)|pull\/new\/)/.test(location.pathname)) return;
+    const fields = document.querySelectorAll('textarea[name="pull_request[body]"], textarea#pull_request_body');
+    const field = fields.length === 1 && fields[0];
+    const form = field?.form;
+    if (!form || !form.querySelector('input[name="pull_request[title]"], input#pull_request_title')) return;
+    const facts = {};
+    // The form may show only a subset of the files. Missing evidence prompts
+    // review, never an assertion that a file is absent from the actual diff.
+    if (field.value && field.value !== field.defaultValue && field.value.length <= 12000) {
+      const paths = field.value.match(/(?<![\w./:-])(?:[\w.-]{1,128}\/){1,24}[\w.-]{1,128}\.[a-zA-Z0-9]{1,12}\b/g);
+      if (paths) {
+        const files = new Set(Array.from(document.querySelectorAll('.file-header[data-path], .file[data-path]'),
+          node => node.getAttribute('data-path')));
+        facts.reviewPaths = paths.some(path => !files.has(path));
+      }
+    }
+    if (field !== focusTarget || !focusedEditor || field.value || field.defaultValue || field.disabled
+        || field.readOnly || pendingDOM?.source === 'user' || interventionUnreported) return { facts };
+    const scope = JSON.stringify([location.href, form.action, field.name, field.id,
+      ...Array.from(form.querySelectorAll('input[name^="pull_request["], input#pull_request_title'))
+        .filter(input => input.id === 'pull_request_title' || /^pull_request\[(?:title|head|base|compare)\w*\]$/.test(input.name))
+        .map(input => [input.name, input.value])]);
+    const prior = modelSnapshots.get(params.priorDraftSnapshot);
+    facts.emptyEditor = true;
+    facts.sameEditor = modelSnapshotLive(prior) && prior.runToken === runToken && prior.userAt === lastUserAt
+      && prior.interventionRevision === interventionRevision && prior.prEditor?.field === field
+      && prior.prEditor.form === form && prior.prEditor.scope === scope;
+    return { facts, binding: { field, form, scope } };
+  }
+
   function captureModel(params = {}) {
     if (!active || params.runToken !== runToken) return { ready: false, runToken, documentToken };
     // Which header controls of a conversation are actions, read by the
@@ -2134,7 +2231,8 @@
     const authority = Object.freeze({ runToken, documentToken, owner: params.nativeChatOwner,
       userAt: lastUserAt, interventionRevision });
     identityPreparationCapture = authority;
-    mainOwnerScans = new Map();
+    captureReads = { mains: new Map(), ancestors: new WeakMap(), controls: new WeakMap(),
+      labels: new WeakMap(), visibility: new WeakMap() };
     try {
       const result = captureCurrentModel(params, authority);
       let unread = false;
@@ -2143,7 +2241,7 @@
       // and captures again.
       return unread && result && typeof result === 'object' ? { ...result, pageTextsUnread: true } : result;
     } finally {
-      mainOwnerScans = null;
+      captureReads = null;
       if (identityPreparationCapture === authority) identityPreparationCapture = null;
     }
   }
@@ -2165,6 +2263,9 @@
       ? window.__wb_native_chat_read_target?.(params.nativeChatOwner) : null;
     const priorityTarget = readonlyPreparation?.target || nativeReadTarget?.target || (params.actionTarget && typeof params.actionTarget === 'object'
       ? modelTarget(params.actionTarget) : null);
+    const activeFocusCandidate = deepActiveElement();
+    const activeEditor = activeFocusCandidate instanceof Element && !ignored(activeFocusCandidate) && textEntryField(activeFocusCandidate)
+      ? activeFocusCandidate : null;
     const uploadTargets = new Map();
     for (const selector of Array.isArray(params.uploadTargets) ? params.uploadTargets.slice(0, 8) : []) {
       if (typeof selector !== 'string' || !selector || selector.length > 4096) continue;
@@ -2230,6 +2331,33 @@
             if (!targetTree?.error && typeof targetTree?.pageContent === 'string') {
               const targetPrefix = '\n[CURRENT EXACT ACTION TARGET]\n';
               page.pageContent += targetPrefix + boundedTreeText(targetTree, 1000, page.pageContent.length + targetPrefix.length);
+            }
+          }
+        }
+        // Deep split-pane SPAs (e.g. Discord forum drawers) can exhaust the 6k
+        // prefix on navigation rails before reaching the active text editor.
+        // Observe the focused editor's semantic owner scope so selectorless
+        // type_text/press_keys remain bound and certified across passive churn.
+        const focusInsideActiveDialog = !dialogRoots.length || dialogRoots.some(dialog => dialog.contains(activeEditor));
+        if (activeEditor && activeEditor !== priorityTarget && focusInsideActiveDialog) {
+          const editorRef = window.__wb_ax_ref?.(activeEditor);
+          const editorFootprint = actionFootprint(activeEditor, null) || actionFootprint(activeEditor, null, { keyboard: true });
+          const scope = editorFootprint?.scope || activeEditor.closest(entityOwnerSelector) || activeEditor;
+          const scopeRef = window.__wb_ax_ref?.(scope);
+          const isObserved = ref => !!ref && observedRefs.some(record => record.ref === ref && record.end <= page.pageContent.length);
+          if (editorRef && (!isObserved(editorRef) || (scopeRef && !isObserved(scopeRef)))) {
+            const scopedLimit = scope === activeEditor ? 2000 : 2500;
+            const scoped = scopeRef ? window.__generateAccessibilityTree('visible', 15, scopedLimit, scopeRef) : null;
+            if (scoped && !scoped.error && typeof scoped.pageContent === 'string') {
+              const prefix = '\n\n[CURRENT FOCUSED ACTION CONTEXT]\n';
+              page.pageContent += prefix + boundedTreeText(scoped, scopedLimit, page.pageContent.length + prefix.length);
+              if (scope !== activeEditor && !isObserved(editorRef)) {
+                const targetTree = window.__generateAccessibilityTree('visible', 15, 1000, editorRef);
+                if (!targetTree?.error && typeof targetTree?.pageContent === 'string') {
+                  const targetPrefix = '\n[CURRENT FOCUSED ACTION TARGET]\n';
+                  page.pageContent += targetPrefix + boundedTreeText(targetTree, 1000, page.pageContent.length + targetPrefix.length);
+                }
+              }
             }
           }
         }
@@ -2395,7 +2523,7 @@
         if (binding) relaxedTargets.set(node, binding);
       }
       const limitReached = targets.size >= MODEL_TARGET_LIMIT;
-      let footprint = !limitReached ? actionFootprint(node, node === readonlyPreparation?.target ? readonlyPreparation : null) : null;
+      let footprint = !limitReached ? actionFootprint(node, node === readonlyPreparation?.target ? readonlyPreparation : null, { fieldEdge: true }) : null;
       // The focused text field may be covered at its centre by something that
       // does not take focus, such as the formatting bubble X draws where its
       // editor was clicked. It stays certified for keyboard input only.
@@ -2415,6 +2543,7 @@
     // and seeds its original identity before a large page consumes the budget.
     // The rejected previous model call never receives this fresh certificate.
     if (priorityTarget) captureTarget(priorityTarget);
+    if (activeEditor && activeEditor !== priorityTarget) captureTarget(activeEditor);
     // A successful file inventory belongs to a later decision. Re-resolve its
     // bounded exact selectors in this same current observation, before a deep
     // document can exhaust the general scan; discovery never dispatches files.
@@ -2442,15 +2571,53 @@
       return { ready: false, runToken, documentToken, reason: 'context_changed' };
     }
     const focusTarget = deepActiveElement();
-    const focusedTargetAvailable = targets.has(focusTarget);
+    const focusedBinding = targets.get(focusTarget);
+    const focusedTargetAvailable = !!focusedBinding;
+    let focusedEditor;
+    if (params.includeFocusedEditor === true && focusedTargetAvailable && textEntryField(focusTarget)
+        && (focusTarget.matches('input,textarea') || !focusTarget.parentElement?.isContentEditable)
+        && focusTarget.contains(focusedBinding.hit)) {
+      // Only describe an editor the screenshot can show. A keyboard-only
+      // certificate may still type safely beneath an overlay, but supplies no visual cue.
+      const rect = focusTarget.getBoundingClientRect();
+      const viewport = window.visualViewport;
+      const x = (rect.left + rect.width / 2 - (viewport?.offsetLeft || 0)) / (viewport?.width || innerWidth);
+      const y = (rect.top + rect.height / 2 - (viewport?.offsetTop || 0)) / (viewport?.height || innerHeight);
+      if (x >= 0 && x <= 1 && y >= 0 && y <= 1) focusedEditor = { xPercent: Math.round(100 * x), yPercent: Math.round(100 * y) };
+    }
+    const pr = !relaxedGrantToken && pullRequestEditor(params, focusTarget, focusedEditor);
+    let pullPanel;
+    if (!relaxedGrantToken && params.includePullPanel === true && window === window.top) {
+      try {
+        pullPanel = currentPullPanel();
+        if (pullPanel && params.pullOperation && clickTarget?.operationId === params.pullOperation
+            && clickTarget.userAt === lastUserAt && clickTarget.pull && pullUpdated(clickTarget.pull)) {
+          pullPanel.freshEffect = clickTarget.pull.action;
+        }
+      } catch { /* A changing widget can be read from the next frame. */ }
+    }
     // Metadata-only tests/integration use an existing AX lookup without a new
     // tree. Record those refs lazily only when they resolve to an original node.
     modelSnapshots.set(snapshotToken, { runToken, until: Date.now() + MODEL_SNAPSHOT_MS, targets, uncertified, refs,
-      relaxedGrantToken, relaxedTargets, relaxedInvalidated, captureFailures,
+      relaxedGrantToken, relaxedTargets, relaxedInvalidated, captureFailures, prEditor: pr?.binding,
       hasRefs: !!page || !!window.__wbElementMap, focusTarget, userAt: lastUserAt, interventionRevision });
     for (const [key, snapshot] of modelSnapshots) if (!modelSnapshotLive(snapshot)) modelSnapshots.delete(key);
     while (modelSnapshots.size > 2) modelSnapshots.delete(modelSnapshots.keys().next().value);
+    if (page && params.includeAxBindings === true) {
+      // Only complete formatter-issued refs with original footprints may repair a proposal.
+      // These belong to this AX observation, never to the opaque snapshot certificate.
+      const certifiedAxRefs = [...new Set(observedRefs.filter(({ ref, end }) =>
+        end <= page.pageContent.length && targets.has(refs.get(ref))).map(({ ref }) => ref))];
+      const editableRefs = certifiedAxRefs.filter(ref => textEntryField(refs.get(ref)));
+      const onlyInput = editableRefs.length === 1 && refs.get(editableRefs[0]);
+      const fieldRef = onlyInput?.tagName === 'INPUT' && ['text', 'email', 'tel', 'date'].includes(onlyInput.type)
+        && !onlyInput.autocomplete && !onlyInput.form?.querySelector('input[type="password"]') ? editableRefs[0] : null;
+      page.axBindings = { certifiedAxRefs, fieldRef };
+    }
     return { ready: true, runToken, documentToken, snapshotToken, targetCount: targets.size, focusedTargetAvailable,
+      ...(focusedEditor ? { focusedEditor } : {}),
+      ...(pr?.facts ? { pullRequest: pr.facts } : {}),
+      ...(pullPanel ? { pullPanel } : {}),
       monitoringRelaxed: !!relaxedGrantToken && currentRelaxedGrant(relaxedGrantToken),
       ...(priorityTarget && captureFailures.has(priorityTarget) ? { certificationFailure: captureFailures.get(priorityTarget) } : {}),
       ...(params.observationRef ? { observationScopeCaptured } : {}),
@@ -3068,8 +3235,302 @@
     animationAttribution.delete(el);
     onMutations([{ type: 'animation-settled', target: el, ...(Number.isFinite(agentUserAt) ? { agentUserAt } : {}) }]);
   }
+  // Scope PR observations to GitHub's own header and timeline. Keep the
+  // page's branch names, text and event IDs here in the isolated document.
+  const userContent = '.markdown-body,.comment-body,.js-comment-body,.timeline-comment,[contenteditable="true"]';
+  const outsidePanel = userContent + ',.js-timeline-item,.TimelineItem,.TimelineItem-body,.review-comment,.js-comment-container,.js-comment-form,pre';
+  const pullRoute = /^\/([^/]+)\/([^/]+)\/pull\/(\d+)\/?$/;
+  const compareRoute = /^\/([^/]+)\/([^/]+)\/compare\/(.+?)\.\.\.(.+)$/;
+  function pullHeader() {
+    const path = pullRoute.exec(location.pathname);
+    if (location.origin !== 'https://github.com' || !path) return;
+    const headers = [...document.querySelectorAll('main header [data-component="PageHeader"]')]
+      .filter(node => !node.closest(outsidePanel) && visible(node));
+    if (!headers.length || headers.length > 2) return;
+    const header = headers.find(node => node.querySelector('h1'));
+    const title = header?.querySelector('h1');
+    if (!title || !visible(title) || !title.innerText.trim().endsWith('#' + path[3])) return;
+    const description = header.querySelector('[data-component="PageHeader.Description"]');
+    const badges = description?.querySelectorAll('[data-component="StateLabel"]');
+    if (badges?.length !== 1 || !visible(badges[0])) return;
+    const state = badges[0].dataset.status;
+    const names = [...description.querySelectorAll('a[data-component="BranchName"]')];
+    if (names.length !== 2 || !names.every(a => a.origin === location.origin && visible(a))) return;
+    const refs = names.map(a => /^\/([^/]+)\/([^/]+)\/tree\/(.+)$/.exec(a.pathname));
+    if (refs.some(ref => !ref) || refs[0][1] !== path[1] || refs[0][2] !== path[2]) return;
+    // Scrolling leaves the full header in the DOM and adds a fixed copy.
+    // Re-read both on every capture. A second PR or a lagging badge during
+    // navigation cannot establish either an action target or a receipt.
+    const sticky = headers.find(node => node !== header);
+    if (sticky) {
+      if (sticky.closest('header') !== header.closest('header') || sticky.querySelector('h1')
+          || !['sticky', 'fixed'].includes(getComputedStyle(sticky).position)) return;
+      const compact = sticky.querySelector('h2[data-component="PH_Title"]');
+      const status = sticky.querySelectorAll('[data-component="PH_LeadingVisual"] [data-component="StateLabel"]');
+      if (!compact || status.length !== 1 || !visible(status[0]) || status[0].dataset.status !== state) return;
+      const numbers = [...compact.querySelectorAll('span')].filter(node =>
+        !node.closest('a') && /^#\d+$/.test(node.textContent.trim()) && visible(node));
+      if (numbers.length !== 1 || numbers[0].innerText.trim() !== '#' + path[3]) return;
+      const branches = compact.querySelectorAll('a[data-component="BranchName"]');
+      if (branches.length !== 2 || !names.every((name, i) => visible(branches[i]) && branches[i].href === name.href)) return;
+    }
+    return { number: Number(path[3]), state, base: refs[0], head: refs[1], main: header.closest('main') };
+  }
+
+  function newPullOpened(from) {
+    const prior = new URL(from);
+    const source = compareRoute.exec(prior.pathname);
+    if (prior.origin !== location.origin || !source) return false;
+    const pr = pullHeader();
+    if (!pr || !['pullOpened', 'pullOpen'].includes(pr.state)
+        || source[1] !== pr.base[1] || source[2] !== pr.base[2] || pr.head[2] !== pr.base[2]) return false;
+    const [owner, ref, extra] = decodeURIComponent(source[4]).split(':');
+    return extra === undefined && decodeURIComponent(source[3]) === decodeURIComponent(pr.base[3])
+      && (ref ? owner : source[1]) === pr.head[1] && (ref || owner) === decodeURIComponent(pr.head[3]);
+  }
+
+  // The merge widget is adjacent to the conversation. Do not mine the PR
+  // body, comments, review text or commit titles for checks or controls.
+  const mergeRegion = '.js-merge-box,.merge-box,#partial-pull-request-merge,[data-testid="mergebox"],[data-testid="merge-box"],[data-component="MergeBox"]';
+  const conversation = '.pull-discussion-timeline,.js-pull-discussion-timeline,[data-telemetry-action="pull_requests.conversation.region"]';
+  const mergeLabels = ['Merge pull request', 'Squash and merge', 'Rebase and merge'];
+  const confirmLabels = ['Confirm merge', 'Confirm squash and merge', 'Confirm rebase and merge'];
+  const panelLabels = [...mergeLabels, ...confirmLabels, 'Delete branch'];
+  const buttonName = button => (button.innerText || '').trim().replace(/\s+/g, ' ');
+  const checkRow = 'a,button,[role="button"],summary,li,tr,[role="row"],[role="listitem"],.status-check-item';
+  // Nested wrappers can describe the same widget. Independent visible
+  // widgets during a page transition cannot safely establish a result.
+  function pullRegions(main, selector) {
+    const roots = [];
+    for (const node of main.querySelectorAll(selector)) {
+      if (node.closest(outsidePanel) || !visible(node) || roots.some(root => root.contains(node))) continue;
+      roots.push(node);
+      if (roots.length > 1) break;
+    }
+    return roots;
+  }
+
+  function mergePanel(main) {
+    const widgets = pullRegions(main, mergeRegion);
+    const regions = widgets.length ? widgets : pullRegions(main, conversation);
+    if (regions.length !== 1) return;
+    const [region] = regions;
+    const [widget] = widgets;
+    const buttons = [];
+    for (const button of region.querySelectorAll('button,[role="button"]')) {
+      if (!panelLabels.includes(button.textContent.trim().replace(/\s+/g, ' ')) || button.closest(outsidePanel) || !visible(button)) continue;
+      const label = buttonName(button);
+      if (panelLabels.includes(label)) buttons.push({ button, label });
+    }
+    if (buttons.length > 1) return;
+    const { button, label } = buttons[0] || {};
+    let scope = widget;
+    if (!scope && button) {
+      // GitHub also renders the widget without a stable container ID.
+      // Walk only up its own subtree, stopping before any timeline entry.
+      for (let node = button.parentElement; node && node !== region; node = node.parentElement) {
+        if (node.querySelector(outsidePanel)) break;
+        scope = node;
+      }
+    }
+    if (!scope && !button) return;
+    // Status check names are repository-controlled. Only use the widget's
+    // own visible headings, never rows, links or arbitrary lines of prose.
+    const lines = [];
+    if (scope && !scope.querySelector(outsidePanel)) {
+      const headings = scope.querySelectorAll('h1,h2,h3,h4,h5,h6,strong,[role="heading"],[data-component="Heading"],.status-heading');
+      for (const heading of headings) {
+        if (heading.closest(checkRow) || heading.querySelector(checkRow) || !visible(heading)) continue;
+        lines.push(heading.innerText.trim().replace(/\s+/g, ' '));
+      }
+    }
+    const merged = lines.includes('Pull request successfully merged and closed');
+    return { scope, lines, button, label, merged };
+  }
+
+  function currentPullPanel() {
+    const pr = pullHeader();
+    if (!pr) return;
+    const state = { pullOpened: 'open', pullOpen: 'open', pullClosed: 'closed', pullMerged: 'merged', draft: 'draft', pullDraft: 'draft' }[pr.state];
+    if (typeof state !== 'string') return;
+    const facts = { number: pr.number, state, checks: 'unknown', mergeability: 'unknown' };
+    const panel = mergePanel(pr.main);
+    if (!panel) return facts;
+    const { scope, lines, button, label } = panel;
+    if (lines.some(line => /^(?:Some checks were not successful|All checks have failed|\d+ failing checks?)$/i.test(line))) facts.checks = 'failed';
+    else if (lines.some(line => /^(?:Some checks (?:haven't|have not) completed yet|Checks? (?:pending|in progress)|\d+ (?:pending|in progress) checks?)$/i.test(line))) facts.checks = 'pending';
+    else if (lines.includes('All checks have passed')) facts.checks = 'passed';
+    const conflicts = lines.some(line => /^This branch has conflicts(?: that must be resolved)?$/i.test(line));
+    const clear = lines.includes('No conflicts with base branch');
+    if (conflicts && clear) return facts;
+    if (conflicts || clear) facts.mergeability = conflicts ? 'conflicts' : 'no_conflicts';
+    if (scope && !scope.querySelector(outsidePanel) && /^[a-f0-9]{40}$/i.test(scope.dataset.headSha || '')) facts.headSha = scope.dataset.headSha;
+    if (panel.merged && state === 'merged') facts.mergedPanel = true;
+    if (!button || (label === 'Delete branch' ? state !== 'merged' : state !== 'open')) return facts;
+    if ([...document.querySelectorAll(dialogSelector)].some(modal => visible(modal) && !modal.contains(button))) return facts;
+    facts.control = label;
+    if (button.matches(':disabled,[aria-disabled="true"]') || button.closest('[inert]')) {
+      facts.disabled = true;
+      return facts;
+    }
+    const box = button.getBoundingClientRect();
+    const x = box.left + box.width / 2, y = box.top + box.height / 2;
+    if (y < 0 || y >= innerHeight) {
+      // scroll_at uses 100 CSS pixels per step and a limit of 30 steps.
+      const delta = y - innerHeight / 2;
+      facts.scroll = { direction: delta > 0 ? 'down' : 'up', amount: Math.min(30, Math.max(1, Math.round(Math.abs(delta) / 100))) };
+    } else if (button.contains(document.elementFromPoint(x, y))) {
+      facts.pointPercent = { x: Math.round(100 * x / innerWidth), y: Math.round(100 * y / innerHeight) };
+    }
+    return facts;
+  }
+
+  const timelineEvent = '.js-discussion .TimelineItem[id^="event-"]';
+  function hasPullControl(root, name) {
+    return root && [...root.querySelectorAll('button,[role="button"]')].some(button => button.textContent.trim() === name
+      && !button.closest(userContent) && visible(button));
+  }
+
+  function newDeletion(head, stale) {
+    for (const branch of document.querySelectorAll(timelineEvent + ' .TimelineItem-body .commit-ref')) {
+      const row = branch.closest('.TimelineItem');
+      if (/^event-\d+$/.test(row?.id) && !stale.has(row.id) && !branch.closest(userContent)
+          && /deleted the\s*$/i.test(branch.previousSibling?.textContent || '')
+          && /^\s*branch\b/i.test(branch.nextSibling?.textContent || '')
+          && visible(branch) && branch.innerText.trim() === head
+          && hasPullControl(row, 'Restore branch')) return true;
+    }
+    return false;
+  }
+
+  function pullTarget(button) {
+    if (location.origin !== 'https://github.com' || !button || button.closest(userContent)) return;
+    const label = buttonName(button);
+    if (label === 'Create pull request' && compareRoute.test(location.pathname)
+        && button.form?.querySelector('input[name="pull_request[title]"],#pull_request_title')) return { action: 'create' };
+    if ((!confirmLabels.includes(label) && label !== 'Delete branch') || button.closest(outsidePanel)) return;
+    const pr = pullHeader();
+    if (!pr) return;
+    const before = { path: location.pathname, base: pr.base[0], head: pr.head[0] };
+    if (confirmLabels.includes(label) && ['pullOpened', 'pullOpen'].includes(pr.state)) {
+      const prior = mergePanel(pr.main);
+      return { ...before, action: 'merge', confirm: new WeakRef(button), awaitingPanel: prior?.button === button && !prior.merged };
+    }
+    if (label === 'Delete branch' && pr.state === 'pullMerged' && button.closest('main')) {
+      // Count hidden and partially loaded old timeline items as stale too.
+      return { ...before, action: 'delete', stale: new Set([...document.querySelectorAll(timelineEvent)].map(row => row.id)) };
+    }
+  }
+
+  function pullUpdated(before) {
+    if (before.path !== location.pathname) return false;
+    const pr = pullHeader();
+    if (!pr || before.head !== pr.head[0] || before.base !== pr.base[0]) return false;
+    if (before.action === 'merge') {
+      if (pr.state === 'pullMerged') return true;
+      // The widget often settles before GitHub's page header. Require the
+      // confirmation widget to be replaced by both a new success panel and
+      // its branch-specific deletion control. A vanished button proves nothing.
+      if (!before.awaitingPanel || !['pullOpened', 'pullOpen'].includes(pr.state)) return false;
+      const confirm = before.confirm.deref();
+      if (confirm?.isConnected && visible(confirm) && confirmLabels.includes(buttonName(confirm))) return false;
+      const panel = mergePanel(pr.main);
+      const head = decodeURIComponent(pr.head[3]);
+      return panel?.merged && panel.label === 'Delete branch'
+        && [...panel.scope.querySelectorAll('.commit-ref,[data-component="BranchName"],code')].some(node =>
+          !node.closest(userContent) && !node.closest(checkRow) && !node.querySelector(checkRow)
+          && visible(node) && node.innerText.trim() === head);
+    }
+    if (pr.state !== 'pullMerged') return false;
+    return newDeletion(decodeURIComponent(pr.head[3]), before.stale) && !hasPullControl(document.querySelector('main'), 'Delete branch');
+  }
+
+  // An explicit transition wait can also observe a changed toggle or
+  // newly shown/hidden panel owned by the same button. Other page activity,
+  // including animation and nearby status updates, never wakes the wait.
+  const toggleAttributes = ['aria-expanded', 'aria-selected', 'aria-checked', 'aria-pressed'];
+  function bindClick(params, hit) {
+    const dialog = hit?.closest(dialogSelector);
+    const button = hit?.closest('button,[role="button"],[role="tab"],[role="switch"],[role="checkbox"]');
+    const panelId = button?.getAttribute('aria-controls');
+    const panel = panelId && document.getElementById(panelId);
+    const toggles = toggleAttributes.filter(key => button?.hasAttribute(key)).map(key => [key, button.getAttribute(key)]);
+    const pull = params.watchPullAction === true ? pullTarget(button) : null;
+    if (!pull && !dialog && !panelId && !toggles.length) return null;
+    return {
+      operationId: params.operationId, userAt: lastUserAt, pull,
+      dialog: dialog && visible(dialog) ? new WeakRef(dialog) : null,
+      button: (panelId || toggles.length) ? new WeakRef(button) : null,
+      toggles, id: button?.id, panelId, shown: !!panel && visible(panel),
+    };
+  }
+
+  function inlineChanged(bound) {
+    const button = bound.button?.deref();
+    if (!button?.isConnected || button.id !== bound.id || button.getAttribute('aria-controls') !== bound.panelId || !visible(button)) return false;
+    if (bound.toggles.some(([key, value]) => button.hasAttribute(key) && button.getAttribute(key) !== value)) return true;
+    if (!bound.panelId) return false;
+    const panel = document.getElementById(bound.panelId);
+    return (!!panel && visible(panel)) !== bound.shown;
+  }
+  const dialogSelector = 'dialog,[role="dialog"],[role="alertdialog"],[aria-modal="true"]';
+  let clickTarget = null, transitionWait = null;
+  function waitForClickTransition(params, respond) {
+    const bound = clickTarget;
+    if (!active || runToken !== params.runToken || documentToken !== params.documentToken
+        || !bound || bound.operationId !== params.operationId || bound.userAt !== lastUserAt
+        || !Number.isFinite(params.timeoutMs) || params.timeoutMs <= 0) {
+      respond({ closed: false });
+      return;
+    }
+    transitionWait?.finish(false);
+    let checkTimer, statusObserver;
+    const finish = (closed, update) => {
+      statusObserver?.disconnect();
+      clearTimeout(timer);
+      clearTimeout(checkTimer);
+      transitionWait = null;
+      // A background probe precedes the next model turn. Keep its
+      // baseline for one explicit transition wait, which must recheck it.
+      if (!params.probe) clickTarget = null;
+      try { respond({ closed, ...(update ? { update } : {}) }); } catch { /* Tab or run already closed. */ }
+    };
+    const check = () => {
+      if (!active || lastUserAt !== bound.userAt) return finish(false);
+      try {
+        if (bound.pull) {
+          if (pullUpdated(bound.pull)) return finish(false, bound.pull.action);
+          if (params.probe) return;
+        } else if (inlineChanged(bound)) return finish(false, 'inline');
+      } catch { return finish(false); }
+      if (!bound.dialog) return;
+      const dialog = bound.dialog.deref();
+      if (dialog?.isConnected && !dialog.hidden && dialog.getAttribute('aria-hidden') !== 'true'
+          && !(dialog.localName === 'dialog' && !dialog.open)) return;
+      // A replacement modal can appear in the same render.
+      finish(!Array.from(document.querySelectorAll(dialogSelector)).some(visible));
+    };
+    const timer = setTimeout(() => finish(false), Math.min(params.timeoutMs, 10000));
+    // Coalesce GitHub's burst of timeline mutations before querying the
+    // header again. The first check catches updates that already happened.
+    transitionWait = { finish, check: bound.pull ? () => {
+      checkTimer ??= setTimeout(() => { checkTimer = null; check(); }, 40);
+    } : check };
+    // GitHub may settle the status attribute separately from the badge
+    // text. Watch it only for the duration of a bound merge observation.
+    if (bound.pull?.action === 'merge') {
+      const header = document.querySelector('main header');
+      if (header) {
+        statusObserver = new MutationObserver(transitionWait.check);
+        statusObserver.observe(header, { subtree: true, attributeFilter: ['data-status'] });
+      }
+    }
+    check();
+  }
+
   function onMutations(records) {
     if (!active) return;
+    transitionWait?.check();
     // Every captured candidate retains its own tombstone, even before the
     // model selects it. Churn on an unselected control does not expire the
     // run; selecting a target changed during inference does.
@@ -3252,6 +3713,9 @@
     if (source === 'user') interventionRevision++;
     if (source !== 'page' && source !== 'agent') uncertainRevision++;
     revision++; publishRevision();
+    // Once a user change is queued, unrelated page churn must not keep
+    // postponing its delivery to the background and the next observation.
+    if (pendingDOM?.source === 'user' && source !== 'user') return;
     clearTimeout(domTimer);
     // Coalescing keeps the strongest attribution in this window. A later
     // passive batch must not relabel an earlier user or unknown change.
@@ -3591,6 +4055,8 @@
     listen(window, 'pagehide', () => stop());
   }
   function stop() {
+    transitionWait?.finish(false);
+    clickTarget = null;
     revokeRelaxedGrant();
     active = false; runToken = ''; activePointers.clear(); pointerHeld = false; composing = false;
     clearTimeout(agentResize?.timer); agentResize = null;
@@ -3640,6 +4106,10 @@
       ? scrollPreparationBinding(params, target) : null;
     const coordinateSensitive = !scrollIntent && Number.isFinite(params.x) && Number.isFinite(params.y);
     const coordinateHit = coordinateSensitive ? document.elementFromPoint(params.x, params.y) : null;
+    if (params.tool === 'click' && params.visionPoint && window === window.top) {
+      transitionWait?.finish(false);
+      try { clickTarget = bindClick(params, coordinateHit); } catch { clickTarget = null; }
+    }
     const coordinateTarget = coordinateSensitive ? target || coordinateHit : null;
     const coordinateTargetAtPoint = !target || !coordinateHit || target === coordinateHit || target.contains?.(coordinateHit);
     const operationTarget = target || focusTarget;
@@ -3689,6 +4159,7 @@
       ...(certified?.relaxed ? { relaxed: true, bindingKind: 'relaxed_target' } : {}),
       ...(bindingResult?.reason ? { reason: bindingResult.reason } : {}),
       ...(bindingResult?.certificationFailure ? { certificationFailure: bindingResult.certificationFailure } : {}) } : {};
+    if (clickTarget?.pull && clickTarget.operationId === params.operationId) result.pullAction = clickTarget.pull.action;
     // A vision operation's native input reaches the embedded frame at its
     // point (or holding focus); the agent then prepares that frame as well
     // (page-feedback.js prepareReceiverFrame).
@@ -3878,9 +4349,10 @@
         return !keyboardDecisionPredicate(op.preparedBinding, operationBinding(op, target));
       }
       if (focusPressed) return false;
-      return !modelDecisionPredicate(op.preparedBinding, actionFootprint(target, op.preparedBinding.readonlyPreparation));
+      return !modelDecisionPredicate(op.preparedBinding, operationBinding(op, target));
     });
     prepare({ selector: params.selector, ref_id: params.ref_id, x: params.x, y: params.y,
+      ...(action === 'set_field' && params.submit === true ? { submit: true } : {}),
       ...(action === 'scroll' ? { direction: params.direction, alsoWindow: params.alsoWindow } : {}),
       textMatch: action === 'click' ? params.text : undefined, tool: bindingTool, operationId, runToken,
       ...(params.expectedModelSnapshot !== undefined || approved?.expectedModelSnapshot !== undefined
@@ -3995,7 +4467,7 @@
       flushPendingMutations(op); sampleFormControls(target);
       const keyboard = !before.relaxed && keyboardBoundField(op);
       const after = before.relaxed ? relaxedTargetBinding(target, before.grantToken)
-        : actionFootprint(target, before.readonlyPreparation, { keyboard });
+        : actionFootprint(target, before.readonlyPreparation, { keyboard, fieldEdge: op.preparedBinding.fieldEdgeOnly });
       const changedAuthority = !active || runToken !== preparedRun || lastUserAt !== preparedUserAt
         || (before.relaxed ? !currentRelaxedGrant(before.grantToken) : interventionRevision !== preparedIntervention || interventionUnreported);
       const changedFocus = kind === 'focus' && deepActiveElement() !== target;
@@ -4084,6 +4556,17 @@
         return true;
       }
       else if (!msg.runToken || msg.runToken === runToken) { requestGeneration++; stop(); respond({ ready: true }); }
+    } else if (msg.action === 'page_monitor_wait_dialog') {
+      waitForClickTransition(msg.params || {}, respond);
+      return true;
+    } else if (msg.action === 'page_monitor_pull_open') {
+      const params = msg.params || {};
+      let opened = false;
+      try {
+        opened = active && window === window.top && runToken === params.runToken && documentToken === params.documentToken
+          && location.href === params.url && newPullOpened(params.from);
+      } catch { /* Unrecognised route. */ }
+      respond({ opened });
     } else if (msg.action === 'page_monitor_capture_model') { respond(captureModel(msg.params || {})); }
     else if (msg.action === 'page_monitor_validate_model') {
       const params = msg.params || {};
@@ -4130,9 +4613,30 @@
       const layoutChanged = !params.release && active && (prepared?.frameReceiver === true && prepared.visionPoint === true
         ? frameReceiverShifted(prepared, params) : coordinatePreparationShifted(prepared));
       const bindingChanged = !params.release && preparedBindingChanged(prepared);
-      const receiverPredicate = !params.release ? nativeReceiverPredicate(prepared, params) : '';
+      let receiverPredicate = !params.release ? nativeReceiverPredicate(prepared, params) : '';
+      // A framed keyboard operation can arrive without a preparation in this
+      // document. Bind its first marked receiver and require the same focused
+      // node for every later command, even when focus changed synchronously
+      // without a revision event during our own input.
+      const unpreparedInput = !params.release && params.nativeInput === true && params.kind === 'input'
+        && !Number.isFinite(prepared?.preparedRevision);
+      let unpreparedReceiver = null;
+      if (unpreparedInput) {
+        unpreparedReceiver = params.nativeTarget ? resolveTarget({ nativeTarget: params.nativeTarget }) : null;
+        if (!unpreparedReceiver || unpreparedReceiver !== deepActiveElement()) receiverPredicate ||= 'target_unresolved';
+        else if (prepared?.unpreparedInputTarget && prepared.unpreparedInputTarget !== unpreparedReceiver) receiverPredicate ||= 'target_changed';
+      }
       const rebased = !params.release && !layoutChanged && !receiverPredicate && rebasePassivePreparation(prepared, params);
-      if (!params.release && active && (prepared?.modelBindingInvalid || layoutChanged || bindingChanged || receiverPredicate || (!rebased && (domTimer || unreported)) || (prepared && prepared.preparedRevision !== revision)
+      // An operation this document never prepared (native keyboard input
+      // that reaches an embedded frame focused by a click in an earlier step)
+      // is created by its first command's dispatch below, without a prepared
+      // revision. Each later command is fenced against the revision at the
+      // command before it (commandRevision), as a prepared operation's are
+      // against its preparation, instead of always being refused: select
+      // all, Delete, then the text.
+      const revisionMoved = !!prepared && (Number.isFinite(prepared.preparedRevision)
+        ? prepared.preparedRevision !== revision : prepared.commandRevision !== revision);
+      if (!params.release && active && (prepared?.modelBindingInvalid || layoutChanged || bindingChanged || receiverPredicate || (!rebased && (domTimer || unreported)) || revisionMoved
           || (params.documentToken && (params.documentToken !== documentToken || (!rebased && params.documentRevision !== revision))))) {
         // Report bounded predicate names and facts without leaking the target.
         const preparationVeto = {
@@ -4142,7 +4646,7 @@
           modelBindingInvalid: prepared?.modelBindingInvalid === true,
           layoutChanged: layoutChanged === true, preparedBindingChanged: bindingChanged === true,
           passiveRebased: rebased === true, pendingFeedback: !!(domTimer || unreported),
-          revisionChanged: !!prepared && prepared.preparedRevision !== revision,
+          revisionChanged: revisionMoved,
           documentChanged: !!params.documentToken && params.documentToken !== documentToken,
           documentRevisionChanged: !!params.documentToken && !rebased && params.documentRevision !== revision,
         };
@@ -4154,6 +4658,11 @@
       // the reply says so, for diagnostics.
       const typingPreparation = typingFocusPhase(prepared, params);
       dispatch(params, false, typingPreparation); publishRevision();
+      const commanded = operations.get(params.operationId);
+      if (!params.release && commanded && !Number.isFinite(commanded.preparedRevision)) {
+        commanded.commandRevision = revision;
+        if (unpreparedInput && unpreparedReceiver) commanded.unpreparedInputTarget ||= unpreparedReceiver;
+      }
       respond({ ready: true, ...(typingPreparation ? { typingPreparation: true } : {}), ...(active && params.runToken === runToken ? { guard: {
         documentToken, revision, operationId: params.operationId, runToken,
         navigationCandidate: params.navigationCandidate !== false,

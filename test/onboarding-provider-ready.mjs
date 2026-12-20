@@ -48,7 +48,7 @@ for (const [build, engine] of [['chrome', chromium], ['firefox', firefox]]) {
           localStorage.setItem('wbLocale', 'en');
           const listeners = new Set(), calls = [], opened = [], writes = [], pending = [];
           let providers = snapshot;
-          const storage = { wbLocale: 'en', helpImproveWebBrain: false, ...stored };
+          const storage = { wbLocale: 'en', ...stored };
           const deferred = (type, value) => new Promise((resolve, reject) => pending.push({ type, value, resolve, reject }));
           const notify = (changes, area = 'local') => { for (const listener of [...listeners]) listener(changes, area); };
           const api = {
@@ -62,6 +62,12 @@ for (const [build, engine] of [['chrome', chromium], ['firefox', firefox]]) {
                 },
               },
               onChanged: { addListener(fn) { listeners.add(fn); }, removeListener(fn) { listeners.delete(fn); } },
+            },
+            permissions: {
+              async request({ data_collection }) {
+                calls.push({ type: 'request_visual_data', data_collection });
+                return !hold.denyVisualConsent;
+              },
             },
             tabs: { create(value) { opened.push(value); } },
             runtime: { getURL(path) { return `https://owned-onboarding.invalid/${path}`; }, openOptionsPage() { opened.push({ options: true }); } },
@@ -118,6 +124,9 @@ for (const [build, engine] of [['chrome', chromium], ['firefox', firefox]]) {
         await page.addScriptTag({ type: 'module', content: `
           import {t, applyDOMTranslations} from '/src/${build}/src/ui/i18n.js';
           import {providerIconUrl} from '/src/${build}/src/ui/provider-icons.js';
+          ${build === 'chrome' ? "import {isEdgeBrowser} from '/src/chrome/src/ui/install.js';"
+            : "import {requestVisualDataConsent} from '/src/firefox/src/trace/research-consent.js';"}
+          ${build === 'firefox' ? "import {isSafariWebExtension, safariResearchEnabled} from '/src/firefox/src/safari-ai-consent.js';" : ''}
           const pinCoachmarkDismissed = Promise.resolve();
           const inputEl = document.getElementById('user-input');
           const providerSelect = document.getElementById('provider-select');
@@ -148,7 +157,7 @@ for (const [build, engine] of [['chrome', chromium], ['firefox', firefox]]) {
         await page.locator('#ob-open-settings').click();
         await page.locator('#onboarding').waitFor({ state: 'hidden' });
         const finished = await snapshot();
-        assert.equal(finished.storage.onboardingComplete, true); assert.equal(finished.storage.helpImproveWebBrain, false);
+        assert.equal(finished.storage.onboardingComplete, true); assert.equal(finished.storage.helpImproveWebBrain, undefined);
         assert.deepEqual(finished.opened, []);
         assert.equal(finished.calls.filter(c => ['set_active_provider', 'update_provider'].includes(c.type)).length, 0);
         assert.equal(await page.locator('#user-input').evaluate(el => el === document.activeElement), true);
@@ -176,7 +185,7 @@ for (const [build, engine] of [['chrome', chromium], ['firefox', firefox]]) {
         await page.waitForTimeout(30);
         const state = await snapshot(); assert.equal(state.phase, '2'); assert.match(state.status, /OpenRouter QA/);
         assert.equal(await page.locator('#ob-local-models').isVisible(), false);
-        assert.equal(state.storage.helpImproveWebBrain, false); assert.deepEqual(state.opened, []);
+        assert.equal(state.storage.helpImproveWebBrain, undefined); assert.deepEqual(state.opened, []);
       }, { snapshot: unconfigured(), hold: { list_provider_models: true } });
     });
 
@@ -268,6 +277,38 @@ for (const [build, engine] of [['chrome', chromium], ['firefox', firefox]]) {
       }, { snapshot: unconfigured(), models: ['local-model'], hold: { persist_onboarding: true } });
     });
 
+    for (const saved of [undefined, false, true]) {
+      test(`Compass Start preserves Help Improve consent (saved ${saved})`, async () => {
+        const cloud = { active: 'webbrain_cloud', providers: { webbrain_cloud: { enabled: true, label: 'WebBrain Compass' } } };
+        const stored = saved === undefined ? {} : { helpImproveWebBrain: saved };
+        await fixture(async ({ page, enter, snapshot }) => {
+          await enter();
+          await page.locator('#ob-help-improve-checkbox').waitFor();
+          assert.equal(await page.locator('#ob-help-improve-checkbox').isChecked(), saved === true);
+          await page.locator('#ob-open-settings').click();
+          await page.locator('#onboarding').waitFor({ state: 'hidden' });
+          const state = await snapshot();
+          assert.equal(state.storage.helpImproveWebBrain, saved);
+          assert.ok(!state.calls.some(c => ['set_help_improve_preference', 'request_visual_data'].includes(c.type)));
+        }, { snapshot: cloud, stored });
+      });
+    }
+
+    if (build === 'firefox') test('declining native consent leaves the saved Help Improve choice off', async () => {
+      const cloud = { active: 'webbrain_cloud', providers: { webbrain_cloud: { enabled: true, label: 'WebBrain Compass' } } };
+      await fixture(async ({ page, enter, waitCalls, snapshot }) => {
+        await enter();
+        await page.waitForFunction(() => document.querySelector('#ob-open-settings').textContent === 'Start');
+        const checkbox = page.locator('#ob-help-improve-checkbox');
+        await checkbox.click();
+        await waitCalls('request_visual_data');
+        assert.equal(await checkbox.isChecked(), false);
+        const { storage, calls } = await snapshot();
+        assert.equal(storage.helpImproveWebBrain, undefined);
+        assert.ok(!calls.some(c => c.type === 'set_help_improve_preference'));
+      }, { snapshot: cloud, hold: { denyVisualConsent: true } });
+    });
+
     test('Compass Start waits for explicit preference persistence and keeps that choice', async () => {
       const cloud = { active: 'webbrain_cloud', providers: { webbrain_cloud: { enabled: true, label: 'WebBrain Compass' } } };
       await fixture(async ({ page, enter, waitCalls, snapshot }) => {
@@ -297,7 +338,7 @@ for (const [build, engine] of [['chrome', chromium], ['firefox', firefox]]) {
         await page.evaluate(() => __fixture.release('set_help_improve_preference', undefined, 0, 'Preference storage unavailable'));
         await page.waitForFunction(() => document.querySelector('#ob-provider-status').textContent.includes('Preference storage unavailable'));
         assert.equal((await snapshot()).storage.onboardingComplete, undefined);
-        assert.equal((await snapshot()).storage.helpImproveWebBrain, false);
+        assert.equal((await snapshot()).storage.helpImproveWebBrain, undefined);
         assert.equal(await page.locator('#ob-help-improve-checkbox').isChecked(), false);
         assert.doesNotMatch((await snapshot()).text, /Using WebBrain Compass/);
       }, { snapshot: cloud, hold: { set_help_improve_preference: true } });

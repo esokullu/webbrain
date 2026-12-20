@@ -1,6 +1,6 @@
 <!doctype html>
 <html lang="fr" data-theme="dark">
-<head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Modes, sécurité et confidentialité — Guide d'utilisation de WebBrain</title><meta name="description" content="Comprendre les modes Ask, Act et Dev de WebBrain, les demandes d'autorisation, les limites de confidentialité, la mémoire et les options de substitution avancées."><link rel="canonical" href="https://webbrain.one/docs/fr/safety/"><link rel="alternate" hreflang="en" href="https://webbrain.one/docs/safety/"><link rel="alternate" hreflang="hi" href="https://webbrain.one/docs/hi/safety/"><link rel="alternate" hreflang="zh" href="https://webbrain.one/docs/zh/safety/"><link rel="alternate" hreflang="ar" href="https://webbrain.one/docs/ar/safety/"><link rel="alternate" hreflang="nl" href="https://webbrain.one/docs/nl/safety/"><link rel="alternate" hreflang="tl" href="https://webbrain.one/docs/tl/safety/"><link rel="alternate" hreflang="fr" href="https://webbrain.one/docs/fr/safety/"><link rel="alternate" hreflang="de" href="https://webbrain.one/docs/de/safety/"><link rel="alternate" hreflang="id" href="https://webbrain.one/docs/id/safety/"><link rel="alternate" hreflang="es" href="https://webbrain.one/docs/es/safety/"><link rel="alternate" hreflang="tr" href="https://webbrain.one/docs/tr/safety/"><link rel="alternate" hreflang="x-default" href="https://webbrain.one/docs/safety/"><link rel="icon" href="/favicon.png"><script>try{document.documentElement.dataset.theme=localStorage.getItem('webbrain-theme')||'dark'}catch(_){}</script><link rel="stylesheet" href="/docs/assets/docs.css?v=20261107">  <!-- Plausible analytics: start -->
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Modes, sécurité et confidentialité — Guide d'utilisation de WebBrain</title><meta name="description" content="Comprendre les modes Ask, Act et Dev de WebBrain, les demandes d'autorisation, les limites de confidentialité, la mémoire et les options de substitution avancées."><link rel="canonical" href="https://webbrain.one/docs/fr/safety/"><link rel="alternate" hreflang="en" href="https://webbrain.one/docs/safety/"><link rel="alternate" hreflang="hi" href="https://webbrain.one/docs/hi/safety/"><link rel="alternate" hreflang="zh" href="https://webbrain.one/docs/zh/safety/"><link rel="alternate" hreflang="ar" href="https://webbrain.one/docs/ar/safety/"><link rel="alternate" hreflang="nl" href="https://webbrain.one/docs/nl/safety/"><link rel="alternate" hreflang="tl" href="https://webbrain.one/docs/tl/safety/"><link rel="alternate" hreflang="fr" href="https://webbrain.one/docs/fr/safety/"><link rel="alternate" hreflang="de" href="https://webbrain.one/docs/de/safety/"><link rel="alternate" hreflang="id" href="https://webbrain.one/docs/id/safety/"><link rel="alternate" hreflang="es" href="https://webbrain.one/docs/es/safety/"><link rel="alternate" hreflang="tr" href="https://webbrain.one/docs/tr/safety/"><link rel="alternate" hreflang="x-default" href="https://webbrain.one/docs/safety/"><link rel="icon" href="/favicon.png"><script>try{document.documentElement.dataset.theme=localStorage.getItem('webbrain-theme')||'dark'}catch(_){}</script><link rel="stylesheet" href="/docs/assets/docs.css?v=20261213">  <!-- Plausible analytics: start -->
   <!-- Privacy-friendly analytics by Plausible -->
   <script async src="https://157.230.3.9.sslip.io/js/pa-omp0F7DsOXM4sGKR50l7S.js"></script>
   <script>
@@ -39,6 +39,35 @@
     .wb-footer-copy { margin: 0; }
     .wb-footer-copy a { color: var(--wb-footer-text); font-weight: 650; text-decoration: none; }
     .wb-footer-links { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 18px; }
+    /* "Use cases" drop-up: a footer link that opens the list of use-case pages. */
+    .wb-footer-usecases { position: relative; }
+    .wb-footer-usecases > summary {
+      list-style: none; cursor: pointer; color: var(--wb-footer-dim); font-weight: 600;
+      display: inline-flex; align-items: center; gap: 6px;
+    }
+    .wb-footer-usecases > summary::-webkit-details-marker { display: none; }
+    .wb-footer-usecases > summary:hover { color: var(--wb-footer-text); }
+    .wb-footer-usecases-caret { font-size: 10px; opacity: 0.7; }
+    .wb-footer-usecases[open] .wb-footer-usecases-caret { transform: rotate(180deg); }
+    .wb-footer-usecases-list {
+      position: absolute; bottom: calc(100% + 8px); inset-inline-start: 0; z-index: 20;
+      display: grid; width: 324px; max-height: 60vh; overflow-y: auto;
+      padding: 6px; border: 1px solid var(--wb-footer-line); border-radius: 12px;
+      background: var(--wb-footer-bg, var(--bg-card, #111827)); box-shadow: 0 10px 30px rgba(0,0,0,0.28);
+    }
+    /* Pages that define neither --wb-footer-bg nor --bg-card (e.g. the light
+       Desktop chooser) still need a light drop-up behind light-mode text. */
+    :root[data-theme="light"] .wb-footer-usecases-list {
+      background: var(--wb-footer-bg, var(--bg-card, #ffffff));
+    }
+    .wb-footer .wb-footer-usecases-list a {
+      padding: 7px 10px; border-radius: 7px; color: var(--wb-footer-text); font-size: 13px;
+    }
+    .wb-footer-usecases-list a:hover { background: var(--wb-footer-line); }
+    @media (max-width: 640px) {
+      .wb-footer-usecases[open] { flex-basis: 100%; }
+      .wb-footer-usecases-list { position: static; margin-top: 8px; width: auto; }
+    }
     .wb-footer-social { display: flex; align-items: center; gap: 8px; }
     .wb-footer-links a { color: var(--wb-footer-dim); font-weight: 600; text-decoration: none; }
     .wb-footer a:hover { color: var(--wb-footer-text); text-decoration: none; }
@@ -57,7 +86,7 @@
 </head>
 <body class="doc-page">
   <a class="skip-link" href="#main">Aller au contenu</a><header class="site-header"><div class="header-inner"><a class="brand" href="/"><img src="/logo-github.png" alt=""><span>WebBrain</span><span class="brand-docs">Guide d'utilisation</span></a><nav class="top-nav" aria-label="Navigation principale"><a href="/">Accueil</a><a href="/docs/fr/" aria-current="page">Documentation</a><a href="/blog/">Blog</a><a href="https://github.com/webbrain-one/webbrain">GitHub</a></nav><div class="header-tools"><label class="lang-switch"><select data-docs-language aria-label="Changer de langue"><option value="/docs/safety/">English</option><option value="/docs/hi/safety/">हिन्दी</option><option value="/docs/zh/safety/">中文</option><option value="/docs/ar/safety/">العربية</option><option value="/docs/nl/safety/">Nederlands</option><option value="/docs/tl/safety/">Filipino</option><option value="/docs/fr/safety/" selected>Français</option><option value="/docs/de/safety/">Deutsch</option><option value="/docs/id/safety/">Bahasa Indonesia</option><option value="/docs/es/safety/">Español</option><option value="/docs/tr/safety/">Türkçe</option></select></label><button class="icon-button" type="button" data-theme-toggle aria-label="Changer de thème">☀</button><button class="sidebar-toggle" type="button" data-sidebar-toggle aria-expanded="false" aria-label="Ouvrir le menu de la documentation">☰</button></div></div></header>
-  <div class="docs-shell"><aside class="docs-sidebar" aria-label="Sommaire de la documentation"><div class="sidebar-group"><div class="sidebar-label">Commencer ici</div><nav><a href="/docs/fr/">Vue d'ensemble</a><a href="/docs/fr/faq/">FAQ</a></nav></div><div class="sidebar-group"><div class="sidebar-label">Utiliser WebBrain</div><nav><a href="/docs/fr/settings/">Les réglages expliqués</a><a href="/docs/fr/providers/">Fournisseurs et modèles</a><a href="/companion/">WebBrain Companion</a><a href="/docs/fr/safety/" aria-current="page">Modes, sécurité et confidentialité</a><a href="/docs/fr/apocalypse-mode/">Mode Apocalypse</a><a href="/docs/fr/formats/">Exportations et flux de travail</a><a href="/docs/fr/mcp/">Serveur MCP</a><a href="/docs/fr/lm-studio/">Plugin LM Studio</a><a href="/docs/fr/ollama/">Ollama</a></nav></div><div class="sidebar-group"><div class="sidebar-label">Communauté</div><nav><a href="https://discord.gg/cgC325ssfw">Support Discord</a></nav></div></aside>
+  <div class="docs-shell"><aside class="docs-sidebar" aria-label="Sommaire de la documentation"><div class="sidebar-group"><div class="sidebar-label">Commencer ici</div><nav><a href="/docs/fr/">Vue d'ensemble</a><a href="/docs/fr/faq/">FAQ</a></nav></div><div class="sidebar-group"><div class="sidebar-label">Utiliser WebBrain</div><nav><a href="/docs/fr/settings/">Les réglages expliqués</a><a href="/docs/fr/shortcuts/">Raccourcis clavier</a><a href="/docs/fr/providers/">Fournisseurs et modèles</a><a href="/companion/">WebBrain Companion</a><a href="/docs/fr/safety/" aria-current="page">Modes, sécurité et confidentialité</a><a href="/docs/fr/apocalypse-mode/">Mode Apocalypse</a><a href="/docs/fr/formats/">Exportations et flux de travail</a><a href="/docs/fr/mcp/">Serveur MCP</a><a href="/docs/fr/lm-studio/">Plugin LM Studio</a><a href="/docs/fr/ollama/">Ollama</a></nav></div><div class="sidebar-group"><div class="sidebar-label">Communauté</div><nav><a href="https://discord.gg/cgC325ssfw">Support Discord</a></nav></div></aside>
     <main class="doc-main" id="main"><div class="breadcrumb"><a href="/docs/fr/">Documentation</a> / Modes, sécurité et confidentialité</div><section class="doc-hero"><div class="eyebrow">L'humain dans la boucle</div><h1>WebBrain travaille dans votre session déjà connectée ; traitez cet accès avec prudence.</h1><p class="lede">L'agent voit et utilise les mêmes sites web que vous. Les modes, la revue des plans et les autorisations par site réduisent les risques, mais vous restez responsable de l'invite, de la destination et du résultat.</p></section>
       <section class="doc-section" id="modes"><h2>Les modes définissent le type de travail</h2><div class="mode-strip"><div class="mode ask"><strong>Ask</strong><span>Lecture sémantique et outils de recherche ; sans clics, saisie, navigation, téléversements ni modification de page.</span></div><div class="mode act"><strong>Act</strong><span>Actions ordinaires du navigateur pour ce que vous demandez explicitement ; les actions à conséquences passent quand même par la barrière d'autorisation.</span></div><div class="mode dev"><strong>Dev</strong><span>À Act s'ajoutent le code source, les styles, le DOM, les cadres et les outils de débogage ; nécessite un fournisseur Mid ou Full.</span></div></div><p>Utilisez Ask dès que la lecture suffit ; passez à Act seulement quand le résultat exige de modifier une page ; réservez Dev au développement et au dépannage web, pas pour « rendre plus intelligent un modèle faible ».</p></section>
       <section class="doc-section" id="permissions"><h2>Les autorisations portent sur des capacités précises</h2><p>Avant une action à conséquences, WebBrain peut vous demander d'autoriser une fois, d'autoriser toujours cette capacité sur ce site, ou de refuser. L'enregistrement conservé est une paire explicite <strong>site + capacité</strong>.</p><figure class="shot"><a href="/docs/assets/screenshots/settings-permissions.jpg"><img src="/docs/assets/screenshots/settings-permissions.jpg" alt="Paramètres d’autorisation avec un interrupteur de sécurité global et des autorisations distinctes pour la planification, les clics et la saisie"></a><figcaption>Autoriser la saisie n'autorise pas pour autant les téléchargements, les téléversements, l'exécution de JavaScript ni les tâches programmées.</figcaption></figure><div class="table-wrap"><table><thead><tr><th>Choix</th><th>Quand l'utiliser</th><th>Ce qui se passe ensuite</th></tr></thead><tbody><tr><td>Autoriser une fois</td><td>L'action est raisonnable, mais vous ne voulez pas d'autorisation permanente.</td><td>WebBrain redemandera la prochaine fois que cette capacité sera nécessaire.</td></tr><tr><td>Toujours autoriser</td><td>Vous faites confiance à ce site et répétez le même type d'action.</td><td>L'enregistrement « site + capacité » apparaît dans Paramètres → Autorisations et confidentialité.</td></tr><tr><td>Ne pas autoriser</td><td>L'action, la destination ou le moment est incorrect.</td><td>L'action est bloquée ; vous gardez la maîtrise de l'exécution en cours.</td></tr></tbody></table></div></section>
@@ -78,12 +107,31 @@
     <div class="wb-footer-row">
       <div class="wb-footer-links">
         <a href="/fr/">Extension de navigateur</a>
-        <a href="/websites/">Pour les sites web</a>
-        <a href="/companion/fr/">Companion pour ordinateur</a>
+      <details class="wb-footer-usecases">
+        <summary>Cas d’usage<span class="wb-footer-usecases-caret" aria-hidden="true">▴</span></summary>
+        <div class="wb-footer-usecases-list">
+          <a href="/support-email-actions/fr/" lang="fr" dir="auto">Appliquez les conseils reçus par e-mail</a>
+          <a href="/ai-coupon-finder/fr/" lang="fr" dir="auto">Trouvez des codes promo en un clic</a>
+          <a href="/ai-grocery-shopping/fr/" lang="fr" dir="auto">De l’idée de repas au panier de courses</a>
+          <a href="/use-cases/summarize-python-packages/fr/" lang="fr" dir="auto">Résumer un paquet Python sur PyPI</a>
+          <a href="/use-cases/make-flashcards-from-wikipedia/fr/" lang="fr" dir="auto">Créer des flashcards depuis un article Wikipedia</a>
+          <a href="/use-cases/summarize-court-opinions/fr/" lang="fr" dir="auto">Résumer une opinion judiciaire sur Justia</a>
+          <a href="/use-cases/read-sec-filings/fr/" lang="fr" dir="auto">Vérifier le chiffre d’affaires net dans un dépôt 10-K sur SEC EDGAR</a>
+          <a href="/use-cases/summarize-pubchem-compounds/fr/" lang="fr" dir="auto">Résumer un composé PubChem</a>
+          <a href="/use-cases/read-patent-claims/fr/" lang="fr" dir="auto">Lire les revendications de brevet en langage clair</a>
+          <a href="/use-cases/extract-job-requirements/fr/" lang="fr" dir="auto">Extraire salaire et exigences d’une offre d’emploi</a>
+          <a href="/use-cases/summarize-property-listings/fr/" lang="fr" dir="auto">Résumer une annonce immobilière</a>
+          <a href="/use-cases/trace-news-sources/fr/" lang="fr" dir="auto">Retracer une histoire d’actualité jusqu’à sa source</a>
+          <a href="/use-cases/check-hotel-cancellation-rules/fr/" lang="fr" dir="auto">Vérifier les règles d’annulation d’hôtel</a>
+        </div>
+      </details>
+        <a href="/websites/fr/">Pour les sites web</a>
+        <a href="/desktop/fr/">Ordinateur</a>
         <a href="/research/">Recherche</a>
         <a href="/docs/fr/">Docs</a>
         <a href="/docs/fr/faq/">FAQ</a>
         <a href="/blog/">Blog</a>
+        <a href="/ambassadors/">Ambassadeurs</a>
         <a href="/privacy">Politique de confidentialité</a>
         <a href="https://github.com/webbrain-one/webbrain/issues" target="_blank" rel="noopener">Signaler un bug</a>
         <a href="https://github.com/webbrain-one/webbrain/blob/main/LICENSE" target="_blank" rel="noopener">Licence GPL-3.0</a>

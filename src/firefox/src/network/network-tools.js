@@ -1,4 +1,5 @@
 import { createRequestDeadline, readResponseText, responseAbortError } from './response-body.js';
+import { researchHighlights } from './research-highlights.js';
 import { prepareAuthenticatedDownload, createAuthenticatedDownloadJobs, createDiskDownloadStore } from './download-staging.js';
 import { isMastodonPublicMediaUrl } from '../agent/public-media-url.js';
 import { isKnownMastodonHost } from '../agent/adapters.js';
@@ -59,9 +60,6 @@ const FETCH_TEXT_MAX_LIMIT = 7000;
 const FETCH_RESULT_MAX_CHARS = 8000;
 const FETCH_FIND_MAX_MATCHES = 20;
 const FETCH_FIND_CONTEXT_CHARS = 120;
-// Other network helpers keep their existing generous one-shot caps.
-const FETCH_TEXT_LIMIT = 192000;
-const FETCH_JSON_LIMIT = 96000;
 const PAGE_SOURCE_DEFAULT_LIMIT = 6000;
 const PAGE_SOURCE_MIN_LIMIT = 1000;
 const PAGE_SOURCE_MAX_LIMIT = 7000;
@@ -82,27 +80,35 @@ function fetchTextWindow(source, opts = {}, field = 'text') {
   const originalLength = text.length;
   const find = String(opts.find ?? '').trim().slice(0, 200);
   if (find) {
-    const haystack = text.toLowerCase();
-    const needle = find.toLowerCase();
+    // Match on the original text: lowercasing a page can change its length
+    // (for example İ), which would move every subsequent reported offset.
+    const literal = new RegExp(find.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'giu');
     const matches = [];
-    let index = haystack.indexOf(needle);
-    while (index >= 0 && matches.length < FETCH_FIND_MAX_MATCHES) {
+    let line = 1;
+    let newline = text.indexOf('\n');
+    let match;
+    while ((match = literal.exec(text)) && matches.length < FETCH_FIND_MAX_MATCHES) {
+      const index = match.index;
       const start = Math.max(0, index - FETCH_FIND_CONTEXT_CHARS);
-      const end = Math.min(text.length, index + needle.length + FETCH_FIND_CONTEXT_CHARS);
-      const line = 1 + (text.slice(0, index).match(/\n/g) || []).length;
+      const end = Math.min(text.length, literal.lastIndex + FETCH_FIND_CONTEXT_CHARS);
+      while (newline >= 0 && newline < index) {
+        line++;
+        newline = text.indexOf('\n', newline + 1);
+      }
       matches.push({
         offset: index,
         line,
         text: text.slice(start, end).replace(/\s+/g, ' ').trim(),
       });
-      index = haystack.indexOf(needle, index + Math.max(1, needle.length));
     }
-    const matchesTruncated = index >= 0;
+    const matchesTruncated = !!match;
     return {
       find,
       matches,
       matchCount: matches.length,
       matchesTruncated,
+      // A complete set of search hits still covers only excerpts of the page.
+      partial: true,
       originalLength,
       nextOffset: null,
       hasMore: false,
@@ -135,22 +141,34 @@ function fetchTextWindow(source, opts = {}, field = 'text') {
   };
 }
 
-function constrainFetchTextResult(result, field, maxResultChars = FETCH_RESULT_MAX_CHARS) {
+export function constrainFetchTextResult(result, field = 'text', maxResultChars = FETCH_RESULT_MAX_CHARS) {
+  if (JSON.stringify(result).length <= maxResultChars) return result;
+
+  // Prefer one intact search hit or a usable text window over oversized
+  // auxiliary data. Never shorten URLs into different destinations.
+  if (result.links?.length) {
+    result = { ...result, links: result.links.slice() };
+    while (result.links.length && JSON.stringify(result).length > maxResultChars) result.links.pop();
+    if (JSON.stringify(result).length <= maxResultChars) return result;
+  }
+  const minimum = Array.isArray(result.matches)
+    ? { ...result, matches: result.matches.slice(0, 1) }
+    : { ...result, [field]: String(result[field] ?? '').slice(0, FETCH_FIND_CONTEXT_CHARS) };
+  for (const key of ['title', 'contentType', 'url', 'highlights']) {
+    if (JSON.stringify(minimum).length <= maxResultChars) break;
+    if (!minimum[key]) continue;
+    delete minimum[key];
+    minimum[key + 'Omitted'] = true;
+    result = { ...result, [key]: undefined, [key + 'Omitted']: true };
+  }
   if (JSON.stringify(result).length <= maxResultChars) return result;
 
   if (Array.isArray(result.matches)) {
-    const fitted = {
-      ...result,
-      matches: result.matches.map(match => ({
-        ...match,
-        text: String(match.text || '').slice(0, 180),
-      })),
-    };
-    while (fitted.matches.length && JSON.stringify(fitted).length > maxResultChars) {
+    const fitted = { ...result, matches: result.matches.slice(), matchesTruncated: true, truncated: true };
+    while (fitted.matches.length > 1 && JSON.stringify(fitted).length > maxResultChars) {
       fitted.matches.pop();
     }
-    fitted.matchesTruncated = result.matchesTruncated || fitted.matchCount > fitted.matches.length;
-    fitted.truncated = fitted.matchesTruncated;
+    fitted.matchCount = fitted.matches.length;
     return fitted;
   }
 
@@ -2380,6 +2398,51 @@ const BACKGROUND_TAB_RETRIEVAL = Object.freeze({
   activeTabChanged: false,
 });
 
+// Fit the rendered page before the generic tool-result cap. Excerpts are
+// supplemental: nextOffset always follows the contiguous text window.
+export function fitResearchResult(result, opts = {}) {
+  const text = String(result.text ?? '');
+  const url = String(result.url ?? '');
+  const title = String(result.title ?? '');
+  const links = Array.isArray(result.links) ? result.links : [];
+  const page = {
+    success: true,
+    ...BACKGROUND_TAB_RETRIEVAL,
+    // A giant URL must not crowd out the read or become a different URL.
+    ...(url.length <= 2048 && JSON.stringify(url).length <= 2048 ? { url } : { urlOmitted: true }),
+    title: title.slice(0, 256),
+    ...fetchTextWindow(text, opts),
+    originalLinkCount: links.length,
+    links: [],
+  };
+  if (page.offset === 0 && opts.maxChars == null
+      && (page.hasMore || JSON.stringify(page).length > FETCH_RESULT_MAX_CHARS)) {
+    const highlights = researchHighlights(text, 2300);
+    if (highlights && JSON.stringify(highlights).length <= 2600) page.highlights = highlights;
+  }
+  // Leave a little space for follow-up links on the initial overview. On
+  // explicit reads and searches, fill the requested window before any links.
+  const distinct = new Map();
+  let linkChars = 0;
+  for (const link of links) {
+    if (!link?.href || link.href.length > FETCH_RESULT_MAX_CHARS || distinct.has(link.href)) continue;
+    const size = JSON.stringify(link).length;
+    distinct.set(link.href, { link, size });
+    linkChars += size + 1;
+    if (distinct.size === 30) break;
+  }
+  const reserve = page.offset === 0 && page.hasMore && opts.maxChars == null ? Math.min(1200, linkChars) : 0;
+  const fitted = constrainFetchTextResult(page, 'text', FETCH_RESULT_MAX_CHARS - reserve);
+  let room = FETCH_RESULT_MAX_CHARS - JSON.stringify(fitted).length;
+  for (const { link, size: chars } of distinct.values()) {
+    const size = chars + (fitted.links.length ? 1 : 0);
+    if (size > room) continue;
+    fitted.links.push(link);
+    room -= size;
+  }
+  return fitted;
+}
+
 // What a run keeps of its successful fetch_url and research_url reads, from
 // the flags above: how each site was read and how many times. Only the host:
 // a fetched URL's path or query can carry a token. Only a direct GET is a
@@ -2433,6 +2496,52 @@ export function backgroundReadNote(reads, { activeTabUnchanged = false } = {}) {
   return lines.join(' ');
 }
 
+export const MAX_CONCURRENT_RESEARCH_TABS = 4;
+let _activeResearchTabs = 0;
+const _researchTabWaiters = [];
+
+function acquireResearchTabSlot(abortSignal) {
+  if (abortSignal?.aborted) {
+    return Promise.reject(Object.assign(new Error('research_url aborted'), { name: 'AbortError' }));
+  }
+  if (_activeResearchTabs < MAX_CONCURRENT_RESEARCH_TABS) {
+    _activeResearchTabs += 1;
+    let released = false;
+    return Promise.resolve(() => {
+      if (released) return;
+      released = true;
+      _activeResearchTabs = Math.max(0, _activeResearchTabs - 1);
+      while (_researchTabWaiters.length > 0 && _activeResearchTabs < MAX_CONCURRENT_RESEARCH_TABS) {
+        const next = _researchTabWaiters.shift();
+        next();
+      }
+    });
+  }
+  return new Promise((resolve, reject) => {
+    const onAbort = () => {
+      const idx = _researchTabWaiters.indexOf(grant);
+      if (idx >= 0) _researchTabWaiters.splice(idx, 1);
+      reject(Object.assign(new Error('research_url aborted'), { name: 'AbortError' }));
+    };
+    const grant = () => {
+      abortSignal?.removeEventListener?.('abort', onAbort);
+      _activeResearchTabs += 1;
+      let released = false;
+      resolve(() => {
+        if (released) return;
+        released = true;
+        _activeResearchTabs = Math.max(0, _activeResearchTabs - 1);
+        while (_researchTabWaiters.length > 0 && _activeResearchTabs < MAX_CONCURRENT_RESEARCH_TABS) {
+          const next = _researchTabWaiters.shift();
+          next();
+        }
+      });
+    };
+    if (abortSignal?.addEventListener) abortSignal.addEventListener('abort', onAbort, { once: true });
+    _researchTabWaiters.push(grant);
+  });
+}
+
 export async function researchUrl(url, opts = {}) {
   if (!url) return { success: false, error: 'url is required' };
   const restricted = firefoxRestrictedDomainFailure(url);
@@ -2447,45 +2556,69 @@ export async function researchUrl(url, opts = {}) {
   const hostFailure = await resolvedHostFailure(url, getAllowLocalNetwork());
   if (hostFailure) return { success: false, error: `URL is blocked: ${hostFailure}` };
   const timeoutMs = Math.min(opts.timeout || 8000, 30000);
+  const signal = opts.abortSignal || opts.signal;
+  let releaseSlot = null;
+  try {
+    releaseSlot = await acquireResearchTabSlot(signal);
+  } catch (e) {
+    return { success: false, cancelled: true, error: e?.message || 'research_url aborted' };
+  }
   // Addresses of the hidden tab's top-level responses, redirect hops
   // included. The tab id exists only after tabs.create() has started the
   // navigation, so record main frames by tab from the start.
   const addresses = watchResponseAddresses({ types: ['main_frame'] }, d => d.tabId, getAllowLocalNetwork());
   let createdTab = null;
+  let onAbort;
+  const stopped = new Promise((_, reject) => { onAbort = () => reject(responseAbortError(signal)); });
+  // tabs.create cannot be cancelled. Keep the slot until its id is known so
+  // a Stop during creation closes exactly the tab this call opened.
+  const untilStopped = promise => signal ? Promise.race([promise, stopped]) : promise;
+  stopped.catch(() => {});
+  signal?.addEventListener('abort', onAbort, { once: true });
   try {
+    if (signal?.aborted) throw responseAbortError(signal);
     const createProps = { url, active: false };
     if (opts.sourceTabId != null) {
       try {
-        const sourceTab = await browser.tabs.get(opts.sourceTabId);
+        const sourceTab = await untilStopped(browser.tabs.get(opts.sourceTabId));
         if (sourceTab?.windowId != null) createProps.windowId = sourceTab.windowId;
         if (typeof sourceTab?.index === 'number') createProps.index = sourceTab.index + 1;
         if (sourceTab?.id != null) createProps.openerTabId = sourceTab.id;
       } catch (_) {}
     }
+    if (signal?.aborted) throw responseAbortError(signal);
     createdTab = await browser.tabs.create(createProps);
+    if (signal?.aborted) throw responseAbortError(signal);
     const tabId = createdTab.id;
 
-    await new Promise((resolve, reject) => {
-      const t = setTimeout(() => {
+    // Wait for the tab to finish loading.
+    if (createdTab.status !== 'complete' || !createdTab.url || createdTab.url === 'about:blank') {
+      let timer;
+      let listener;
+      try {
+        await untilStopped(new Promise((resolve, reject) => {
+          listener = (id, info) => {
+            if (id === tabId && info.status === 'complete') resolve();
+          };
+          timer = setTimeout(() => reject(new Error(`research_url timeout after ${timeoutMs}ms`)), timeoutMs);
+          browser.tabs.onUpdated.addListener(listener);
+          // The page can finish between tabs.create resolving and registration.
+          browser.tabs.get(tabId).then(tab => {
+            if (tab?.status === 'complete' && tab.url && tab.url !== 'about:blank') resolve();
+          }, reject);
+        }));
+      } finally {
+        clearTimeout(timer);
         browser.tabs.onUpdated.removeListener(listener);
-        reject(new Error(`research_url timeout after ${timeoutMs}ms`));
-      }, timeoutMs);
-      const listener = (updatedTabId, info) => {
-        if (updatedTabId === tabId && info.status === 'complete') {
-          clearTimeout(t);
-          browser.tabs.onUpdated.removeListener(listener);
-          resolve();
-        }
-      };
-      browser.tabs.onUpdated.addListener(listener);
-    });
-
-    await new Promise(r => setTimeout(r, 800));
+      }
+    }
+    await sleepAbortable(800, signal);
 
     // browser.tabs.create follows redirects. Re-check the actual loaded URL
     // before reading the document so a permitted public URL cannot redirect
     // the hidden tab to cloud metadata, localhost, or an RFC1918 host.
-    const loadedTab = await browser.tabs.get(tabId);
+    const loadedTab = await untilStopped(browser.tabs.get(tabId));
+    if (signal?.aborted) throw responseAbortError(signal);
     const loadedRestricted = firefoxRestrictedDomainFailure(loadedTab?.url || '');
     if (loadedRestricted) return loadedRestricted;
     const loadedUrlCheck = validateFetchUrl(loadedTab?.url || '', {
@@ -2505,6 +2638,11 @@ export async function researchUrl(url, opts = {}) {
         let root = main || document.body;
         const clone = root.cloneNode(true);
         clone.querySelectorAll('script, style, noscript, svg, iframe, header, nav, footer, aside, [role="navigation"], [role="banner"], [role="contentinfo"], .nav, .navigation, .header, .footer, .sidebar').forEach(el => el.remove());
+        // Detached clones lose the layout separators between table cells.
+        clone.querySelectorAll('tr').forEach(row => {
+          const cells = Array.from(row.cells || [], cell => cell.textContent.replace(/\\s+/g, ' ').trim());
+          if (cells.length) row.textContent = '\\n' + cells.join('\\t') + '\\n';
+        });
         const text = (clone.innerText || clone.textContent || '').trim();
         const links = Array.from(document.querySelectorAll('a[href]'))
           .slice(0, 50)
@@ -2513,7 +2651,8 @@ export async function researchUrl(url, opts = {}) {
         return { title, url, text, originalLength: text.length, links };
       })()
     `;
-    const results = await browser.tabs.executeScript(tabId, { code });
+    const results = await untilStopped(browser.tabs.executeScript(tabId, { code }));
+    if (signal?.aborted) throw responseAbortError(signal);
     const result = results?.[0];
     if (!result) return { success: false, error: 'extraction returned nothing' };
     const resultRestricted = firefoxRestrictedDomainFailure(result.url || '');
@@ -2529,25 +2668,17 @@ export async function researchUrl(url, opts = {}) {
     const resultAddress = addresses?.failure(tabId);
     if (resultAddress) return { success: false, error: resultAddress, finalUrl: result.url || '' };
 
-    return {
-      success: true,
-      // Ahead of text/links: the agent's generic result cap chops the JSON
-      // tail, and these flags must survive it.
-      ...BACKGROUND_TAB_RETRIEVAL,
-      url: result.url,
-      title: result.title,
-      text: (result.text || '').slice(0, FETCH_TEXT_LIMIT),
-      truncated: (result.originalLength || 0) > FETCH_TEXT_LIMIT,
-      originalLength: result.originalLength,
-      links: result.links?.slice(0, 30) || [],
-    };
+    return fitResearchResult(result, opts);
   } catch (e) {
+    if (signal?.aborted) return { success: false, cancelled: true, error: 'research_url aborted' };
     return { success: false, error: `research_url failed: ${e.message}` };
   } finally {
+    signal?.removeEventListener('abort', onAbort);
     addresses?.close();
     if (createdTab?.id != null) {
-      browser.tabs.remove(createdTab.id).catch(() => {});
+      try { await browser.tabs.remove(createdTab.id); } catch {}
     }
+    releaseSlot?.();
   }
 }
 

@@ -9,6 +9,9 @@ Most brand marks come from [Lobe Icons](https://github.com/lobehub/lobe-icons)
 | llamacpp | Jan app asset (brand mark used for llama.cpp) |
 | jan | Jan official app icon |
 | osaurus | [Osaurus official logo](https://github.com/osaurus-ai/osaurus/blob/main/App/osaurus/Assets.xcassets/osaurus-logo.imageset/osaurus-logo-black.svg) (`osaurus-ai/osaurus`, MIT) |
+| rapidmlx | [Rapid-MLX official logo mark](https://rapidmlx.com/rapid-mlx-logo-mark.svg) (`raullenchai/Rapid-MLX`, Apache 2.0) |
+| strata | Official Strata marks for [light](https://github.com/Niko1221/Strata/blob/main/app/host/public/brand/strata-mark-light.svg) and [dark](https://github.com/Niko1221/Strata/blob/main/app/host/public/brand/strata-mark-dark.svg) backgrounds combined into one SVG |
+| maple | [Maple official small icon](https://maple.ai/brand/maple-icon.svg) from the [Maple brand guidelines](https://maple.ai/brand) |
 | localai | LocalAI official logo (`mudler/LocalAI`) |
 | gpt4all | Simple mark (not an official GPT4All brand asset) |
 | local_openai_proxy, freebuff2api | WebBrain-authored generic proxy marks |
@@ -23,7 +26,43 @@ Most brand marks come from [Lobe Icons](https://github.com/lobehub/lobe-icons)
 | opper | Opper official logo mark (opper.ai) |
 | cloudgpu | CloudGPU logo mark (cloudgpu.app) |
 | runcrate | Runcrate logo mark (runcrate.ai) |
+| openllm | OpenLLM official logo mark (`icon.svg` from the OpenLLM docs site, openllm.sh; black, white in dark mode) |
 | standardcompute | Standard Compute logo mark (standardcompute.com) |
+| xindu.png | [Xindu 64px brand mark](https://xindu.xyz/brand/xindu-mark-64.png) |
+| worldrouter | WorldRouter logo mark (router.worldclaw.ai/logos/worldclaw-black.svg; black on the light provider chip in both themes) |
+| teamorouter | TeamoRouter logo mark (teamorouter.com/teamo-mark.svg) |
+| llmtr | LLMTR logo mark (llmtr.com/favicon.svg) |
+| hopscotch | Hopscotch logo mark (hopscotchlabs.ai) |
+| impact-relay | Impact Relay logo mark (impact-relay.com/icons/favicon.svg; dark fill kept in both themes) |
+| straitly | Straitly logo mark (straitly.ai/straitly-mark.svg) |
+| kunavo | Generic proxy icon adapted from WebBrain’s `local_openai_proxy.svg` |
+| niceai | NiceAI logo mark (niceai.dev/brand/niceai-mark-v1.svg) |
+| atlara | Atlara logo mark (atlara.ai) |
+| abliteration | [Abliteration.ai official icon](https://abliteration.ai/icon.svg) |
+| aigrow | AIGROW "A" mark, white on black (aigrow.gg) |
+| onomeo | onomeo pixel mascot mark (onomeo.com) |
+| openuncensored | [OpenUncensored official icon](https://openuncensored.com/icon.svg) |
+| uncensoredllm | [UncensoredLLM.ai official icon](https://uncensoredllm.ai/icon.svg) |
+| unrestrictable | [Unrestrictable official icon](https://unrestrictable.ai/icon.svg) |
+| unlid | [Unlid official icon](https://unlid.ai/favicon.svg) |
+| martllm | [MartLLM official icon](https://martllm.com/favicon.svg) |
+| uncensoredai | [UncensoredAI official icon](https://uncensoredai.click/icon.svg) |
+| silkcompute | [Silk Compute official icon](https://silkcompute.com/favicon.svg) |
+| experientiallabs | [Experiential Labs official icon](https://www.experientiallabs.ai/icon.svg) |
+| lyber | [Lyber official icon](https://www.lyber.ai/icon.svg) |
+| lebrel | [Lebrel official icon](https://lebrel.ai/favicon.svg) |
+| uncensoredlabs | [UncensoredLabs icon](https://uncensoredlabs.dev/favicon.svg) (Lucide Braces, ISC) |
+| heabsy | [Heabsy official logo](https://heabsy.com/logo.svg) (`H` monogram cropped for square icon legibility) |
+| phala | [Phala official mark](https://phala.com/logo.svg) |
+| redpill | [RedPill official pill mark](https://redpill.ai/) (on dark rounded backdrop for light-theme legibility) |
+| unrestricted-sh | [unrestricted.sh official mark](https://unrestricted.sh/) |
+| unquant | [Unquant AI official mark](https://unquant-ai.com/) |
+| nodecode | [Nodecode official axolotl mark](https://nodecode.ai/docs) |
+| notholy | [NotHoly official icon](https://notholy.com/favicon.svg) |
+| scrokroad | [Scrokroad official mark](https://scrokroad.com/icon.svg) |
+| bf16 | [bf16.ai official icon](https://bf16.ai/favicon.svg) |
+| bitcoin-com-ai, dagon, lutheos, refuseless, routerhub | WebBrain-authored geometric brand marks |
+| morse | [Morse official icon](https://trymorse.ai/brand/favicon.svg) |
 
 Brand trademarks remain property of their owners; used only for provider identification in the settings UI.
 

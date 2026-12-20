@@ -44,7 +44,7 @@ export class BaseLLMProvider {
 
   _rethrowAbortedChat(error, options = {}) {
     if (options.signal?.aborted) throw responseAbortError(options.signal);
-    if (error?.name === 'AbortError' || error?.code === 'response_body_timeout') throw error;
+    if (error?.name === 'AbortError' || error?.code === 'response_body_timeout' || error?.code === 'SAFARI_AI_CONSENT_REQUIRED') throw error;
   }
 
   async _openStreamReader(response, options = {}) {
@@ -144,6 +144,28 @@ export class BaseLLMProvider {
    */
   get supportsVision() {
     return false;
+  }
+
+  /** Total image blocks accepted across one request, including attachments. */
+  get maxImagesPerRequest() {
+    const limit = Number(this.config.maxImagesPerRequest);
+    return Number.isInteger(limit) && limit > 0 ? limit : null;
+  }
+
+  _assertImageLimit(messages) {
+    const limit = this.maxImagesPerRequest;
+    if (!limit) return;
+    const imageTypes = new Set(['image_url', 'image', 'input_image']);
+    const count = (Array.isArray(messages) ? messages : []).reduce((total, message) => total
+      + (Array.isArray(message?.content) ? message.content.filter(block => imageTypes.has(block?.type)).length : 0), 0);
+    if (count <= limit) return;
+    // Vision compacts its own frame/patch chain before building a request.
+    // Attachments are user evidence: reject excess instead of silently losing it.
+    const error = new Error(`${this.config.label || this.name} accepts at most ${limit} images per request; this request contains ${count}. Reduce the images in this conversation or choose a provider with a higher image limit.`);
+    error.code = 'provider_image_limit';
+    error.imageCount = count;
+    error.maxImagesPerRequest = limit;
+    throw error;
   }
 
   /**
@@ -268,7 +290,9 @@ export class BaseLLMProvider {
       // against max_output_tokens; 5 → 16 is too low and always returns
       // `incomplete (max_output_tokens)`. Use a real budget for the health
       // check when the provider routes to /responses.
-      const maxTokens = typeof this._usesResponsesApi === 'function' && this._usesResponsesApi() ? 512 : 5;
+      const maxTokens = typeof this._usesResponsesApi === 'function' && this._usesResponsesApi()
+        ? 512
+        : (this.config.testConnectionMaxTokens ?? 5);
       const res = await this.chat([{ role: 'user', content: 'Hi' }], { maxTokens });
       return { ok: true, model: this.config.model };
     } catch (e) {

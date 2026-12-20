@@ -1,7 +1,7 @@
 <!doctype html>
 <html lang="ar" dir="rtl" data-theme="dark">
 <head>
-  <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>وضع نهاية العالم — دليل استخدام WebBrain</title><meta name="description" content="جهّز WebBrain للاستخدام دون اتصال بنماذج نص ورؤية محلية عبر WebGPU، وأرشيفات Wikipedia، وصندوق طوارئ يضم وثائق عملية."><link rel="canonical" href="https://webbrain.one/docs/ar/apocalypse-mode/"><link rel="alternate" hreflang="en" href="https://webbrain.one/docs/apocalypse-mode/"><link rel="alternate" hreflang="hi" href="https://webbrain.one/docs/hi/apocalypse-mode/"><link rel="alternate" hreflang="zh" href="https://webbrain.one/docs/zh/apocalypse-mode/"><link rel="alternate" hreflang="ar" href="https://webbrain.one/docs/ar/apocalypse-mode/"><link rel="alternate" hreflang="nl" href="https://webbrain.one/docs/nl/apocalypse-mode/"><link rel="alternate" hreflang="tl" href="https://webbrain.one/docs/tl/apocalypse-mode/"><link rel="alternate" hreflang="fr" href="https://webbrain.one/docs/fr/apocalypse-mode/"><link rel="alternate" hreflang="de" href="https://webbrain.one/docs/de/apocalypse-mode/"><link rel="alternate" hreflang="id" href="https://webbrain.one/docs/id/apocalypse-mode/"><link rel="alternate" hreflang="es" href="https://webbrain.one/docs/es/apocalypse-mode/"><link rel="alternate" hreflang="tr" href="https://webbrain.one/docs/tr/apocalypse-mode/"><link rel="alternate" hreflang="x-default" href="https://webbrain.one/docs/apocalypse-mode/"><link rel="icon" href="/favicon.png"><script>try{document.documentElement.dataset.theme=localStorage.getItem('webbrain-theme')||'dark'}catch(_){}</script><link rel="stylesheet" href="/docs/assets/docs.css?v=20261107">
+  <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>وضع نهاية العالم — دليل استخدام WebBrain</title><meta name="description" content="جهّز WebBrain للاستخدام دون اتصال بنماذج نص ورؤية محلية عبر WebGPU، وأرشيفات Wikipedia، وصندوق طوارئ يضم وثائق عملية."><link rel="canonical" href="https://webbrain.one/docs/ar/apocalypse-mode/"><link rel="alternate" hreflang="en" href="https://webbrain.one/docs/apocalypse-mode/"><link rel="alternate" hreflang="hi" href="https://webbrain.one/docs/hi/apocalypse-mode/"><link rel="alternate" hreflang="zh" href="https://webbrain.one/docs/zh/apocalypse-mode/"><link rel="alternate" hreflang="ar" href="https://webbrain.one/docs/ar/apocalypse-mode/"><link rel="alternate" hreflang="nl" href="https://webbrain.one/docs/nl/apocalypse-mode/"><link rel="alternate" hreflang="tl" href="https://webbrain.one/docs/tl/apocalypse-mode/"><link rel="alternate" hreflang="fr" href="https://webbrain.one/docs/fr/apocalypse-mode/"><link rel="alternate" hreflang="de" href="https://webbrain.one/docs/de/apocalypse-mode/"><link rel="alternate" hreflang="id" href="https://webbrain.one/docs/id/apocalypse-mode/"><link rel="alternate" hreflang="es" href="https://webbrain.one/docs/es/apocalypse-mode/"><link rel="alternate" hreflang="tr" href="https://webbrain.one/docs/tr/apocalypse-mode/"><link rel="alternate" hreflang="x-default" href="https://webbrain.one/docs/apocalypse-mode/"><link rel="icon" href="/favicon.png"><script>try{document.documentElement.dataset.theme=localStorage.getItem('webbrain-theme')||'dark'}catch(_){}</script><link rel="stylesheet" href="/docs/assets/docs.css?v=20261213">
   <!-- Plausible analytics: start -->
   <!-- Privacy-friendly analytics by Plausible -->
   <script async src="https://157.230.3.9.sslip.io/js/pa-omp0F7DsOXM4sGKR50l7S.js"></script>
@@ -41,6 +41,35 @@
     .wb-footer-copy { margin: 0; }
     .wb-footer-copy a { color: var(--wb-footer-text); font-weight: 650; text-decoration: none; }
     .wb-footer-links { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 18px; }
+    /* "Use cases" drop-up: a footer link that opens the list of use-case pages. */
+    .wb-footer-usecases { position: relative; }
+    .wb-footer-usecases > summary {
+      list-style: none; cursor: pointer; color: var(--wb-footer-dim); font-weight: 600;
+      display: inline-flex; align-items: center; gap: 6px;
+    }
+    .wb-footer-usecases > summary::-webkit-details-marker { display: none; }
+    .wb-footer-usecases > summary:hover { color: var(--wb-footer-text); }
+    .wb-footer-usecases-caret { font-size: 10px; opacity: 0.7; }
+    .wb-footer-usecases[open] .wb-footer-usecases-caret { transform: rotate(180deg); }
+    .wb-footer-usecases-list {
+      position: absolute; bottom: calc(100% + 8px); inset-inline-start: 0; z-index: 20;
+      display: grid; width: 324px; max-height: 60vh; overflow-y: auto;
+      padding: 6px; border: 1px solid var(--wb-footer-line); border-radius: 12px;
+      background: var(--wb-footer-bg, var(--bg-card, #111827)); box-shadow: 0 10px 30px rgba(0,0,0,0.28);
+    }
+    /* Pages that define neither --wb-footer-bg nor --bg-card (e.g. the light
+       Desktop chooser) still need a light drop-up behind light-mode text. */
+    :root[data-theme="light"] .wb-footer-usecases-list {
+      background: var(--wb-footer-bg, var(--bg-card, #ffffff));
+    }
+    .wb-footer .wb-footer-usecases-list a {
+      padding: 7px 10px; border-radius: 7px; color: var(--wb-footer-text); font-size: 13px;
+    }
+    .wb-footer-usecases-list a:hover { background: var(--wb-footer-line); }
+    @media (max-width: 640px) {
+      .wb-footer-usecases[open] { flex-basis: 100%; }
+      .wb-footer-usecases-list { position: static; margin-top: 8px; width: auto; }
+    }
     .wb-footer-social { display: flex; align-items: center; gap: 8px; }
     .wb-footer-links a { color: var(--wb-footer-dim); font-weight: 600; text-decoration: none; }
     .wb-footer a:hover { color: var(--wb-footer-text); text-decoration: none; }
@@ -61,7 +90,7 @@
   <a class="skip-link" href="#main">الانتقال إلى المحتوى</a>
   <header class="site-header"><div class="header-inner"><a class="brand" href="/"><img src="/logo-github.png" alt=""><span>WebBrain</span><span class="brand-docs">دليل المستخدم</span></a><nav class="top-nav" aria-label="تنقل رئيسي"><a href="/">الرئيسية</a><a href="/docs/ar/" aria-current="page">الوثائق</a><a href="/blog/">المدونة</a><a href="https://github.com/webbrain-one/webbrain">GitHub</a></nav><div class="header-tools"><label class="lang-switch"><select data-docs-language aria-label="تغيير اللغة"><option value="/docs/apocalypse-mode/">English</option><option value="/docs/hi/apocalypse-mode/">हिन्दी</option><option value="/docs/zh/apocalypse-mode/">中文</option><option value="/docs/ar/apocalypse-mode/" selected>العربية</option><option value="/docs/nl/apocalypse-mode/">Nederlands</option><option value="/docs/tl/apocalypse-mode/">Filipino</option><option value="/docs/fr/apocalypse-mode/">Français</option><option value="/docs/de/apocalypse-mode/">Deutsch</option><option value="/docs/id/apocalypse-mode/">Bahasa Indonesia</option><option value="/docs/es/apocalypse-mode/">Español</option><option value="/docs/tr/apocalypse-mode/">Türkçe</option></select></label><button class="icon-button" type="button" data-theme-toggle aria-label="تبديل السمة">☀</button><button class="sidebar-toggle" type="button" data-sidebar-toggle aria-expanded="false" aria-label="فتح قائمة الوثائق">☰</button></div></div></header>
   <div class="docs-shell">
-    <aside class="docs-sidebar" aria-label="فهرس الوثائق"><div class="sidebar-group"><div class="sidebar-label">ابدأ هنا</div><nav><a href="/docs/ar/">نظرة عامة</a><a href="/docs/ar/faq/">الأسئلة الشائعة</a></nav></div><div class="sidebar-group"><div class="sidebar-label">استخدام WebBrain</div><nav><a href="/docs/ar/settings/">الإعدادات بالتفصيل</a><a href="/docs/ar/providers/">المزوّدون والنماذج</a><a href="/companion/">WebBrain Companion</a><a href="/docs/ar/safety/">الأوضاع والأمان والخصوصية</a><a href="/docs/ar/apocalypse-mode/" aria-current="page">وضع نهاية العالم</a><a href="/docs/ar/formats/">التصدير وسير العمل</a></nav></div><div class="sidebar-group"><div class="sidebar-label">للمطوّرين</div><nav><a href="https://github.com/webbrain-one/webbrain">الكود المصدري ↗</a></nav></div><div class="sidebar-group"><div class="sidebar-label">المجتمع</div><nav><a href="https://discord.gg/cgC325ssfw">دعم Discord</a></nav></div></aside>
+    <aside class="docs-sidebar" aria-label="فهرس الوثائق"><div class="sidebar-group"><div class="sidebar-label">ابدأ هنا</div><nav><a href="/docs/ar/">نظرة عامة</a><a href="/docs/ar/faq/">الأسئلة الشائعة</a></nav></div><div class="sidebar-group"><div class="sidebar-label">استخدام WebBrain</div><nav><a href="/docs/ar/settings/">الإعدادات بالتفصيل</a><a href="/docs/ar/shortcuts/">اختصارات لوحة المفاتيح</a><a href="/docs/ar/providers/">المزوّدون والنماذج</a><a href="/companion/">WebBrain Companion</a><a href="/docs/ar/safety/">الأوضاع والأمان والخصوصية</a><a href="/docs/ar/apocalypse-mode/" aria-current="page">وضع نهاية العالم</a><a href="/docs/ar/formats/">التصدير وسير العمل</a></nav></div><div class="sidebar-group"><div class="sidebar-label">للمطوّرين</div><nav><a href="https://github.com/webbrain-one/webbrain">الكود المصدري ↗</a></nav></div><div class="sidebar-group"><div class="sidebar-label">المجتمع</div><nav><a href="https://discord.gg/cgC325ssfw">دعم Discord</a></nav></div></aside>
     <main class="doc-main" id="main">
       <div class="breadcrumb"><a href="/docs/ar/">الوثائق</a> / وضع نهاية العالم</div>
       <section class="doc-hero"><div class="eyebrow">WebBrain، جاهز حين لا يكون الإنترنت جاهزًا</div><h1>جهّز الذكاء المحلي والمعرفة العملية قبل أن تحتاج إليهما.</h1><p class="lede">يُجمّع وضع نهاية العالم داخل متصفحك عدة أدوات جاهزة للعمل دون اتصال: نماذج نص ورؤية تعمل على الجهاز نفسه في أنظمة Chromium المدعومة، وأرشيف Wikipedia قابل للبحث، وصندوق طوارئ يضم كتبًا ومراجع ميدانية.</p><div class="mode-strip" aria-label="العناصر الثلاثة الأساسية في إعداد وضع القيامة في Chromium"><div class="mode ask"><strong>نموذج نصي</strong><span>2.4 جيجابايت · استنتاج WebGPU محلي</span></div><div class="mode act"><strong>نموذج بصري</strong><span>اختياري · تظل لقطات الشاشة محلية</span></div><div class="mode dev"><strong>Wikipedia</strong><span>نسخة Simple English · قابلة للبحث دون اتصال</span></div></div></section>
@@ -70,7 +99,7 @@
 
       <section class="doc-section" id="browsers"><h2>نسختا Chromium وFirefox مختلفتان</h2><div class="table-wrap"><table><thead><tr><th>النسخة</th><th>ما يُعَدّ عند تفعيل الوضع</th><th>الجاهزية وصندوق الطوارئ</th></tr></thead><tbody><tr><td>Chromium، مع عتاد WebGPU متوافق</td><td>يبدأ نموذج النص المحلي وأحدث أرشيف Wikipedia من نسخة Simple English النصية فقط. النموذج البصري اختياري ولا يُحمَّل إلا عند النقر على زر التنزيل الخاص به. تتشارك عمليات نقل النماذج عاملًا محليًا واحدًا وتُنفَّذ بالتتابع.</td><td>تشترط حالة <strong>جاهز</strong> نموذج النص والمكتبة دون اتصال؛ أما النموذج البصري فاختياري. ويُفتح قفل صندوق الطوارئ عند اكتمالهما.</td></tr><tr><td>Firefox</td><td>يوفّر مكتبة Wikipedia دون اتصال، والقارئ، وصندوق الطوارئ. ولا يظهر ركام تنزيل WebGPU للنص والرؤية، الخاص بـChromium وحده.</td><td>تظل عناصر التحكم بالأرشيفات والوثائق متاحة من دون التظاهر بأن Firefox يملك بيئة تشغيل WebGPU الخاصة بـChromium.</td></tr></tbody></table></div><p>إذا لم تظهر بطاقتا النص والرؤية، فتأكد أولًا من أنك تستخدم نسخة Chromium على عتاد وإصدار متصفح يدعمان WebGPU.</p></section>
 
-      <section class="doc-section" id="setup"><h2>جهّز العدة الأساسية</h2><ol class="step-list"><li><strong>افتح وضع نهاية العالم.</strong> في الإعدادات، اختر <strong>دون اتصال</strong> من الشريط الجانبي ثم <strong>فتح وضع الكارثة</strong>.</li><li><strong>افحص التخزين والاتصال.</strong> تشمل الأساسيات في Chromium نموذج نص بحجم 2.4 غيغابايت يقرأ الصور أيضًا وأرشيف Simple English الحالي من Wikipedia. النموذج البصري المنفصل داخل المتصفح اختياري: نحو 1.45 غيغابايت لـTernary Bonsai 2 2B Vision أو نحو 810 ميغابايت لـWebBrain VL 2 450M. اترك مساحة إضافية لحالة التنزيل المؤقتة وموارد صندوق الطوارئ.</li><li><strong>شغّل الوضع.</strong> في أنظمة Chromium المدعومة، يبدأ WebBrain تلقائيًا نموذج النص وأرشيف Wikipedia المطلوب، لكنه لا يحمّل نموذجًا بصريًا من تلقاء نفسه أبدًا.</li><li><strong>أبقِ المتصفح مفتوحًا أثناء تنزيل النماذج.</strong> يمكنك تبديل التبويبات أو إغلاق الإعدادات، لكن يجب أن يبقى Chrome مفتوحًا طالما استمر النقل المحلي للنموذج. تابع تقدم كل عنصر على حدة بدل الاعتماد على رقم التخزين الإجمالي وحده.</li><li><strong>عالِج أي عنصر غير جاهز.</strong> استأنف عنصرًا متوقفًا مؤقتًا، أو أعد محاولة عنصر فشل، أو حرّر مساحة تخزين. إزالة نموذج مكتمل تحذف ملفاته المخزنة مؤقتًا وتتطلب تنزيلًا جديدًا قبل الاستخدام دون اتصال.</li><li><strong>اختبر العدة.</strong> استخدم اختبار الرؤية، وافتح قارئ Wikipedia، وابحث عن مقال، وافتح ملف PDF واحدًا مثبتًا على الأقل. فالتنزيل لا يُعد خطة حتى تُثبت أنك قادر على قراءته.</li></ol></section>
+      <section class="doc-section" id="setup"><h2>جهّز العدة الأساسية</h2><p>يوضّح <a href="/blog/doomsday-preparedness-guide#apocalypse-mode" hreflang="en">دليل وضع نهاية العالم المصوّر باللغة الإنجليزية</a> أين تجد هذه الإعدادات وكيف تختبر ما نزّلته دون اتصال بشبكة Wi-Fi.</p><ol class="step-list"><li><strong>افتح وضع نهاية العالم.</strong> في الإعدادات، اختر <strong>دون اتصال</strong> من الشريط الجانبي ثم <strong>فتح وضع الكارثة</strong>.</li><li><strong>افحص التخزين والاتصال.</strong> تشمل الأساسيات في Chromium نموذج نص بحجم 2.4 غيغابايت يقرأ الصور أيضًا وأرشيف Simple English الحالي من Wikipedia. النموذج البصري المنفصل داخل المتصفح اختياري: نحو 1.45 غيغابايت لـTernary Bonsai 2 2B Vision أو نحو 810 ميغابايت لـWebBrain VL 2 450M. اترك مساحة إضافية لحالة التنزيل المؤقتة وموارد صندوق الطوارئ.</li><li><strong>شغّل الوضع.</strong> في أنظمة Chromium المدعومة، يبدأ WebBrain تلقائيًا نموذج النص وأرشيف Wikipedia المطلوب، لكنه لا يحمّل نموذجًا بصريًا من تلقاء نفسه أبدًا.</li><li><strong>أبقِ المتصفح مفتوحًا أثناء تنزيل النماذج.</strong> يمكنك تبديل التبويبات أو إغلاق الإعدادات، لكن يجب أن يبقى Chrome مفتوحًا طالما استمر النقل المحلي للنموذج. تابع تقدم كل عنصر على حدة بدل الاعتماد على رقم التخزين الإجمالي وحده.</li><li><strong>عالِج أي عنصر غير جاهز.</strong> استأنف عنصرًا متوقفًا مؤقتًا، أو أعد محاولة عنصر فشل، أو حرّر مساحة تخزين. إزالة نموذج مكتمل تحذف ملفاته المخزنة مؤقتًا وتتطلب تنزيلًا جديدًا قبل الاستخدام دون اتصال.</li><li><strong>اختبر العدة.</strong> استخدم اختبار الرؤية، وافتح قارئ Wikipedia، وابحث عن مقال، وافتح ملف PDF واحدًا مثبتًا على الأقل. فالتنزيل لا يُعد خطة حتى تُثبت أنك قادر على قراءته.</li></ol></section>
 
       <section class="doc-section" id="models"><h2>ما تفعله النماذج المحلية</h2><div class="card-grid"><div class="card"><span class="tab-key">نص · 2.4 غيغابايت</span><h3>Compass VLD v6 2B</h3><p>يحمّل WebBrain الملف <code>webbrain-one/webbrain-compass-vld-v6-2b-onnx</code> (نموذج ضبط دقيق أجراه WebBrain على LFM3-VLD-2B؛ وLFM3-VLD-2B هو تكييف WebBrain لنموذج LFM3-VL-2B من Liquid)، للدردشة محليًا واستدعاء الأدوات عبر WebGPU. كما يقرأ النموذج نفسه لقطات الشاشة ويجيب عن أسئلة القرار في WebBrain. وتتيح قائمة النماذج النصية أيضًا النموذج الافتراضي السابق Compass VLD Tiny v5 (نحو 2.2 غيغابايت). استخدم عنصر التحكم برمز الذرة في الدردشة المستقلة بعد اكتمال جاهزيته.</p></div><div class="card"><span class="tab-key">رؤية · اختياري</span><h3>Ternary Bonsai 2 2B Vision أو WebBrain VL 2 450M</h3><p>تُفسّر طبقة الرؤية المحلية لقطات الشاشة على الجهاز نفسه، وتحوّل الأدلة البصرية إلى سياق من دون إرسال الصورة إلى مزوّد رؤية بعيد. تشارك بطاقة النموذج البصري الاختيار نفسه مع <strong>الإعدادات ← النماذج ← الرؤية</strong>: خيار <strong>تلقائي</strong> (الافتراضي) يستخدم Compass VLD بعد تنزيله (يُقدَّم v6 2B، أو Tiny v5 إن كان هو المنزَّل وحده)، ويستخدم Ternary Bonsai 2 2B Vision (نحو 1.45 غيغابايت) إن كان هو المنزَّل وحده؛ ويمكنك أيضًا اختيار WebBrain VL 2 450M (نحو 810 ميغابايت، رؤية فقط، ويتطلب موافقة مسبقة في الإعدادات ← النماذج ← الرؤية) أو إيقاف. وإذا كان نموذجك النصي Compass VLD v6 2B أو Compass VLD Tiny v5 أو Ternary Bonsai 2 2B Vision، فهو يقرأ الصور أصلًا ولا يحتاج تنزيلًا إضافيًا.</p></div></div><div class="callout warning"><strong class="callout-title">وضع نهاية العالم لا يحلّ محل المزوّد الذي اخترته</strong><p>النموذج النصي المحمَّل خيار محصور بالتشغيل للدردشة المستقلة. وتفعيله أو تنزيله لا يغيّر بصمت المزوّد الذي تستخدمه محادثات WebBrain العادية.</p></div></section>
 
@@ -98,12 +127,31 @@
     <div class="wb-footer-row">
       <div class="wb-footer-links">
         <a href="/ar/">إضافة المتصفح</a>
+      <details class="wb-footer-usecases">
+        <summary>حالات الاستخدام<span class="wb-footer-usecases-caret" aria-hidden="true">▴</span></summary>
+        <div class="wb-footer-usecases-list">
+          <a href="/support-email-actions/ar/" lang="ar" dir="auto">نفّذ تعليمات الدعم التي وصلتك بالبريد الإلكتروني</a>
+          <a href="/ai-coupon-finder/ar/" lang="ar" dir="auto">اعثر على أكواد الخصم بنقرة واحدة</a>
+          <a href="/ai-grocery-shopping/ar/" lang="ar" dir="auto">من فكرة الوجبة إلى سلة المشتريات</a>
+          <a href="/use-cases/summarize-python-packages/ar/" lang="ar" dir="auto">لخّص حزمة Python على PyPI</a>
+          <a href="/use-cases/make-flashcards-from-wikipedia/ar/" lang="ar" dir="auto">اصنع بطاقات حفظ من مقال على ويكيبيديا</a>
+          <a href="/use-cases/summarize-court-opinions/ar/" lang="ar" dir="auto">لخّص رأيًا قضائيًا على Justia</a>
+          <a href="/use-cases/read-sec-filings/ar/" lang="ar" dir="auto">تحقق من صافي المبيعات في إقرار 10-K على SEC EDGAR</a>
+          <a href="/use-cases/summarize-pubchem-compounds/ar/" lang="ar" dir="auto">لخّص مركبًا على PubChem</a>
+          <a href="/use-cases/read-patent-claims/ar/" lang="ar" dir="auto">اقرأ مطالبات براءة اختراع بلغة واضحة</a>
+          <a href="/use-cases/extract-job-requirements/ar/" lang="ar" dir="auto">استخرج الراتب ومتطلبات الوظيفة</a>
+          <a href="/use-cases/summarize-property-listings/ar/" lang="ar" dir="auto">لخّص إعلان عقار</a>
+          <a href="/use-cases/trace-news-sources/ar/" lang="ar" dir="auto">تتبّع خبرًا إلى مصدره</a>
+          <a href="/use-cases/check-hotel-cancellation-rules/ar/" lang="ar" dir="auto">تحقق من قواعد إلغاء حجز الفندق</a>
+        </div>
+      </details>
         <a href="/websites/">للمواقع الإلكترونية</a>
-        <a href="/companion/ar/">Companion لسطح المكتب</a>
+        <a href="/desktop/ar/">سطح المكتب</a>
         <a href="/research/">الأبحاث</a>
         <a href="/docs/ar/">المستندات</a>
         <a href="/docs/ar/faq/">الأسئلة الشائعة</a>
         <a href="/blog/">المدونة</a>
+        <a href="/ambassadors/">السفراء</a>
         <a href="/privacy">سياسة الخصوصية</a>
         <a href="https://github.com/webbrain-one/webbrain/issues" target="_blank" rel="noopener">أبلغ عن خلل</a>
         <a href="https://github.com/webbrain-one/webbrain/blob/main/LICENSE" target="_blank" rel="noopener">رخصة GPL-3.0</a>

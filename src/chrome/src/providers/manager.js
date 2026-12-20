@@ -40,7 +40,14 @@ import {
   webgpuCompassVldModelFor,
 } from './webgpu.js';
 import { hasWebgpuTextModelCache, webgpuChatVisionReadiness } from './webgpu-model-cache.js';
-import { ADDITIONAL_PROVIDER_DEFAULTS } from './provider-catalog.js';
+import { listKeyScopedCatalogModels } from './key-scoped-models.js';
+import { ADDITIONAL_PROVIDER_DEFAULTS, aigrowDefaultContextWindow } from './provider-catalog.js';
+import {
+  CORE_ROUTER_PROVIDER_IDS,
+  providerCategories,
+  providerCategory,
+} from './provider-categories.js';
+import { COMPANION_BONSAI_MODEL, COMPANION_LEGACY_BONSAI_MODEL } from './companion-config.js';
 import { purgeShareGenerations } from '../trace/webbrain-share-outbox.js';
 import {
   DEEPSEEK_BASE_URL,
@@ -101,7 +108,7 @@ const WEBBRAIN_CLOUD_PROVIDER_IDS = new Set([
 ]);
 const WEBBRAIN_CLOUD_PROVIDER_LABEL = 'WebBrain Compass';
 const DUPLICATE_PROVIDER_SUFFIX = '__duplicate';
-const LOCAL_MODEL_LIST_PROVIDER_IDS = ['llamacpp', 'ollama', 'ods', 'lmstudio', 'osaurus', 'jan', 'vllm', 'sglang', 'localai', 'gpt4all', 'webbrain_companion', 'local_openai_proxy', 'unsloth', 'freebuff2api'];
+const LOCAL_MODEL_LIST_PROVIDER_IDS = ['llamacpp', 'ollama', 'ods', 'lmstudio', 'osaurus', 'jan', 'rapidmlx', 'vllm', 'sglang', 'localai', 'gpt4all', 'webbrain_companion', 'local_openai_proxy', 'unsloth', 'freebuff2api', 'maple', 'strata'];
 const WEBBRAIN_CLOUD_CONTEXT_WINDOW = 1000000;
 const WEBBRAIN_CLOUD_LEGACY_CONTEXT_WINDOW = 256000;
 const WEBBRAIN_DEVICE_GUID_KEY = 'webbrainDeviceGuid';
@@ -115,7 +122,7 @@ const OPENAI_LEGACY_DEFAULT_MODEL = 'gpt-5.5';
 const OPENCODE_LEGACY_DEFAULT_MODEL = 'ring-2.6-1t-free';
 const SUPPORTED_PROVIDER_TYPES = new Set(['llamacpp', 'webgpu', 'openai', 'azure_openai', 'aws_bedrock', 'anthropic', 'anthropic_oauth', 'vertex_anthropic']);
 const SAFE_PROVIDER_ID_RE = /^[A-Za-z0-9_-]+$/;
-const ROUTER_PROVIDER_IDS = ['openrouter', 'cloudflare', 'nvidia', 'groq', 'huggingface', 'fireworks', 'together'];
+const ROUTER_PROVIDER_IDS = CORE_ROUTER_PROVIDER_IDS;
 const PROVIDER_CREDENTIAL_KEYS = ['apiKey', 'accessKeyId', 'secretAccessKey', 'sessionToken'];
 const PROVIDER_COST_KEYS = [
   'inputCostPerMillionUsd',
@@ -273,14 +280,16 @@ const UNTOUCHED_DEFAULT_MIGRATIONS = [
     },
   },
   { id: 'zhipuai-coding-plan', fromModel: 'glm-5.1', fromContextWindow: 200000 },
-  // Model IDs unchanged; only the catalog vision flag flipped in this upgrade.
-  { id: 'helicone', fromModel: 'chatgpt-4o-latest', fromSupportsVision: false },
+  // OpenAI retired chatgpt-4o-latest on 2026-02-17, so untouched Helicone configs move to the new default.
+  { id: 'helicone', fromModel: 'chatgpt-4o-latest' },
   { id: 'vercel', fromModel: 'xai/grok-4.1-fast-reasoning', fromSupportsVision: false },
   { id: 'modelscope', fromModel: 'Qwen/Qwen3.8-27B', fromSupportsVision: false },
   { id: 'siliconflow', fromModel: 'moonshotai/Kimi-K3', fromSupportsVision: false },
   { id: 'minimax-coding-plan', fromModel: 'MiniMax-M3', fromSupportsVision: false },
   { id: 'minimax-cn-coding-plan', fromModel: 'MiniMax-M3', fromSupportsVision: false },
   { id: 'stepfun', fromModel: 'step-3.7-flash', fromSupportsVision: false },
+  // Nodecode's model did not change; only its catalog vision flag flipped.
+  { id: 'nodecode', fromModel: 'nodecode-cyber-v1', fromSupportsVision: false },
 ];
 const DUPLICATE_BLANK_CONFIG_KEYS = [
   ...PROVIDER_CREDENTIAL_KEYS,
@@ -455,7 +464,7 @@ export class ProviderManager {
     for (const id of WEBBRAIN_CLOUD_PROVIDER_IDS) {
       if (!configs[id]) continue;
       configs[id].deviceGuid = deviceGuid;
-      configs[id].helpImproveWebBrain = data[HELP_IMPROVE_WEBBRAIN_KEY] !== false;
+      configs[id].helpImproveWebBrain = data[HELP_IMPROVE_WEBBRAIN_KEY] === true;
     }
     this.activeProviderId = legacyActiveProviderId || WEBBRAIN_CLOUD_PROVIDER_ID;
     if (!configs[this.activeProviderId]) this.activeProviderId = WEBBRAIN_CLOUD_PROVIDER_ID;
@@ -655,6 +664,20 @@ export class ProviderManager {
         apiKey: '',
         supportsAskStreaming: true,
         supportsVision: true,
+        enabled: true,
+      },
+      rapidmlx: {
+        type: 'openai',
+        category: 'local',
+        label: 'Rapid-MLX (Local)',
+        providerName: 'rapidmlx',
+        requiresModel: true,
+        baseUrl: 'http://127.0.0.1:8000/v1',
+        model: '',
+        contextWindow: 16384,
+        apiKey: '',
+        supportsAskStreaming: true,
+        supportsVision: false,
         enabled: true,
       },
       vllm: {
@@ -1392,11 +1415,16 @@ export class ProviderManager {
    * written before 7.3 (which lacked the field) still classify correctly.
    */
   static categoryFor(id, config) {
-    if (config && config.category) return config.category;
-    if (config?.type === 'llamacpp' || config?.type === 'webgpu') return 'local';
-    if (['llamacpp', 'ollama', 'ods', 'lmstudio', 'osaurus', 'jan', 'vllm', 'sglang', 'localai', 'gpt4all', 'webbrain_companion', 'local_openai_proxy', 'unsloth', 'webgpu'].includes(id)) return 'local';
-    if (ROUTER_PROVIDER_IDS.includes(id)) return 'router';
-    return 'cloud';
+    return providerCategory(id, config);
+  }
+
+  /**
+   * All categories a provider belongs to, starting with its primary topology
+   * ('local' | 'cloud' | 'router') and followed by any trait categories
+   * ('private' | 'uncensored').
+   */
+  static categoriesFor(id, config) {
+    return providerCategories(id, config);
   }
 
   _createProvider(id, config) {
@@ -1413,6 +1441,15 @@ export class ProviderManager {
         'vertex_anthropic',
       ].includes(config.type),
     };
+    const catalogDefaults = ADDITIONAL_PROVIDER_DEFAULTS[definitionId];
+    if (catalogDefaults?.keyScopedModels) {
+      // Never let a cleared URL send a group key to the adapter's OpenAI fallback.
+      normalizedConfig.baseUrl = String(config.baseUrl || '').trim() || catalogDefaults.baseUrl;
+    }
+    if (definitionId === 'aigrow' && config.manualContextWindow !== true) {
+      const contextWindow = aigrowDefaultContextWindow(config.model, config.baseUrl);
+      if (contextWindow != null) normalizedConfig.contextWindow = contextWindow;
+    }
     // Runtime-only identity for provider-specific conversation state. Keep it
     // non-enumerable so it never leaks into storage, exports, or the settings UI.
     Object.defineProperty(normalizedConfig, '_providerId', { value: String(id || '') });
@@ -2195,6 +2232,30 @@ export class ProviderManager {
     }
     const current = this.providers.get(id).config;
     const updates = this._storedDefaultOverride(current, config);
+    const updateDefId = this._providerDefinitionId(id, current);
+    const updateCatalogDefaults = ADDITIONAL_PROVIDER_DEFAULTS[updateDefId];
+    if (updateCatalogDefaults?.keyScopedModels && (Object.hasOwn(updates, 'apiKey') || Object.hasOwn(updates, 'baseUrl'))) {
+      this._modelListAborters?.get(id)?.abort();
+      this._modelListAborters?.delete(id);
+    }
+    if (
+      updateCatalogDefaults?.keyScopedModels
+      && Object.hasOwn(updates, 'baseUrl')
+      && !Object.hasOwn(updates, 'apiKey')
+      && String(current.apiKey || '').trim()
+    ) {
+      const prevBase = String(current.baseUrl || updateCatalogDefaults.baseUrl || '').trim();
+      const nextBase = String(updates.baseUrl || '').trim() || updateCatalogDefaults.baseUrl;
+      if (prevBase && nextBase) {
+        try {
+          if (new URL(prevBase).origin !== new URL(nextBase).origin) {
+            updates.apiKey = '';
+          }
+        } catch {
+          updates.apiKey = '';
+        }
+      }
+    }
     if (Object.hasOwn(updates, 'label')) {
       if (typeof updates.label !== 'string' || !updates.label.trim() || updates.label.trim().length > 120) {
         throw new Error('Provider title must contain between 1 and 120 characters.');
@@ -2438,6 +2499,7 @@ export class ProviderManager {
         id,
         ...config,
         category: ProviderManager.categoryFor(id, config),
+        categories: ProviderManager.categoriesFor(id, config),
         sourceProviderId: this._providerDefinitionId(id, config),
         isDuplicate,
         hasDuplicate,
@@ -2627,20 +2689,64 @@ export class ProviderManager {
   }
 
   /**
-   * Fetch selectable models for local providers. Ollama uses its native
-   * /api/tags endpoint; ODS, llama.cpp, LM Studio, Osaurus, Jan, vLLM, SGLang, LocalAI,
-   * GPT4All, Unsloth Studio, and generic local proxies use
+   * Fetch selectable models for local providers or an explicit key-scoped catalog request. Ollama uses its native
+   * /api/tags endpoint; ODS, llama.cpp, LM Studio, Osaurus, Jan, Rapid-MLX, vLLM, SGLang, LocalAI,
+   * GPT4All, Unsloth Studio, Strata, Maple Proxy, and generic local proxies use
    * OpenAI-compatible /v1/models.
    */
-  async listProviderModels(id, { detectServerIdentity = false } = {}) {
+  async listProviderModels(id, { detectServerIdentity = false, signal } = {}) {
     const provider = this.providers.get(id);
     if (!provider) return { ok: false, error: 'Provider not found' };
     const definitionId = this._providerDefinitionId(id, provider.config);
+    const catalogDefaults = ADDITIONAL_PROVIDER_DEFAULTS[definitionId];
+    if (catalogDefaults?.keyScopedModels) {
+      // Only an explicit Load models action may contact a hosted key-scoped catalog.
+      if (detectServerIdentity && catalogDefaults.requiresExplicitModelLoad) {
+        return { ok: true, models: [] };
+      }
+      this._modelListAborters ??= new Map();
+      this._modelListAborters.get(id)?.abort();
+      const controller = new AbortController();
+      if (signal) {
+        if (signal.aborted) controller.abort(signal.reason);
+        else signal.addEventListener('abort', () => controller.abort(signal.reason), { once: true });
+      }
+      this._modelListAborters.set(id, controller);
+      const snapshotKey = provider.config.apiKey;
+      const snapshotBaseUrl = provider.config.baseUrl;
+      try {
+        const result = await listKeyScopedCatalogModels(definitionId, provider.config, {
+          defaultBaseUrl: catalogDefaults.baseUrl,
+          label: catalogDefaults.label || provider.config.label || definitionId,
+          apiFormat: provider.config.apiFormat || catalogDefaults.apiFormat,
+          signal: controller.signal,
+        });
+        const current = this.providers.get(id)?.config;
+        if (controller.signal.aborted || !current || current.apiKey !== snapshotKey || current.baseUrl !== snapshotBaseUrl) {
+          return {
+            ok: false,
+            aborted: true,
+            error: `${catalogDefaults.label || 'Provider'} settings changed. Load models again.`,
+          };
+        }
+        return result;
+      } finally {
+        if (this._modelListAborters.get(id) === controller) {
+          this._modelListAborters.delete(id);
+        }
+      }
+    }
     if (!LOCAL_MODEL_LIST_PROVIDER_IDS.includes(definitionId)) {
       return { ok: false, error: 'Model loading is only supported for local providers' };
     }
     if (provider.config.requiresApiKey && !String(provider.config.apiKey || '').trim()) {
       return { ok: false, error: `${provider.config.label || provider.name} API key is required` };
+    }
+
+    // A shared OpenAI endpoint cannot identify Rapid-MLX or Strata.
+    // Users select these cards explicitly before discovery participates in onboarding.
+    if (detectServerIdentity && ['rapidmlx', 'strata'].includes(definitionId) && provider.config.configured !== true) {
+      return { ok: true, models: [] };
     }
 
     const observedBaseUrl = provider.config.baseUrl;
@@ -2834,6 +2940,10 @@ export class ProviderManager {
     const withTerminalV1 = /\/v1$/i.test(noTrailingSlash)
       ? noTrailingSlash
       : `${noTrailingSlash}/v1`;
+    // A rejected group or model should not retry a potentially billable probe.
+    if (config?.strictBaseUrlProbe || ADDITIONAL_PROVIDER_DEFAULTS[config?.providerName]?.strictBaseUrlProbe) {
+      return [trimmed];
+    }
     const rootBaseProviders = new Set(['llamacpp', 'anthropic']);
     const primary = rootBaseProviders.has(config?.type)
       ? [withoutTerminalV1, noTrailingSlash, trimmed, withTerminalV1]
@@ -3118,16 +3228,23 @@ export class ProviderManager {
     if (!Array.isArray(source)) return [];
     // Studio exposes its full catalog, but nonresident entries fail when
     // request-time model switching is disabled (the default).
-    const selectable = id === 'unsloth'
-      ? source.filter((m) => m?.loaded !== false)
-      : source;
-    const ids = selectable
+    let selectable = source;
+    if (id === 'unsloth') selectable = source.filter((m) => m?.loaded !== false);
+    if (id === 'maple') {
+      // Maple's catalog also includes embedding and audio models.
+      selectable = source.filter((m) => !Array.isArray(m?.tasks) || m.tasks.includes('generate'));
+    }
+    const ids = new Set(selectable
       .map((m) => {
         if (typeof m === 'string') return m;
         return id === 'ollama' ? m?.name : m?.id;
       })
-      .filter(Boolean);
-    return [...new Set(ids)].sort((a, b) => a.localeCompare(b));
+      .filter(Boolean));
+    if (id === 'webbrain_companion' && ids.has(COMPANION_BONSAI_MODEL)) {
+      // The old ID still routes requests from existing Companion clients.
+      ids.delete(COMPANION_LEGACY_BONSAI_MODEL);
+    }
+    return [...ids].sort((a, b) => a.localeCompare(b));
   }
 
   /**

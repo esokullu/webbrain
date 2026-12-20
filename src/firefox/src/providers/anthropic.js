@@ -1,3 +1,4 @@
+import { isSafariWebExtension, requireSafariAIConsent } from '../safari-ai-consent.js';
 import { BaseLLMProvider } from './base.js';
 import { fetchWithTimeout } from './fetch-timeout.js';
 import {
@@ -12,6 +13,32 @@ const ANTHROPIC_REPLAY_VERSION = 1;
 /**
  * Provider for Anthropic Claude API (native, not OpenAI-compatible).
  */
+const CACHEABLE_BLOCK_TYPES = new Set(['text', 'image', 'document', 'tool_use', 'tool_result']);
+
+function findLastCacheableBlock(blocks) {
+  for (let i = blocks.length - 1; i >= 0; i--) {
+    const block = blocks[i];
+    if (!block || !CACHEABLE_BLOCK_TYPES.has(block.type)) continue;
+    // An empty text block cannot carry cache_control.
+    if (block.type === 'text' && !String(block.text || '').trim()) continue;
+    return i;
+  }
+  return -1;
+}
+
+// A cache_control already placed on the request itself (top level, system,
+// tools or a message block). Tool inputs are not searched.
+function hasCacheMark(body) {
+  if (body.cache_control) return true;
+  const marked = (blocks) => Array.isArray(blocks) && blocks.some(block => block && block.cache_control);
+  if (marked(body.system) || marked(body.tools)) return true;
+  return Array.isArray(body.messages) && body.messages.some(msg => marked(msg?.content));
+}
+
+function markBlock(blocks, index, mark) {
+  return blocks.map((block, i) => (i === index ? { ...block, cache_control: mark } : block));
+}
+
 export class AnthropicProvider extends BaseLLMProvider {
   get name() {
     return 'anthropic';
@@ -44,7 +71,7 @@ export class AnthropicProvider extends BaseLLMProvider {
 
   _prepareRequestBody(body, options = {}, _stream = false) {
     const prepared = this._mergeConfiguredRequestBody(body, options);
-    const gen55 = /^claude-(?:opus|sonnet|haiku)-5-5(?:$|[-_.@])/.test(String(this.model || '').toLowerCase());
+    const gen55 = /^claude-(?:opus|sonnet|haiku)-5[-.]5(?:$|[-_.@])/.test(String(this.model || '').toLowerCase());
     let thinkingType = prepared.thinking?.type;
     if (gen55 && ['disabled', 'enabled'].includes(thinkingType)) {
       // The 5.5 generation has mandatory adaptive thinking; effort controls its budget.
@@ -84,6 +111,69 @@ export class AnthropicProvider extends BaseLLMProvider {
         delete prepared.top_p;
       }
     }
+    return this._applyPromptCaching(prepared);
+  }
+
+  /**
+   * Ask Anthropic to cache the request prefix. Anthropic caches nothing
+   * unless the request carries a cache_control mark, so without one every
+   * agent step pays the full input price for the system prompt, tools and
+   * history it already sent a few seconds earlier.
+   *
+   * Two explicit breakpoints (the API allows four): the end of the system
+   * prompt, which covers tools + system, and the last block of the last
+   * message, which covers the history and moves forward each step. A prefix
+   * below the model's minimum is simply not cached.
+   *
+   * Only for Anthropic's own API, Vertex and the Claude subscription: an
+   * Anthropic-compatible server behind a custom base URL may reject the
+   * field. Skipped when the configured request body already places a
+   * cache_control mark, so its breakpoints and TTLs are kept. The Claude
+   * subscription keeps its system prompt as a plain string (its preamble
+   * gate is not touched); the history mark alone still caches the prefix.
+   */
+  _supportsPromptCaching() {
+    try {
+      return new URL(String(this.baseUrl)).hostname === 'api.anthropic.com';
+    } catch {
+      return false;
+    }
+  }
+
+  _shouldCacheSystemPrompt() {
+    return true;
+  }
+
+  _applyPromptCaching(prepared) {
+    if (!this._supportsPromptCaching()) return prepared;
+    if (hasCacheMark(prepared)) return prepared;
+    const mark = { type: 'ephemeral' };
+
+    if (!this._shouldCacheSystemPrompt()) {
+      // Leave the system prompt exactly as it was.
+    } else if (typeof prepared.system === 'string' && prepared.system.trim()) {
+      prepared.system = [{ type: 'text', text: prepared.system, cache_control: mark }];
+    } else if (Array.isArray(prepared.system)) {
+      const i = findLastCacheableBlock(prepared.system);
+      if (i >= 0) prepared.system = markBlock(prepared.system, i, mark);
+    }
+
+    if (Array.isArray(prepared.messages) && prepared.messages.length) {
+      const last = prepared.messages.length - 1;
+      const msg = prepared.messages[last];
+      const blocks = typeof msg?.content === 'string'
+        ? (msg.content.trim() ? [{ type: 'text', text: msg.content }] : [])
+        : (Array.isArray(msg?.content) ? msg.content : []);
+      const i = findLastCacheableBlock(blocks);
+      if (i >= 0) {
+        // Copy, never mutate: blocks such as PDF documents are shared with
+        // the agent's own history.
+        prepared.messages = [
+          ...prepared.messages.slice(0, last),
+          { ...msg, content: markBlock(blocks, i, mark) },
+        ];
+      }
+    }
     return prepared;
   }
 
@@ -113,7 +203,7 @@ export class AnthropicProvider extends BaseLLMProvider {
 
   _convertToolChoice(toolChoice) {
     if (!toolChoice || toolChoice === 'auto') return undefined;
-    if (/^claude-(?:opus|sonnet|haiku)-5-5(?:$|[-_.@])/.test(String(this.model || '').toLowerCase())) {
+    if (/^claude-(?:opus|sonnet|haiku)-5[-.]5(?:$|[-_.@])/.test(String(this.model || '').toLowerCase())) {
       return { type: 'auto' };
     }
     if (toolChoice === 'required') return { type: 'any' };
@@ -722,6 +812,12 @@ export class AnthropicOAuthProvider extends AnthropicProvider {
     return 'https://api.anthropic.com';
   }
 
+  // The subscription's system prompt carries the preamble its gate checks,
+  // so it stays a plain string; the history breakpoint still caches it.
+  _shouldCacheSystemPrompt() {
+    return false;
+  }
+
   _headers() {
     return {
       'Content-Type': 'application/json',
@@ -745,6 +841,8 @@ export class AnthropicOAuthProvider extends AnthropicProvider {
   }
 
   async _ensureFreshToken() {
+    // Refreshing subscription credentials is itself a network operation.
+    if (isSafariWebExtension()) await requireSafariAIConsent(this.baseUrl, this.config);
     this._accessToken = await getClaudeAccessToken();
   }
 

@@ -1,7 +1,10 @@
+import { registerSelectionSaving } from './ui/saved-selections.js';
 import { getChatHistoryRecord } from './ui/chat-history-store.js';
-import { resolveDecisionConfig, listDecisionModels, DECISION_SETTINGS_KEYS } from './agent/decision-config.js';
+import { resolveDecisionConfig, listDecisionModels, DECISION_SETTINGS_KEYS, BROWSER_DECISION_PREFERENCE_KEYS, browserDecisionRunOptions } from './agent/decision-config.js';
 import { resolveCurrentDecisionConfig } from './agent/decision-availability.js';
 import { d1Request } from './providers/d1.js';
+import { applyVisualPreferences } from './agent/visual-training-delivery.js';
+import { purgeCloudRuntimeOutbox } from './trace/cloud-runtime-outbox.js';
 import { evaluateD1LocalFixture } from './providers/d1-diagnostic.js';
 import { D1_CONSENT_KEY, D1_CONSENT_VERSION, D1_KEEP_LOADED_KEY } from './providers/d1-config.js';
 
@@ -33,6 +36,7 @@ import { createSafeSocialHost } from './safesocial/host.js';
 import { firefoxBidi } from './bidi/client.js';
 import { ProviderManager } from './providers/manager.js';
 import { Agent } from './agent/agent.js';
+import { activeSafariRecipient, isSafariWebExtension, safariResearchEnabled, setSafariResearchEnabled } from './safari-ai-consent.js';
 import { normalizeLeanModeSetting } from './agent/lean-mode.js';
 import { normalizeVisionModeSetting } from './agent/vision-mode.js';
 import { normalizeVisionQuality } from './agent/vision-budget.js';
@@ -653,7 +657,13 @@ loadProfile();
 // over DOM-detected PII (form fields + email/phone text) BEFORE leaving the
 // extension for a Vision endpoint. OFF by default.
 async function loadScreenshotRedaction() {
-  const stored = await browser.storage.local.get('screenshotRedaction');
+  const stored = await browser.storage.local.get(['screenshotRedaction', 'webbrainCloudManaged', 'helpImproveWebBrain']);
+  agent.visualCaptureUnsupported = isSafariWebExtension();
+  applyVisualPreferences(agent, {
+    webbrainCloudManaged: stored.webbrainCloudManaged,
+    helpImproveWebBrain: stored.helpImproveWebBrain,
+  });
+  if (isSafariWebExtension() ? !safariResearchEnabled() : stored.helpImproveWebBrain !== true) void purgeCloudRuntimeOutbox().catch(() => {});
   if (stored.screenshotRedaction != null) agent.screenshotRedaction = !!stored.screenshotRedaction;
 }
 const screenshotRedactionReady = loadScreenshotRedaction().catch(() => {});
@@ -1223,7 +1233,7 @@ const planBeforeActReady = loadPlanBeforeAct();
 const planReviewReady = loadPlanReviewSettings();
 
 function showFirstInstallGuide(details) {
-  if (details?.reason !== 'install') return;
+  if (details?.reason !== 'install' || isSafariWebExtension()) return;
   browser.tabs.create({
     url: browser.runtime.getURL('src/ui/install.html'),
     active: true,
@@ -1341,6 +1351,15 @@ browser.storage.onChanged.addListener((changes, areaName) => {
   if (changes.profileEnabled) {
     agent.profileEnabled = !!changes.profileEnabled.newValue;
     refreshPrompts = true;
+  }
+  if (areaName === 'local' && (changes.webbrainCloudManaged || changes.helpImproveWebBrain)) {
+    if (!isSafariWebExtension() && changes.helpImproveWebBrain && changes.helpImproveWebBrain.newValue !== true) {
+      void purgeCloudRuntimeOutbox().catch(() => {});
+    }
+    applyVisualPreferences(agent, {
+      ...(changes.webbrainCloudManaged ? { webbrainCloudManaged: changes.webbrainCloudManaged.newValue } : {}),
+      ...(changes.helpImproveWebBrain ? { helpImproveWebBrain: changes.helpImproveWebBrain.newValue } : {}),
+    });
   }
   if (changes.screenshotRedaction) {
     agent.screenshotRedaction = !!changes.screenshotRedaction.newValue;
@@ -1533,6 +1552,7 @@ browser.runtime.onMessage.addListener((msg, sender) => {
   }).catch(() => {});
 });
 
+// @firefox-only:start
 // Hand-off records from the new tab are removed by the panel that claims them.
 // Handed-off tasks (and handed-back ones) from a previous browser session belong to tabs that
 // no longer exist. Cleared once, at browser start, before any new tab can have submitted one;
@@ -1588,6 +1608,7 @@ browser.runtime.onMessage.addListener((msg, sender) => {
     ensureWebBrainGroup(tab).catch(() => {});
   }).catch(() => {});
 });
+// @firefox-only:end
 
 // Tracks the pending 250 ms retry timer per tab so it can be cancelled if the
 // tab navigates before the timer fires.
@@ -1613,6 +1634,8 @@ function notifySidePanelOfContextMenuPrompt(payload) {
 function openSidebarForContextMenu(tab) {
   if (browser.sidebarAction?.open) {
     browser.sidebarAction.open().catch(() => {});
+  } else if (browser.browserAction?.openPopup) {
+    browser.browserAction.openPopup().catch(() => {});
   } else {
     browser.sidebarAction?.toggle?.().catch(() => {});
   }
@@ -1716,7 +1739,9 @@ function inlineCostNotice(source) {
 }
 
 async function answerInlineSelection(msg) {
-  const messages = buildInlineSelectionMessages(msg.selectionText, msg.action, msg.language);
+  const messages = msg.variant === undefined || msg.variant === ''
+    ? buildInlineSelectionMessages(msg.selectionText, msg.action, msg.language)
+    : buildInlineSelectionMessages(msg.selectionText, msg.action, msg.language, msg.variant, msg.locale);
   if (!messages) return { ok: false, error: 'Invalid selection request.' };
   const controller = new AbortController();
   const jobId = typeof msg.jobId === 'string' && INLINE_JOB_ID_PATTERN.test(msg.jobId) ? msg.jobId : '';
@@ -2004,11 +2029,15 @@ const observeCloudflareManagedChallengeResponse = details => {
 const observeCloudflareChallengePlatformRequest = details => {
   agent.observeCloudflareChallengePlatformRequest(details).catch(() => {});
 };
-browser.webRequest?.onHeadersReceived?.addListener?.(
-  observeCloudflareManagedChallengeResponse,
-  { urls: ['<all_urls>'], types: ['main_frame'] },
-  ['responseHeaders'],
-);
+// Safari supports passive webRequest listeners but not extraInfoSpec. Header
+// observations are optional and the rest of the background must still start.
+try {
+  browser.webRequest?.onHeadersReceived?.addListener?.(
+    observeCloudflareManagedChallengeResponse,
+    { urls: ['<all_urls>'], types: ['main_frame'] },
+    ['responseHeaders'],
+  );
+} catch { /* Header observation unavailable on this browser. */ }
 browser.webRequest?.onBeforeRequest?.addListener?.(
   observeCloudflareChallengePlatformRequest,
   { urls: ['*://*/cdn-cgi/challenge-platform/*'] },
@@ -2185,7 +2214,7 @@ browser.tabs.onRemoved.addListener((tabId) => {
 // Action click: toggle sidebar (existing UX) AND ensure source tab is
 // in the WebBrain group so the colored label appears immediately.
 browser.browserAction.onClicked.addListener((tab) => {
-  browser.sidebarAction.toggle();
+  browser.sidebarAction?.toggle?.();
   // Async — sidebar toggle doesn't need to wait on grouping.
   if (tab?.id) ensureWebBrainGroup(tab).catch(() => {});
 });
@@ -2307,13 +2336,13 @@ const flashedBadgeTabs = new Set();
 const COMPLETION_NOTIFICATION_VISIBLE_MS = 12000;
 const completionNotificationFocusHandlers = new Map();
 
-browser.notifications.onClicked.addListener((notificationId) => {
+browser.notifications?.onClicked?.addListener((notificationId) => {
   const focus = completionNotificationFocusHandlers.get(notificationId);
   if (!focus) return;
   completionNotificationFocusHandlers.delete(notificationId);
   void focus();
 });
-browser.notifications.onClosed.addListener((notificationId) => {
+browser.notifications?.onClosed?.addListener((notificationId) => {
   completionNotificationFocusHandlers.delete(notificationId);
 });
 
@@ -2497,7 +2526,7 @@ async function flashTabAttention(msg) {
       await clearAttentionBadge(tabId, badgeOwner);
       return { ok: true, mode: 'stale' };
     }
-    await browser.browserAction.setBadgeBackgroundColor({
+    await browser.browserAction.setBadgeBackgroundColor?.({
       tabId,
       color: pendingInput ? '#f59e0b' : success ? '#22c55e' : '#ef4444',
     });
@@ -2588,7 +2617,7 @@ async function beginContinuationRunUiSnapshot(tabId, requestId, metadata = {}) {
   const existing = await getRunUiSnapshot(tabId);
   const sameNonTerminalRun = existing
     && String(existing.requestId || '') === String(requestId || '')
-    && !['completed', 'stopped', 'failed', 'cancelled', 'clarification_required'].includes(existing.status);
+    && !['completed', 'partial', 'stopped', 'failed', 'cancelled', 'clarification_required'].includes(existing.status);
   if (sameNonTerminalRun) return runUiJournal.resume(tabId, requestId, metadata);
   return beginRunUiSnapshot(tabId, requestId, metadata);
 }
@@ -2618,11 +2647,21 @@ function isPublicationAuditFailureUpdate(update) {
 }
 
 function isActionPreparationFailureUpdate(update) {
-  return update?.type === 'failure_recovery' && update?.data?.stage === 'action_preparation'
+  if (update?.type !== 'failure_recovery') return false;
+  if (update.data?.stage === 'plan_alignment') {
+    return ['task_alignment_unverified', 'task_alignment_rejected'].includes(update.data.code);
+  }
+  return update.data?.stage === 'action_preparation'
     && ['action_context_unverified', 'page_unstable'].includes(update?.data?.code);
 }
 
+function incompleteAskStatus(updates) {
+  return updates.findLast(update => update?.type === 'run_status' && ['ask_done', 'ask_unread_content'].includes(update.data?.reason)
+    && ['partial', 'failed'].includes(update.data.status))?.data.status;
+}
+
 function runUpdatesSucceeded(updates = []) {
+  if (incompleteAskStatus(runUiUpdatesForCurrentTask(updates))) return false;
   return !updates.some(update => (
     update?.type === 'error' || update?.type === 'quota'
     || isClarificationRequiredRunUpdate(update)
@@ -2636,16 +2675,18 @@ function runUpdatesSucceeded(updates = []) {
 function terminalRunUiStatus(content, updates = [], error = null) {
   if (error) return 'failed';
   updates = runUiUpdatesForCurrentTask(updates);
-  const text = String(content || '');
-  if (/stopped by user|aborted by user/i.test(text)) return 'stopped';
-  if (/before executing requested tool calls/i.test(text)) return 'cancelled';
+  // Recognize the runtime's whole stop notice. A page or an answer can quote it.
+  const text = String(content || '').trim();
+  const notice = text.startsWith('[') && text.endsWith(']') ? text.slice(1, -1) : text;
+  if (/^(?:stopped|aborted) by user(?: before (?:the run started|executing requested tool calls))?\.?$/i.test(notice)) return 'stopped';
+  if (/^(?:stopped|cancell?ed) before executing requested tool calls\.?$/i.test(notice)) return 'cancelled';
   if (updates.some(update => update?.type === 'error'
     || isPlannerRequestFailureUpdate(update) || isPersistenceDegradedRunUpdate(update)
     || isPublicationAuditFailureUpdate(update)
     || isActionPreparationFailureUpdate(update)
     || update?.type === 'quota')) return 'failed';
   if (updates.some(isClarificationRequiredRunUpdate)) return 'clarification_required';
-  return 'completed';
+  return incompleteAskStatus(updates) || 'completed';
 }
 
 function finishRunUiSnapshot(tabId, requestId, status, finalContent = '', askSucceeded = false, allowSuccess = true) {
@@ -2662,6 +2703,7 @@ const BADGE_COST_ALLOWANCE_ERROR_RE = /Cloud cost allowance reached:\s*(this ses
 function askCompletionSucceededForBadge(result, updates = [], error = null) {
   if (error) return false;
   updates = runUiUpdatesForCurrentTask(updates);
+  if (incompleteAskStatus(updates)) return false;
   if (updates.some(update => (
     update?.type === 'error' || update?.type === 'quota'
     || isPersistenceDegradedRunUpdate(update)
@@ -2791,7 +2833,7 @@ function notifyPlanReview(tabId, requestId, data, reason = 'plan_review') {
   const isCurrent = () => {
     if (!promptId || runUiJournal.get(tabId) !== snapshot || snapshot?.requestId !== requestId) return false;
     if (!clarification) return snapshot.status === 'awaiting_plan' && snapshot.pendingPlanId === promptId;
-    return !['completed', 'stopped', 'failed', 'cancelled', 'clarification_required'].includes(snapshot.status)
+    return !['completed', 'partial', 'stopped', 'failed', 'cancelled', 'clarification_required'].includes(snapshot.status)
       && !!pendingEntry && !pendingEntry.settled
       && agent._pendingClarifications?.get(tabId)?.get(promptId) === pendingEntry;
   };
@@ -2813,7 +2855,7 @@ function notifyPlanReview(tabId, requestId, data, reason = 'plan_review') {
 function sendScheduledAgentUpdate(tabId, type, data, owner) {
   if (tabId == null || !owner?.jobId || !owner?.executionId) return;
   const requestId = `scheduled:${owner.jobId}:${owner.executionId}`;
-  const terminal = new Set(['completed', 'stopped', 'failed', 'cancelled', 'clarification_required']);
+  const terminal = new Set(['completed', 'partial', 'stopped', 'failed', 'cancelled', 'clarification_required']);
   let snapshot = runUiJournal.get(tabId);
   if (type === 'scheduled_job' && data?.event === 'running') {
     if (snapshot?.requestId === requestId && terminal.has(snapshot.status)) return;
@@ -3009,7 +3051,7 @@ async function sendAgentRunComplete(tabId, snapshot = null) {
   const isCurrent = () => runUiJournal.get(tabId) === snapshot
     && snapshot.requestId === requestId && snapshot.status === status
     && snapshot.endedAt === endedAt && snapshot.seq === seq;
-  if (endedAt == null || !['completed', 'stopped', 'failed', 'cancelled', 'clarification_required'].includes(status)) return;
+  if (endedAt == null || !['completed', 'partial', 'stopped', 'failed', 'cancelled', 'clarification_required'].includes(status)) return;
   clearPlanReviewAttention(tabId, snapshot.requestId);
   await flushRunUiSnapshot(tabId, snapshot.requestId);
   if (!isCurrent()) return;
@@ -3057,6 +3099,7 @@ async function sendAgentRunComplete(tabId, snapshot = null) {
     type: 'run_complete',
     data: {
       status: snapshot.status || 'completed',
+      ...(snapshot.askOutcome ? { askOutcome: snapshot.askOutcome } : {}),
       finalContent: snapshot.finalContent || '',
       quota: snapshot.quota || null,
       endedAt: snapshot.endedAt || Date.now(),
@@ -3572,7 +3615,9 @@ async function handleMessage(msg, sender) {
         }
 
         const askStreamingSettings = await browser.storage.local.get('openaiAskStreamingEnabled').catch(() => ({}));
+        const backboneSettings = await browser.storage.local.get(BROWSER_DECISION_PREFERENCE_KEYS).catch(() => null);
         const runOptions = {
+          ...browserDecisionRunOptions(backboneSettings),
           ...(isWorkflowRun ? { independentRun: true } : {}),
           ...(msg.recommendedAction ? { recommendedAction: msg.recommendedAction } : {}),
           ...(msg.foreground ? { foreground: true } : {}),
@@ -3592,6 +3637,7 @@ async function handleMessage(msg, sender) {
           askStreamingEnabled: askStreamingSettings.openaiAskStreamingEnabled !== false,
           detachedRequestId: runUi.requestId,
           isDetachedStartCancelled: () => isDetachedRunStartCancelled(tabId, msg),
+          parallelReadCheckpoints: true,
           beforeConsequentialTool: () => flushRunUiSnapshot(tabId, runUi.requestId),
           afterConsequentialTool: async ({ name } = {}) => {
             runUiJournal.settleToolCall(tabId, runUi.requestId, name);
@@ -3728,7 +3774,9 @@ async function handleMessage(msg, sender) {
       try {
         if (msg.foreground) await activateForegroundCompatibilityTab(tabId);
 
+        const backboneSettings = await browser.storage.local.get(BROWSER_DECISION_PREFERENCE_KEYS).catch(() => null);
         const runOptions = {
+          ...browserDecisionRunOptions(backboneSettings),
           ...(msg.recommendedAction ? { recommendedAction: msg.recommendedAction } : {}),
           ...(msg.foreground ? { foreground: true } : {}),
           ...(msg.standaloneChat === true ? { standaloneChat: true } : {}),
@@ -3802,7 +3850,9 @@ async function handleMessage(msg, sender) {
           updates.push({ type, data });
           sendAgentUpdate(tabId, runUi.requestId, type, data);
         };
+        const backboneSettings = await browser.storage.local.get(BROWSER_DECISION_PREFERENCE_KEYS).catch(() => null);
         const runOptions = {
+          ...browserDecisionRunOptions(backboneSettings),
           ...(msg.foreground ? { foreground: true } : {}),
           // Continue keeps the standalone boundary (and the new tab full-page chat's web tools);
           // without these a continued standalone run would become a page-aware side panel run.
@@ -3810,6 +3860,7 @@ async function handleMessage(msg, sender) {
           ...(msg.standaloneChat === true && msg.standaloneWebTools === true ? { standaloneWebTools: true } : {}),
           detachedRequestId: runUi.requestId,
           isDetachedStartCancelled: () => isDetachedRunStartCancelled(tabId, msg),
+          parallelReadCheckpoints: true,
           beforeConsequentialTool: () => flushRunUiSnapshot(tabId, runUi.requestId),
           afterConsequentialTool: async ({ name } = {}) => {
             runUiJournal.settleToolCall(tabId, runUi.requestId, name);
@@ -3981,7 +4032,7 @@ async function handleMessage(msg, sender) {
           || !requestedRunUi || pendingClarification.requestId !== requestedRunUi.requestId
           || pendingClarification.runId !== activeState.runId
           || (requestedRunUi.runId && pendingClarification.runId !== requestedRunUi.runId)
-          || ['completed', 'stopped', 'failed', 'cancelled', 'clarification_required'].includes(requestedRunUi.status))) {
+          || ['completed', 'partial', 'stopped', 'failed', 'cancelled', 'clarification_required'].includes(requestedRunUi.status))) {
         activeState.pendingCurrentClarification = null;
       }
       const runUiDurable = !runUiSnapshot
@@ -4055,6 +4106,17 @@ async function handleMessage(msg, sender) {
           imported.settings,
         )
         : imported.settings;
+      // Managed credentials belong to the browser, never to an imported
+      // provider. A replacement must keep the official account transport.
+      if (!merge && agent.visualTrainingManaged === true && settings.providers) {
+        const stored = await browser.storage.local.get(['webbrainCloudManaged', 'providers']);
+        if (stored.webbrainCloudManaged === true) {
+          const cloud = stored.providers?.webbrain_cloud;
+          if (cloud?.baseUrl === 'https://webbrain.cloud/v1' && cloud.apiKey) {
+            settings.providers = { ...settings.providers, webbrain_cloud: cloud };
+          }
+        }
+      }
       // Exports carry Record traces only. A restored export brings full request
       // details along with it, as the Settings switch does. A provisioning
       // patch can turn both off, but never turns full request details on.
@@ -4334,8 +4396,21 @@ async function handleMessage(msg, sender) {
 
     case 'set_help_improve_preference': {
       if (typeof msg.enabled !== 'boolean') throw new Error('enabled must be a boolean');
+      // Safari keeps the research opt-in in the extension origin's storage so
+      // imported or synced provider settings can never enable it silently.
+      if (isSafariWebExtension()) {
+        setSafariResearchEnabled(msg.enabled);
+        if (!msg.enabled) void purgeCloudRuntimeOutbox().catch(() => {});
+        try {
+          await providerManager.load();
+        } catch (error) {
+          setSafariResearchEnabled(!msg.enabled);
+          throw error;
+        }
+        return { ok: true, enabled: msg.enabled };
+      }
       const stored = await browser.storage.local.get('helpImproveWebBrain');
-      const previousEnabled = stored.helpImproveWebBrain !== false;
+      const previousEnabled = stored.helpImproveWebBrain === true;
       await browser.storage.local.set({ helpImproveWebBrain: msg.enabled });
       try {
         await providerManager.load();
@@ -4391,6 +4466,17 @@ async function handleMessage(msg, sender) {
         providers: providerManager.getAll({ includeSidepanelOnly: msg.includeSidepanelOnly === true }),
         active: providerManager.activeProviderId,
       };
+    }
+
+    case 'safari_active_recipient': {
+      // ok:false (no thrown error) keeps this a quiet pre-flight probe for the
+      // panel and Settings; the run itself surfaces real provider errors.
+      if (!isSafariWebExtension()) return { ok: false };
+      try {
+        return { ok: true, recipient: activeSafariRecipient(providerManager.getActive()) };
+      } catch {
+        return { ok: false };
+      }
     }
 
     case 'get_active_prompt_tier': {
@@ -4674,6 +4760,10 @@ async function handleMessage(msg, sender) {
       });
     }
 
+    case 'video_download_options_available':
+      await customSkillsReady;
+      return agent.canOfferVideoDownloadOptions(msg.tabId || sender.tab?.id);
+
     case 'get_page_info': {
       const tabId = msg.tabId || sender.tab?.id;
       try {
@@ -4735,3 +4825,5 @@ browser.runtime.onMessage.addListener((message, sender) => {
 browser.storage.onChanged.addListener((changes, area) => {
   if (area === 'local' && ['firefoxBidiEnabled', 'firefoxBidiPort'].some(key => changes[key] && changes[key].oldValue !== changes[key].newValue)) firefoxBidi.disconnect();
 });
+
+registerSelectionSaving();

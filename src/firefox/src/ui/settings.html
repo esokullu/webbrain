@@ -9,6 +9,7 @@
        inline scripts without an explicit unsafe-inline. -->
   <script src="theme-bootstrap.js"></script>
   <link rel="stylesheet" href="settings.css">
+  <link rel="stylesheet" href="feedback-consent.css">
   <link rel="stylesheet" href="apocalypse-comm.css">
   <link rel="stylesheet" href="download-tracker.css">
 </head>
@@ -61,6 +62,7 @@
   <section class="tab-panel active" data-panel="display" data-search>
     <h2 class="search-panel-heading"><button type="button" class="search-panel-link" data-search-tab="display" data-i18n="st.tab.display"></button></h2>
     <div id="display-settings" data-search-scope>
+      <div id="safari-capabilities" class="info-box" data-i18n="safari.capabilities" hidden></div>
       <div class="setting-row">
         <div class="setting-info">
           <div class="setting-label" data-i18n="st.display.theme.label"></div>
@@ -84,6 +86,7 @@
           <option value="scan" data-i18n="st.display.agent_indicator.scan"></option>
           <option value="gears" data-i18n="st.display.agent_indicator.gears"></option>
           <option value="classic" data-i18n="st.display.agent_indicator.classic"></option>
+          <option value="off" data-i18n="st.display.agent_indicator.off"></option>
         </select>
       </div>
       <div class="setting-row">
@@ -125,6 +128,7 @@
           <option value="thorough" data-i18n="st.presets.supervision.thorough"></option>
           <option value="balanced" selected data-i18n="st.presets.supervision.balanced"></option>
           <option value="fast" data-i18n="st.presets.supervision.fast"></option>
+          <option value="unsupervised" data-i18n="st.presets.supervision.unsupervised"></option>
           <option value="custom" data-i18n="st.presets.custom" hidden disabled></option>
         </select>
       </div>
@@ -166,6 +170,21 @@
           <span class="toggle-slider"></span>
         </label>
       </div>
+      <!-- @firefox-only:start -->
+      <!-- Firefox cannot hand a tab back to its own new tab page, so the takeover is
+           not switchable here; the control is shown disabled and links to the switch
+           in Firefox's own settings (about:preferences is openable from extension pages). -->
+      <div class="setting-row">
+        <div class="setting-info">
+          <div class="setting-label" data-i18n="st.display.newtab_firefox.label"></div>
+          <div class="setting-desc" data-i18n-html="st.display.newtab_firefox.desc_html"></div>
+        </div>
+        <label class="toggle">
+          <input type="checkbox" id="toggle-newtab-firefox" checked disabled>
+          <span class="toggle-slider"></span>
+        </label>
+      </div>
+      <!-- @firefox-only:end -->
     </div>
   </section>
 
@@ -276,9 +295,11 @@
         <div class="field">
           <label for="image-gen-provider" data-i18n="st.imagegen.provider"></label>
           <select id="image-gen-provider">
-            <option value="fal">fal.ai</option>
+            <option value="fal">Fal (fal.ai or openfal)</option>
             <option value="openrouter">OpenRouter</option>
             <option value="comfyrouter">Comfy Router</option>
+            <option value="yir">Yir</option>
+            <option value="atlascloud">Atlas Cloud</option>
             <option value="comfyui" data-i18n="st.imagegen.local_provider">ComfyUI (localhost)</option>
           </select>
         </div>
@@ -298,13 +319,21 @@
           <label for="image-gen-video-model" data-i18n="st.imagegen.video_model"></label>
           <input type="text" id="image-gen-video-model" placeholder="xai/grok-imagine-video/v1.5/lite/text-to-video">
         </div>
+        <div class="field" id="image-gen-video-resolution-field">
+          <label for="image-gen-video-resolution" data-i18n="st.imagegen.video_resolution"></label>
+          <select id="image-gen-video-resolution">
+            <option value="480p">480p</option>
+            <option value="720p">720p</option>
+          </select>
+          <div style="font-size:12px;color:var(--text2);margin-top:4px;line-height:1.5;" data-i18n="st.imagegen.video_resolution_hint"></div>
+        </div>
         <div class="field" id="image-gen-video-parameters-field" hidden>
           <label for="image-gen-video-parameters" data-i18n="st.imagegen.video_parameters"></label>
           <textarea id="image-gen-video-parameters" rows="4" spellcheck="false" placeholder='{"prompt":"{{prompt}}","duration":8}'></textarea>
         </div>
         <div class="field" id="image-gen-url-field" hidden>
           <label for="image-gen-base-url" data-i18n="st.provider.field.api_base_url"></label>
-          <input type="url" id="image-gen-base-url" placeholder="http://127.0.0.1:8188">
+          <input type="url" id="image-gen-base-url" placeholder="https://queue.fal.run">
         </div>
         <div class="field" id="image-gen-workflow-field" hidden>
           <label for="image-gen-workflow" data-i18n="st.imagegen.workflow"></label>
@@ -1060,10 +1089,62 @@
           </label>
         </div>
         <div class="cb-presets" id="cb-presets" role="group" data-i18n-aria-label="st.cb.preset_label">
-          <button class="cb-preset-pill" type="button" data-cb-preset="ws://127.0.0.1:17373/extension" data-i18n="st.cb.preset_cloud" data-i18n-title="st.cb.preset_cloud_hint" aria-pressed="false">Cloud</button>
-          <button class="cb-preset-pill" type="button" data-cb-preset="ws://127.0.0.1:17374/extension" data-i18n="st.cb.preset_mcp" data-i18n-title="st.cb.preset_mcp_hint" aria-pressed="false">MCP</button>
-          <button class="cb-preset-pill" type="button" data-cb-preset="ws://127.0.0.1:17375/extension" data-i18n="st.cb.preset_lmstudio" data-i18n-title="st.cb.preset_lmstudio_hint" aria-pressed="false">LM Studio</button>
-          <button class="cb-preset-pill" type="button" id="cb-preset-custom" data-i18n="st.cb.preset_custom" data-i18n-title="st.cb.preset_custom_hint" aria-pressed="false">Custom</button>
+          <button class="cb-preset-pill" type="button" data-cb-client="cloud" data-cb-preset="ws://127.0.0.1:17373/extension" data-i18n="st.cb.preset_cloud" data-i18n-title="st.cb.preset_cloud_hint" aria-pressed="false">Cloud</button>
+          <button class="cb-preset-pill" type="button" data-cb-client="mcp" data-cb-preset="ws://127.0.0.1:17374/extension" data-i18n="st.cb.preset_mcp" data-i18n-title="st.cb.preset_mcp_hint" aria-pressed="false">MCP</button>
+          <button class="cb-preset-pill" type="button" data-cb-client="lmstudio" data-cb-preset="ws://127.0.0.1:17375/extension" data-i18n="st.cb.preset_lmstudio" data-i18n-title="st.cb.preset_lmstudio_hint" aria-pressed="false">LM Studio</button>
+          <button class="cb-preset-pill" type="button" data-cb-client="opencode" data-cb-preset="ws://127.0.0.1:17374/extension" aria-pressed="false">OpenCode</button>
+          <button class="cb-preset-pill" type="button" data-cb-client="deepseek-harness" data-cb-preset="ws://127.0.0.1:17374/extension" aria-pressed="false">DeepSeek Harness</button>
+          <button class="cb-preset-pill" type="button" data-cb-client="claude-code" data-cb-preset="ws://127.0.0.1:17374/extension" aria-pressed="false">Claude Code</button>
+          <button class="cb-preset-pill" type="button" data-cb-client="cursor" data-cb-preset="ws://127.0.0.1:17374/extension" aria-pressed="false">Cursor</button>
+          <button class="cb-preset-pill" type="button" data-cb-client="custom" id="cb-preset-custom" data-i18n="st.cb.preset_custom" data-i18n-title="st.cb.preset_custom_hint" aria-pressed="false">Custom</button>
+        </div>
+        <div class="info-box cb-setup" id="cb-setup">
+          <p hidden data-cb-guide="mcp opencode claude-code cursor"><a href="https://nodejs.org/en/download" target="_blank" rel="noopener noreferrer">Node.js 20+ · npm</a></p>
+          <p hidden data-cb-guide="deepseek-harness"><a href="https://nodejs.org/en/download" target="_blank" rel="noopener noreferrer">Node.js 24.9+ · npm</a></p>
+          <ol>
+            <li hidden data-cb-guide="cloud" data-i18n-html="st.cb.howto_html"></li>
+            <li hidden data-cb-guide="custom" data-i18n="st.cb.setup_custom"></li>
+            <li hidden data-cb-guide="mcp">
+              <span data-i18n="st.cb.setup_mcp"></span>
+              <div class="cb-snippet"><code dir="ltr">npx -y @webbrain/mcp-server@0.1.2</code><button type="button" class="btn-secondary" data-i18n="sp.copy"></button></div>
+            </li>
+            <li hidden data-cb-guide="opencode">
+              <span data-i18n="st.cb.setup_opencode"></span>
+              <div class="cb-snippet"><code dir="ltr">opencode mcp add webbrain -- npx -y @webbrain/mcp-server@0.1.2</code><button type="button" class="btn-secondary" data-i18n="sp.copy"></button></div>
+            </li>
+            <li hidden data-cb-guide="deepseek-harness">
+              <span data-i18n="st.cb.setup_harness"></span>
+              <div class="cb-snippet"><code dir="ltr">@webbrain/dsh-local@0.1.0</code><button type="button" class="btn-secondary" data-i18n="sp.copy"></button></div>
+            </li>
+            <li hidden data-cb-guide="claude-code">
+              <span data-i18n="st.cb.setup_claude"></span>
+              <div class="cb-snippet"><code dir="ltr">claude mcp add --transport stdio webbrain -- npx -y @webbrain/mcp-server@0.1.2</code><button type="button" class="btn-secondary" data-i18n="sp.copy"></button></div>
+            </li>
+            <li hidden data-cb-guide="cursor">
+              <span data-i18n="st.cb.setup_cursor"></span>
+              <div class="cb-snippet"><code dir="ltr">{
+  "mcpServers": {
+    "webbrain": {
+      "type": "stdio",
+      "command": "npx",
+      "args": ["-y", "@webbrain/mcp-server@0.1.2"]
+    }
+  }
+}</code><button type="button" class="btn-secondary" data-i18n="sp.copy"></button></div>
+            </li>
+            <li hidden data-cb-guide="lmstudio">
+              <span data-i18n="st.cb.setup_lmstudio"></span>
+              <a href="https://lmstudio.ai/webbrain/web-tools" target="_blank" rel="noopener noreferrer">WebBrain Web Tools</a>
+            </li>
+            <li hidden data-cb-guide="mcp opencode deepseek-harness claude-code cursor lmstudio">
+              <span data-i18n="st.cb.setup_pair"></span>
+              <div class="cb-snippet"><code dir="ltr">npx -y @webbrain/mcp-server@0.1.2 pairing-key</code><button type="button" class="btn-secondary" data-i18n="sp.copy"></button></div>
+            </li>
+            <li hidden data-cb-guide="mcp opencode cursor claude-code" data-i18n="st.cb.setup_verify" data-i18n-params='{"tool":"webbrain_connection"}'></li>
+            <li hidden data-cb-guide="deepseek-harness" data-i18n="st.cb.setup_verify" data-i18n-params='{"tool":"mcp__webbrain__webbrain_connection"}'></li>
+            <li hidden data-cb-guide="lmstudio" data-i18n="st.cb.setup_verify" data-i18n-params='{"tool":"browser_status"}'></li>
+          </ol>
+          <p hidden data-cb-guide="mcp opencode deepseek-harness claude-code cursor" data-i18n="st.cb.setup_port"></p>
         </div>
         <label class="cloud-bridge-url-field" for="cb-url" style="margin-top:12px;">
           <span class="cloud-bridge-url-label" data-i18n="st.cb.url"></span>
@@ -1096,12 +1177,11 @@
           <span class="cloud-bridge-status-dot" aria-hidden="true"></span>
           <span id="cb-status-text" data-i18n="st.cb.status_disabled"></span>
         </div>
-        <div class="info-box" style="margin-top:16px;" data-i18n-html="st.cb.howto_html"></div>
       </div>
       <div class="provider-card" id="firefox-bidi-card">
         <h3 data-i18n="st.bidi.title">Firefox trusted automation (experimental)</h3>
         <p data-i18n="st.bidi.desc">Use a local companion for browser dialogs, trusted clicks and typing, and file uploads. Requires Node.js 22+ and Firefox started with remote automation enabled.</p>
-        <p data-i18n-html="st.bidi.setup_html">Install the companion using <code>node firefox-companion/install.mjs</code> from the WebBrain checkout. Restart Firefox with <code>--remote-debugging-port 9222</code>. Keep the connection on this computer.</p>
+        <p data-i18n-html="st.bidi.setup_html">Install the companion using <code>node src/firefox-companion/install.mjs</code> from the WebBrain checkout. Restart Firefox with <code>--remote-debugging-port 9222</code>. Keep the connection on this computer.</p>
         <label><input type="checkbox" id="firefox-bidi-enabled"> <span data-i18n="st.bidi.enable">Use trusted Firefox automation</span></label>
         <div class="field"><label for="firefox-bidi-port" data-i18n="st.bidi.port">Local Firefox port</label><input id="firefox-bidi-port" type="number" min="1024" max="65535" value="9222"></div>
         <button type="button" id="firefox-bidi-connect" class="btn-secondary" data-i18n="st.bidi.test">Test connection</button>
@@ -1304,13 +1384,14 @@
         </label>
       </div>
       <h3 class="settings-group-heading" id="adv-group-privacy" tabindex="-1" data-i18n="st.advanced.group.privacy"></h3>
+      <div id="safari-ai-consent-settings" hidden></div>
       <div class="setting-row">
         <div class="setting-info">
           <div class="setting-label" data-i18n="st.display.help_improve.label"></div>
           <div class="setting-desc" data-i18n-html="st.display.help_improve.desc_html"></div>
         </div>
         <label class="toggle">
-          <input type="checkbox" id="toggle-help-improve" checked>
+          <input type="checkbox" id="toggle-help-improve">
           <span class="toggle-slider"></span>
         </label>
       </div>

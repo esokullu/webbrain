@@ -4,20 +4,19 @@ WebBrain can show a Mue-derived new tab page with a single WebBrain box. On Chro
 Chromium it is opt-in (Firefox: see below): the last step of onboarding has a "Use WebBrain
 as my new tab page" checkbox, ticked by default, next to "Help Improve WebBrain", and
 Settings → General has the same switch (`newTabEnabled` in extension storage). Source:
-`newtab/`. Built output: `src/{chrome,firefox}/newtab/` (committed). Build with `npm run build:newtab`.
+`src/newtab/`. Built output: `src/{chrome,firefox}/newtab/` (committed). Build with `npm run build:newtab`.
 
 ## Opt-in
 
 An extension cannot switch `chrome_url_overrides.newtab` on and off while it runs: the
 manifest declares it for as long as the extension is installed. So the page is always what
-the browser opens for a new tab, and its first script (`newtab/src/lib/gate.js`) decides,
+the browser opens for a new tab, and its first script (`src/newtab/src/lib/gate.js`) decides,
 before the app, Mue's stylesheet or any data is loaded, whether to show it:
 
 - `newTabEnabled === true`: the page loads as described below.
 - anything else (never asked, unticked, an older profile that never saw the onboarding step):
   the tab is sent to the browser's own new tab page. `chrome://newtab` is this very override, so
-  that is `chrome://new-tab-page/` on Chrome and other Chromium browsers, and
-  `chrome-search://local-ntp/local-ntp.html` on Microsoft Edge (which does not serve the former).
+  that is `chrome://new-tab-page/` on Chrome and other Chromium browsers.
 - if anything fails (no extension APIs, unreadable storage, the redirect is refused) the page
   is shown, so the user never gets a blank tab.
 
@@ -27,32 +26,45 @@ override applies whether or not a user opted in. The address bar may not hold fo
 opted-out tab for the instant before the redirect lands.
 
 Checked: Chromium 141 with the real extension loaded (unset / off → `chrome://new-tab-page/`,
-on → the WebBrain page). **Not checked:** Edge's `chrome-search://local-ntp/...` target (taken
-from a report in the Chromium Extensions group) and other Chromium browsers (Brave, Opera,
-Vivaldi may show a different default page).
+on → the WebBrain page). Other Chromium browsers (Brave, Opera, Vivaldi may show a different
+default page).
+
+### Microsoft Edge: always on, changed in Edge's settings
+
+Edge cannot be handed back to its own new tab page from inside the extension. It does not serve
+`chrome://new-tab-page/`; its `chrome-search://local-ntp/local-ntp.html` page is a privileged
+scheme that Edge refuses to navigate to ("This page has been blocked by Microsoft Edge",
+`ERR_BLOCKED_BY_CLIENT` — see the Microsoft Q&A report), and `edge://newtab/` is exactly the URL
+this override replaces, so navigating there re-triggers the override in a loop. So the gate never
+redirects on Edge and the new tab page is always shown there; Edge users change it in Edge's own
+settings (`edge://settings/startHome` → Start, home, and new tabs). This is the same shape as
+Firefox below.
 
 ### Firefox: always on, changed in Firefox's settings
 
 Firefox cannot hand a tab to its own new tab page: on Firefox 141 `tabs.update` rejects both
 `about:home` and `about:newtab` ("Illegal URL"), and navigating there from the page (location,
 meta refresh, a link) is denied. So the opt-in cannot work inside the extension: on Firefox the
-gate never redirects, the new tab page is always shown, and the side panel and Settings have no
-switch for it. Firefox's own settings (Home → New windows and tabs) are where a user switches
-back to Firefox's page.
+gate never redirects and the new tab page is always shown. Settings → General shows the switch
+as always on and disabled — no Firefox UI code reads or writes `newTabEnabled` — and links to
+the control that does work, Firefox's own settings (`about:preferences#home`, Home → New
+windows and tabs). The last onboarding step carries a note (`ob.newtab_firefox.note`) pointing
+there, so the takeover is never a surprise.
 
 ### Settings snapshots
 
 `/export --config` includes `newTabEnabled` (`false` when it was never set), and `/import`
 restores it. A snapshot without the key leaves the switch alone on `/import`; with
-`/import --replace` it turns the switch off. Firefox has no switch and never reads the key, but
-its export and import carry it too, so both builds keep one schema and a Chrome snapshot passes
-through Firefox unchanged.
+`/import --replace` it turns the switch off. Firefox's switch is display-only and never reads
+or writes the key, but its export and import carry it too, so both builds keep one schema and
+a Chrome snapshot passes through Firefox unchanged.
 
 Because an unset switch exports as `false`, a snapshot made in Firefox (which never sets the
 key itself) or in a Chrome profile that never turned the new tab on turns the WebBrain new tab
 off when it is imported into Chrome or Murshid. In Murshid that replaces its first-run default
-(`murshid.defaults` in `murshid/app/crx/bridge.js` switches the new tab on), and new tabs then
-show `murshid://newtab`. Settings → General turns it back on.
+(`murshid.defaults` in `apps/murshid/app/crx/bridge.js` switches the new tab on), and new tabs then
+show `murshid://newtab`. Settings → General turns it back on. Murshid's command bar (`⌘T` in Arc
+mode, or `@` / `?` / `/ask` / `/act` in the address bar) uses the same `wbNewtabHandoff:<tabId>` record.
 
 ## The box
 
@@ -86,7 +98,7 @@ The full-page chat is a centred column (up to 880 px; a narrower window is all c
 background the new tab was showing, so asking feels like the new tab opening up rather than a jump
 to another page. Right before navigating, the new tab writes a description of that background to
 its own tab's `sessionStorage` (`wbTabChatBackdrop`, see
-`newtab/src/features/background/api/chatBackdrop.js`). Both pages are on the extension's origin and
+`src/newtab/src/features/background/api/chatBackdrop.js`). Both pages are on the extension's origin and
 `sessionStorage` is per tab, so the chat finds it on its first paint, keeps it across reloads, and
 no other tab sees it. `src/ui/tab-chat-backdrop.js` (identical in both extensions, a classic script
 in the page's `<head>` like the theme bootstrap) reads and checks it before first paint:
@@ -186,7 +198,7 @@ bulletin (`src/*/src/ui/apocalypse-comm.js`), which reads its own file.
   hash of its markup); a different bulletin shows again.
 - It is shown whether or not the box itself is turned on, and only when the page is shown
   at all (the gate above runs first).
-- **Dev server.** `npm --prefix newtab run dev` serves `web/newtab-comm.html` and
+- **Dev server.** `npm --prefix src/newtab run dev` serves `web/newtab-comm.html` and
   `web/newtab-comm-placeholder.html` for the check (`vite.config.mjs`); otherwise Vite would
   answer with the page itself and its `<noscript>` text would show as a bulletin.
 
@@ -196,8 +208,8 @@ While no bulletin is shown, a card under the box invites the user to install
 [WebBrain Companion](https://www.webbrain.one/companion/), the tray app that serves their Claude,
 ChatGPT, Google, Grok and Kimi subscriptions to WebBrain on `127.0.0.1:8327`. It is its own card,
 up to 1100 px wide, not the bulletin's frame: the marks of Claude Max, ChatGPT Pro, Google AI Pro,
-SuperGrok and Kimi (Lobe Icons copies in `newtab/src/assets/providers/`), the text, and a button.
-Source: `newtab/src/features/companion/`, shown from `newtab/src/features/bulletin/Bulletin.jsx`.
+SuperGrok and Kimi (Lobe Icons copies in `src/newtab/src/assets/providers/`), the text, and a button.
+Source: `src/newtab/src/features/companion/`, shown from `src/newtab/src/features/bulletin/Bulletin.jsx`.
 
 - **When it shows.** Only after the bulletin check found nothing to show (an empty file, an
   unreachable one, or a bulletin dismissed earlier). A bulletin dismissed on the page itself

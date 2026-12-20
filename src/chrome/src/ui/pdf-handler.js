@@ -1,4 +1,6 @@
 import { normalizePdfOcrResult, renderPdfOcrTextLayer } from '../agent/pdf-ocr.js';
+import { registerPdfReader } from './pdf-reader-actions.js';
+import { createPdfJumps } from './pdf-reference-jumps.js';
 import { readPdfResponseBytes } from '../agent/pdf-stream.js';
 import { trackViewerWindow } from './pdf-viewer-window.js';
 
@@ -7,12 +9,15 @@ const elements = Object.fromEntries([
   'pdf-title', 'pdf-stage', 'pdf-status', 'pdf-pages', 'previous-page', 'page-number',
   'page-count', 'next-page', 'zoom-out', 'fit-width', 'zoom-in', 'rotate-page',
   'search-form', 'document-search', 'search-submit', 'download-pdf', 'print-pdf', 'ocr-page', 'cancel-ocr-page',
+  'native-viewer', 'disable-pdf-viewer',
 ].map(id => [id, document.getElementById(id)]));
 
 const MIN_SCALE = .5;
 const MAX_SCALE = 3;
 const SCALE_STEP = .15;
 const PDF_VIEWER_ENABLED_KEY = 'pdfViewerEnabled';
+const PDF_NATIVE_BYPASS_KEY_PREFIX = 'pdfNativeBypassTab:';
+const PDF_NATIVE_BYPASS_TTL_MS = 30_000;
 const MAX_PDF_BYTES = 64 * 1024 * 1024;
 const MAX_PDF_PAGES = 500;
 // Render every page upfront only for small documents. Larger documents get
@@ -25,6 +30,7 @@ const WINDOW_RENDER_DEBOUNCE_MS = 120;
 const state = {
   pdf: null,
   pdfjs: null,
+  jumps: null,
   streamInfo: null,
   currentPage: 1,
   requestedPage: 1,
@@ -54,6 +60,29 @@ function setStatus(message, kind = '') {
   elements['pdf-status'].dataset.kind = kind;
 }
 
+async function markNativeBypassForTab(tabId) {
+  if (!Number.isInteger(tabId) || tabId < 0) return;
+  try {
+    await api?.storage?.local?.set?.({ [`${PDF_NATIVE_BYPASS_KEY_PREFIX}${tabId}`]: Date.now() });
+  } catch {
+    // Best-effort per-tab bypass marker before navigating back to the PDF URL.
+  }
+}
+
+async function consumeNativeBypassForTab(tabId) {
+  if (!Number.isInteger(tabId) || tabId < 0) return false;
+  const key = `${PDF_NATIVE_BYPASS_KEY_PREFIX}${tabId}`;
+  try {
+    const stored = await api?.storage?.local?.get?.(key);
+    const timestamp = Number(stored?.[key]);
+    if (!Number.isFinite(timestamp)) return false;
+    await api?.storage?.local?.remove?.(key);
+    return Date.now() - timestamp <= PDF_NATIVE_BYPASS_TTL_MS;
+  } catch {
+    return false;
+  }
+}
+
 async function fallbackToNative(message = '') {
   if (message) setStatus(message, 'error');
   try {
@@ -62,7 +91,15 @@ async function fallbackToNative(message = '') {
     const tabIdValue = params.get('tabId');
     const tabId = tabIdValue == null ? NaN : Number(tabIdValue);
     if (['http:', 'https:'].includes(url.protocol) && Number.isInteger(tabId) && tabId >= 0) {
-      await api?.tabs?.update?.(tabId, { url: url.href });
+      let targetTabId = tabId;
+      try {
+        const currentTab = await api?.tabs?.getCurrent?.();
+        if (Number.isInteger(currentTab?.id) && currentTab.id >= 0) {
+          targetTabId = currentTab.id;
+        }
+      } catch {}
+      await markNativeBypassForTab(targetTabId);
+      await api?.tabs?.update?.(targetTabId, { url: url.href });
       return;
     }
   } catch {
@@ -75,6 +112,21 @@ async function fallbackToNative(message = '') {
   } catch {
     // Keep the actionable error visible if native fallback is unavailable.
   }
+}
+
+async function disablePdfViewerAndFallback() {
+  if (elements['disable-pdf-viewer']) elements['disable-pdf-viewer'].disabled = true;
+  try {
+    await api?.storage?.local?.set?.({ [PDF_VIEWER_ENABLED_KEY]: false });
+  } catch {
+    // Continue with runtime disable and fallback even if storage write fails.
+  }
+  try {
+    await api?.mimeHandler?.setMimeHandlerOptions?.('application/pdf', { enabled: false });
+  } catch {
+    // Background storage listener also reconciles mimeHandler options.
+  }
+  await fallbackToNative();
 }
 
 function clampScale(value) {
@@ -278,6 +330,10 @@ async function renderPage(pageNumber, sequence, windowSequence = null) {
     const rendered = renderPdfOcrTextLayer(textLayer, ocrLines, viewport.width, viewport.height);
     if (rendered) state.ocrTextLayerCount += 1;
   }
+  if (!state.printing) {
+    // A broken link annotation must not prevent reading the document.
+    void state.jumps.decorate(page, pageView, textLayer, viewport).catch(() => {});
+  }
   state.renderedPages.add(pageNumber);
   return pageView;
 }
@@ -440,11 +496,8 @@ function updateCurrentPageFromScroll() {
   });
 }
 
-async function ocrCurrentPage() {
-  const pageNumber = state.currentPage;
-  if (!state.pdf || !Number.isInteger(state.streamInfo?.tabId) || state.streamInfo.tabId < 0 || state.ocrInFlight) return;
-  // The current page should already be rendered by the visible window, but a
-  // fast scroll may have moved on before the debounced render ran. Ensure it.
+async function renderedPage(pageNumber) {
+  // A jump from the panel or a fast scroll can target a virtualized page.
   if (!state.renderedPages.has(pageNumber)) {
     clearTimeout(state.windowRenderTimer);
     state.windowRenderTimer = null;
@@ -452,7 +505,13 @@ async function ocrCurrentPage() {
     const rendered = await ensureWindowAround(pageNumber, state.renderSequence, windowSequence).catch(() => false);
     if (rendered) updatePageControls();
   }
-  const pageView = state.pageViews.get(pageNumber);
+  return state.renderedPages.has(pageNumber) ? state.pageViews.get(pageNumber) : null;
+}
+
+async function ocrCurrentPage() {
+  const pageNumber = state.currentPage;
+  if (!state.pdf || !Number.isInteger(state.streamInfo?.tabId) || state.streamInfo.tabId < 0 || state.ocrInFlight) return;
+  const pageView = await renderedPage(pageNumber);
   const canvas = pageView?.querySelector('.pdf-canvas');
   if (!pageView || !canvas) return;
   setStatus(`Capturing page ${pageNumber} for OCR…`);
@@ -646,6 +705,12 @@ elements['print-pdf'].addEventListener('click', () => {
 });
 elements['ocr-page'].addEventListener('click', () => ocrCurrentPage());
 elements['cancel-ocr-page'].addEventListener('click', () => cancelOcrRequest());
+elements['native-viewer']?.addEventListener('click', () => {
+  fallbackToNative();
+});
+elements['disable-pdf-viewer']?.addEventListener('click', () => {
+  disablePdfViewerAndFallback();
+});
 elements['pdf-stage'].addEventListener('scroll', updateCurrentPageFromScroll, { passive: true });
 globalThis.addEventListener('resize', () => {
   if (!state.pdf || !state.fitWidth || state.printing) return;
@@ -661,6 +726,36 @@ globalThis.addEventListener('keydown', event => {
   if (event.key === '+' || event.key === '=') elements['zoom-in'].click();
   if (event.key === '-') elements['zoom-out'].click();
 });
+
+// Expose explicit XMP fields to the selection menu. PDF.js lowercases tag
+// names. File creation and modification dates say nothing about publication.
+async function publishPdfCitationMetadata(pdf) {
+  try {
+    const { metadata } = await pdf.getMetadata();
+    if (!metadata) return;
+    const add = (name, value, maxLength) => {
+      if (typeof value !== 'string') return;
+      const content = value.slice(0, maxLength)
+        .replace(/[\x00-\x1f\x7f\u202a-\u202e\u2066-\u2069\s]+/g, ' ').trim();
+      if (!content) return;
+      const tag = document.createElement('meta');
+      tag.name = name;
+      tag.content = content;
+      document.head.append(tag);
+    };
+    add('citation_title', metadata.get('dc:title'), 512);
+    const creators = metadata.get('dc:creator');
+    for (const author of Array.isArray(creators) ? creators.slice(0, 20) : [creators]) {
+      add('citation_author', author, 128);
+    }
+    const date = metadata.get('prism:publicationdate') || metadata.get('dc:date');
+    if (typeof date === 'string' && date.length <= 64 && /^\d{4}(?:-\d{2}(?:-\d{2}(?:T[\d:.+Z-]+)?)?)?$/.test(date)) {
+      add('citation_publication_date', date, 64);
+    }
+  } catch {
+    // Missing or malformed metadata must not prevent PDF viewing.
+  }
+}
 
 async function initialize() {
   const explicitUrl = (() => {
@@ -689,6 +784,20 @@ async function initialize() {
   const streamInfo = explicitViewer
     ? { streamUrl: explicitUrl, tabId: explicitTabId, originalUrl: explicitUrl, embedded: false }
     : await api.mimeHandler.getStreamInfo();
+  if (!explicitViewer) {
+    if (await consumeNativeBypassForTab(streamInfo?.tabId)) {
+      await fallbackToNative();
+      return;
+    }
+    if (elements['disable-pdf-viewer']) elements['disable-pdf-viewer'].hidden = false;
+    api?.storage?.onChanged?.addListener?.((changes, areaName) => {
+      if (areaName !== 'local' || !changes?.[PDF_VIEWER_ENABLED_KEY]) return;
+      const nextValue = changes[PDF_VIEWER_ENABLED_KEY].newValue;
+      if (nextValue !== undefined && nextValue !== true) {
+        fallbackToNative();
+      }
+    });
+  }
   if (!streamInfo?.streamUrl || !Number.isInteger(streamInfo.tabId)) {
     throw new Error('No readable PDF stream was provided. Open an online PDF or use the explicit WebBrain PDF viewer link.');
   }
@@ -724,8 +833,16 @@ async function initialize() {
   if (state.pdf.numPages > MAX_PDF_PAGES) {
     throw new Error(`This PDF has more than ${MAX_PDF_PAGES} pages, so Chrome's native viewer will be used.`);
   }
+  void publishPdfCitationMetadata(state.pdf);
+  state.jumps = createPdfJumps({
+    pdf: state.pdf, stage: elements['pdf-stage'], back: document.getElementById('pdf-jump-back'),
+    renderedPage, scrollToPage, setStatus,
+  });
   enableViewerControls();
   await renderAllPages();
+  // An explicit viewer's query string is not proof of the owning tab.
+  if (explicitViewer && (await api.tabs.getCurrent().catch(() => null))?.id !== streamInfo.tabId) return;
+  registerPdfReader({ api, streamInfo, pdf: state.pdf, pageText, renderedPage, scrollToPage });
 }
 
 initialize().catch(error => {

@@ -7,7 +7,7 @@
   <meta name="description" content="WebBrain को EasyCLIProxyAPI के लोकल OpenAI-कम्पैटिबल एंडपॉइंट से कनेक्ट करें, और एग्ज़िक्यूटेबल, OAuth, अकाउंट व नेटवर्क जोखिम की सीमाओं को समझें।">
   <link rel="canonical" href="https://webbrain.one/docs/hi/easy-cli-proxy/"><link rel="alternate" hreflang="en" href="https://webbrain.one/docs/easy-cli-proxy/"><link rel="alternate" hreflang="hi" href="https://webbrain.one/docs/hi/easy-cli-proxy/"><link rel="alternate" hreflang="zh" href="https://webbrain.one/docs/zh/easy-cli-proxy/"><link rel="alternate" hreflang="ar" href="https://webbrain.one/docs/ar/easy-cli-proxy/"><link rel="alternate" hreflang="nl" href="https://webbrain.one/docs/nl/easy-cli-proxy/"><link rel="alternate" hreflang="tl" href="https://webbrain.one/docs/tl/easy-cli-proxy/"><link rel="alternate" hreflang="fr" href="https://webbrain.one/docs/fr/easy-cli-proxy/"><link rel="alternate" hreflang="de" href="https://webbrain.one/docs/de/easy-cli-proxy/"><link rel="alternate" hreflang="id" href="https://webbrain.one/docs/id/easy-cli-proxy/"><link rel="alternate" hreflang="es" href="https://webbrain.one/docs/es/easy-cli-proxy/"><link rel="alternate" hreflang="tr" href="https://webbrain.one/docs/tr/easy-cli-proxy/"><link rel="alternate" hreflang="x-default" href="https://webbrain.one/docs/easy-cli-proxy/"><link rel="icon" href="/favicon.png">
   <script>try{document.documentElement.dataset.theme=localStorage.getItem('webbrain-theme')||'dark'}catch(_){}</script>
-  <link rel="stylesheet" href="/docs/assets/docs.css?v=20261107">
+  <link rel="stylesheet" href="/docs/assets/docs.css?v=20261213">
   <!-- Plausible analytics: start -->
   <!-- Privacy-friendly analytics by Plausible -->
   <script async src="https://157.230.3.9.sslip.io/js/pa-omp0F7DsOXM4sGKR50l7S.js"></script>
@@ -47,6 +47,35 @@
     .wb-footer-copy { margin: 0; }
     .wb-footer-copy a { color: var(--wb-footer-text); font-weight: 650; text-decoration: none; }
     .wb-footer-links { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 18px; }
+    /* "Use cases" drop-up: a footer link that opens the list of use-case pages. */
+    .wb-footer-usecases { position: relative; }
+    .wb-footer-usecases > summary {
+      list-style: none; cursor: pointer; color: var(--wb-footer-dim); font-weight: 600;
+      display: inline-flex; align-items: center; gap: 6px;
+    }
+    .wb-footer-usecases > summary::-webkit-details-marker { display: none; }
+    .wb-footer-usecases > summary:hover { color: var(--wb-footer-text); }
+    .wb-footer-usecases-caret { font-size: 10px; opacity: 0.7; }
+    .wb-footer-usecases[open] .wb-footer-usecases-caret { transform: rotate(180deg); }
+    .wb-footer-usecases-list {
+      position: absolute; bottom: calc(100% + 8px); inset-inline-start: 0; z-index: 20;
+      display: grid; width: 324px; max-height: 60vh; overflow-y: auto;
+      padding: 6px; border: 1px solid var(--wb-footer-line); border-radius: 12px;
+      background: var(--wb-footer-bg, var(--bg-card, #111827)); box-shadow: 0 10px 30px rgba(0,0,0,0.28);
+    }
+    /* Pages that define neither --wb-footer-bg nor --bg-card (e.g. the light
+       Desktop chooser) still need a light drop-up behind light-mode text. */
+    :root[data-theme="light"] .wb-footer-usecases-list {
+      background: var(--wb-footer-bg, var(--bg-card, #ffffff));
+    }
+    .wb-footer .wb-footer-usecases-list a {
+      padding: 7px 10px; border-radius: 7px; color: var(--wb-footer-text); font-size: 13px;
+    }
+    .wb-footer-usecases-list a:hover { background: var(--wb-footer-line); }
+    @media (max-width: 640px) {
+      .wb-footer-usecases[open] { flex-basis: 100%; }
+      .wb-footer-usecases-list { position: static; margin-top: 8px; width: auto; }
+    }
     .wb-footer-social { display: flex; align-items: center; gap: 8px; }
     .wb-footer-links a { color: var(--wb-footer-dim); font-weight: 600; text-decoration: none; }
     .wb-footer a:hover { color: var(--wb-footer-text); text-decoration: none; }
@@ -67,7 +96,7 @@
   <a class="skip-link" href="#main">मुख्य सामग्री पर जाएँ</a>
   <header class="site-header"><div class="header-inner"><a class="brand" href="/"><img src="/logo-github.png" alt=""><span>WebBrain</span><span class="brand-docs">यूज़र गाइड</span></a><nav class="top-nav" aria-label="प्राथमिक नेविगेशन"><a href="/">होम</a><a href="/docs/hi/" aria-current="page">डॉक्यूमेंटेशन</a><a href="/blog/">ब्लॉग</a><a href="https://github.com/webbrain-one/webbrain">GitHub</a></nav><div class="header-tools"><label class="lang-switch"><select data-docs-language aria-label="भाषा बदलें"><option value="/docs/easy-cli-proxy/">English</option><option value="/docs/hi/easy-cli-proxy/" selected>हिन्दी</option><option value="/docs/zh/easy-cli-proxy/">中文</option><option value="/docs/ar/easy-cli-proxy/">العربية</option><option value="/docs/nl/easy-cli-proxy/">Nederlands</option><option value="/docs/tl/easy-cli-proxy/">Filipino</option><option value="/docs/fr/easy-cli-proxy/">Français</option><option value="/docs/de/easy-cli-proxy/">Deutsch</option><option value="/docs/id/easy-cli-proxy/">Bahasa Indonesia</option><option value="/docs/es/easy-cli-proxy/">Español</option><option value="/docs/tr/easy-cli-proxy/">Türkçe</option></select></label><button class="icon-button" type="button" data-theme-toggle aria-label="थीम बदलें">☀</button><button class="sidebar-toggle" type="button" data-sidebar-toggle aria-expanded="false" aria-label="डॉक्यूमेंटेशन मेनू खोलें">☰</button></div></div></header>
   <div class="docs-shell">
-    <aside class="docs-sidebar" aria-label="डॉक्यूमेंटेशन अनुक्रमणिका"><div class="sidebar-group"><div class="sidebar-label">यहाँ से शुरू करें</div><nav><a href="/docs/hi/">अवलोकन</a><a href="/docs/hi/faq/">अक्सर पूछे जाने वाले प्रश्न</a></nav></div><div class="sidebar-group"><div class="sidebar-label">WebBrain का उपयोग</div><nav><a href="/docs/hi/settings/">सेटिंग्स की व्याख्या</a><a href="/docs/hi/providers/">प्रोवाइडर और मॉडल</a><a href="/companion/">WebBrain Companion</a><a href="/docs/hi/easy-cli-proxy/" aria-current="page">सब्सक्रिप्शन प्रॉक्सी</a><a href="/docs/hi/safety/">मोड, सुरक्षा और निजता</a><a href="/docs/hi/apocalypse-mode/">Apocalypse मोड</a><a href="/docs/hi/formats/">एक्सपोर्ट और वर्कफ़्लो</a><a href="/docs/hi/mcp/">MCP सर्वर</a><a href="/docs/hi/lm-studio/">LM Studio प्लगइन</a><a href="/docs/hi/ollama/">Ollama</a></nav></div><div class="sidebar-group"><div class="sidebar-label">डेवलपर्स</div><nav><a href="https://github.com/webbrain-one/webbrain/blob/main/docs/providers-and-models.md">प्रोवाइडर की आंतरिक कार्यप्रणाली ↗</a></nav></div><div class="sidebar-group"><div class="sidebar-label">कम्युनिटी</div><nav><a href="https://discord.gg/cgC325ssfw">Discord सहायता</a></nav></div></aside>
+    <aside class="docs-sidebar" aria-label="डॉक्यूमेंटेशन अनुक्रमणिका"><div class="sidebar-group"><div class="sidebar-label">यहाँ से शुरू करें</div><nav><a href="/docs/hi/">अवलोकन</a><a href="/docs/hi/faq/">अक्सर पूछे जाने वाले प्रश्न</a></nav></div><div class="sidebar-group"><div class="sidebar-label">WebBrain का उपयोग</div><nav><a href="/docs/hi/settings/">सेटिंग्स की व्याख्या</a><a href="/docs/hi/shortcuts/">कीबोर्ड शॉर्टकट</a><a href="/docs/hi/providers/">प्रोवाइडर और मॉडल</a><a href="/companion/">WebBrain Companion</a><a href="/docs/hi/easy-cli-proxy/" aria-current="page">सब्सक्रिप्शन प्रॉक्सी</a><a href="/docs/hi/safety/">मोड, सुरक्षा और निजता</a><a href="/docs/hi/apocalypse-mode/">Apocalypse मोड</a><a href="/docs/hi/formats/">एक्सपोर्ट और वर्कफ़्लो</a><a href="/docs/hi/mcp/">MCP सर्वर</a><a href="/docs/hi/lm-studio/">LM Studio प्लगइन</a><a href="/docs/hi/ollama/">Ollama</a></nav></div><div class="sidebar-group"><div class="sidebar-label">डेवलपर्स</div><nav><a href="https://github.com/webbrain-one/webbrain/blob/main/docs/providers-and-models.md">प्रोवाइडर की आंतरिक कार्यप्रणाली ↗</a></nav></div><div class="sidebar-group"><div class="sidebar-label">कम्युनिटी</div><nav><a href="https://discord.gg/cgC325ssfw">Discord सहायता</a></nav></div></aside>
     <main class="doc-main" id="main">
       <div class="breadcrumb"><a href="/docs/hi/">डॉक्यूमेंटेशन</a> / <a href="/docs/hi/providers/">प्रोवाइडर और मॉडल</a> / सब्सक्रिप्शन प्रॉक्सी</div>
       <section class="doc-hero"><div class="eyebrow">स्वतंत्र लोकल कम्पैटिबिलिटी विकल्प</div><h1>API कुंजी के बजाय अकाउंट इस्तेमाल करें, पर भरोसे की सीमा को नज़रअंदाज़ न करें।</h1><p class="lede">EasyCLIProxyAPI समर्थित प्रोवाइडर अकाउंट्स को एक लोकल OpenAI-कम्पैटिबल एंडपॉइंट के रूप में उपलब्ध करा सकता है। WebBrain उस एंडपॉइंट का उपयोग कर सकता है, पर इस प्रॉक्सी प्रोग्राम को विकसित, ऑडिट, वितरित या समर्थित नहीं करता।</p><p class="meta">अंतिम जाँच: 26 अगस्त 2026 · EasyCLIProxyAPI v0.2.62</p></section>
@@ -110,12 +139,31 @@
     <div class="wb-footer-row">
       <div class="wb-footer-links">
         <a href="/hi/">ब्राउज़र एक्सटेंशन</a>
+      <details class="wb-footer-usecases">
+        <summary>इस्तेमाल के उदाहरण<span class="wb-footer-usecases-caret" aria-hidden="true">▴</span></summary>
+        <div class="wb-footer-usecases-list">
+          <a href="/support-email-actions/hi/" lang="hi" dir="auto">सहायता टीम के ईमेल में बताए गए निर्देशों पर अमल करें</a>
+          <a href="/ai-coupon-finder/hi/" lang="hi" dir="auto">एक क्लिक में कूपन कोड खोजें</a>
+          <a href="/ai-grocery-shopping/hi/" lang="hi" dir="auto">खाने का आइडिया दें, सामान कार्ट में पाएँ</a>
+          <a href="/use-cases/summarize-python-packages/hi/" lang="hi" dir="auto">PyPI पर Python पैकेज का सारांश लें</a>
+          <a href="/use-cases/make-flashcards-from-wikipedia/hi/" lang="hi" dir="auto">Wikipedia आर्टिकल से फ़्लैशकार्ड बनाएं</a>
+          <a href="/use-cases/summarize-court-opinions/hi/" lang="hi" dir="auto">Justia पर कोर्ट ओपिनियन का सारांश लें</a>
+          <a href="/use-cases/read-sec-filings/hi/" lang="hi" dir="auto">SEC EDGAR पर 10-K फ़िलिंग में नेट सेल्स जांचें</a>
+          <a href="/use-cases/summarize-pubchem-compounds/hi/" lang="hi" dir="auto">PubChem कंपाउंड का सारांश लें</a>
+          <a href="/use-cases/read-patent-claims/hi/" lang="hi" dir="auto">पेटेंट क्लेम्स सादे अंग्रेज़ी में पढ़ें</a>
+          <a href="/use-cases/extract-job-requirements/hi/" lang="hi" dir="auto">सैलरी और जॉब रिक्वायरमेंट्स निकालें</a>
+          <a href="/use-cases/summarize-property-listings/hi/" lang="hi" dir="auto">प्रॉपर्टी लिस्टिंग का सारांश लें</a>
+          <a href="/use-cases/trace-news-sources/hi/" lang="hi" dir="auto">खबर को उसके स्रोत तक ले जाएं</a>
+          <a href="/use-cases/check-hotel-cancellation-rules/hi/" lang="hi" dir="auto">होटल के कैंसलेशन रूल्स जांचें</a>
+        </div>
+      </details>
         <a href="/websites/">वेबसाइटों के लिए</a>
-        <a href="/companion/hi/">डेस्कटॉप Companion</a>
+        <a href="/desktop/hi/">डेस्कटॉप</a>
         <a href="/research/">शोध</a>
         <a href="/docs/hi/">दस्तावेज़</a>
         <a href="/docs/hi/faq/">अक्सर पूछे जाने वाले प्रश्न</a>
         <a href="/blog/">ब्लॉग</a>
+        <a href="/ambassadors/">राजदूत</a>
         <a href="/privacy">गोपनीयता नीति</a>
         <a href="https://github.com/webbrain-one/webbrain/issues" target="_blank" rel="noopener">बग की रिपोर्ट करें</a>
         <a href="https://github.com/webbrain-one/webbrain/blob/main/LICENSE" target="_blank" rel="noopener">GPL-3.0 लाइसेंस</a>

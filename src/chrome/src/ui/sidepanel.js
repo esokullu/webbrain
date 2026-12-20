@@ -1,3 +1,7 @@
+import { appendRecommendations, installPageActions } from './page-actions.js';
+import { installResponseShare } from './response-share.js';
+import { DECISION_SETTINGS_KEYS, browserDecisionBackboneRequested, decisionFeatureEnabled, resolveDecisionConfig } from '../agent/decision-config.js';
+import { openPromptLibrary } from './prompt-library.js';
 import { historyRecoveryMetadata } from '../chat-history-recovery.js';
 import { filenameInConfiguredDownloadDirectory } from '../download-directory.js';
 import { renderPageFeedbackNote } from './page-feedback-ui.js';
@@ -14,6 +18,7 @@ import { mountActivityBrain } from './activity-brain.js';
 import { createComposerModePins } from './composer-mode-pin.js';
 import { reportSidePanelPresence } from '../sidepanel-presence.js';
 import { t, getLocale, setLocale, LANGUAGES, applyDOMTranslations, translationsForKey } from './i18n.js';
+import { bindScreenshotMarkup } from './screenshot-markup.js';
 import { CAPABILITY_LABEL, PERMISSION_GATE_SESSION_OFF_KEY, uploadApprovalCard } from '../agent/permission-gate.js';
 import { sanitizeMarkdownLinks, linkifyPlainUrls } from './markdown-link.js';
 import { installChatLinkIcons } from './chat-link-icons.js';
@@ -29,9 +34,10 @@ import {
   saveUiScale,
   uiScaleShortcutAction,
 } from './ui-scale.js';
-import { buildRecommendedActions, shouldShowRecommendedActions } from './recommended-actions.js';
+import { buildRecommendedActions, isDocumentTabUrl, recommendedActionLimit, shouldShowRecommendedActions } from './recommended-actions.js';
 import { createContextMenuPromptHandler } from './context-menu-prompts.js';
 import { createNewtabHandoff, NEWTAB_HANDOFF_TARGET_PANEL, NEWTAB_HANDOFF_TARGET_TAB_CHAT } from './newtab-handoff.js';
+import { isEdgeBrowser } from './install.js';
 import {
   formatSelectionPromptForDisplay,
   normalizeSelectionAction,
@@ -46,6 +52,7 @@ import {
   repairChatHistoryRecordMessages,
   saveChatHistoryRecord,
 } from './chat-history-store.js';
+import { enhanceFlashcards } from './flashcards.js';
 import { historyTextFromElement } from './history-text.js';
 import { claimRunError } from './run-error-dedupe.js';
 import { createFailureRecoveryCard, syncFailureRecoveryMessages } from './failure-recovery.js';
@@ -285,11 +292,12 @@ const pinCoachmarkDismissed = (async function initPinCoachmark() {
   const helpImproveChoice = document.getElementById('ob-help-improve');
   const helpImproveCheckbox = document.getElementById('ob-help-improve-checkbox');
   const newTabCheckbox = document.getElementById('ob-newtab-checkbox');
+  const selectionCheckbox = document.getElementById('ob-selection-checkbox');
   const localModels = document.getElementById('ob-local-models');
   const localModelList = document.getElementById('ob-local-model-list');
   const companionHint = document.getElementById('ob-companion-hint');
   const totalSteps = steps.length;
-  const LOCAL_PROVIDER_ORDER = ['webbrain_companion', 'unsloth', 'local_openai_proxy', 'jan', 'osaurus', 'lmstudio', 'ollama', 'ods', 'llamacpp', 'vllm', 'sglang', 'localai', 'gpt4all'];
+  const LOCAL_PROVIDER_ORDER = ['webbrain_companion', 'unsloth', 'local_openai_proxy', 'jan', 'osaurus', 'rapidmlx', 'lmstudio', 'ollama', 'ods', 'llamacpp', 'vllm', 'sglang', 'localai', 'gpt4all'];
   let current = 0;
   let scanGeneration = 0;
   let dismissed = false;
@@ -298,7 +306,7 @@ const pinCoachmarkDismissed = (async function initPinCoachmark() {
   let localModelChoices = [];
   let selectedLocalModelIndex = 0;
   let cloudReady = false;
-  let persistedHelpImprove = stored.helpImproveWebBrain !== false;
+  let persistedHelpImprove = stored.helpImproveWebBrain === true;
   let helpImproveSavePromise = Promise.resolve(true);
 
   if (helpImproveCheckbox) {
@@ -308,15 +316,22 @@ const pinCoachmarkDismissed = (async function initPinCoachmark() {
     });
   }
 
+  // On Edge the new tab cannot be handed back to the browser, so the gate always
+  // shows the WebBrain page and the opt-out is inert. Hide it so onboarding does
+  // not promise a switch that does nothing there.
+  if (newTabCheckbox && isEdgeBrowser()) document.getElementById('ob-newtab')?.toggleAttribute('hidden', true);
+
   async function dismissOnboarding() {
     if (dismissed) return;
     dismissed = true;
     scanGeneration += 1;
     chrome.storage.onChanged.removeListener(onProviderChange);
     // The new tab is opt-in: it is on only if the box was left ticked on the way out.
+    // The selection shortcut is on by default; unticking here turns it off from the start.
     await chrome.storage.local.set({
       onboardingComplete: true,
       ...(newTabCheckbox ? { newTabEnabled: newTabCheckbox.checked } : {}),
+      ...(selectionCheckbox ? { selectionShortcutEnabled: selectionCheckbox.checked } : {}),
     }).catch(() => {});
     overlay.classList.add('hidden');
   }
@@ -881,7 +896,6 @@ const storeReviewFeedbackEl = document.getElementById('store-review-feedback');
 const scheduledJobsEl = document.getElementById('scheduled-jobs');
 const stopBtn = document.getElementById('btn-stop');
 const RECOMMENDED_ACTIONS_COLLAPSED_KEY = 'recommendedActionsCollapsed';
-const WEBBRAIN_PROMOTION_ACTION_IDS = new Set(['tweet-webbrain', 'post-webbrain-linkedin']);
 const PLACEHOLDER_ROTATION_INTERVAL_MS = 10_000;
 const ASK_PLACEHOLDER_KEYS = [
   'sp.input.ask_placeholder',
@@ -892,12 +906,14 @@ const ASK_PLACEHOLDER_KEYS = [
 const AUTO_PLACEHOLDER_KEYS = [ASK_PLACEHOLDER_KEYS[0], 'sp.input.act_placeholder', ...ASK_PLACEHOLDER_KEYS.slice(1)];
 const PERMISSION_REMINDER_PLACEHOLDER_KEY = 'sp.input.placeholder_tip.skip_permissions';
 let pendingAnswerSelection = null;
+let responseShareController = null;
 let selectionAskActionRefreshFrame = null;
 let selectionAskActionRefreshTimer = null;
 let selectionAskActionLocale = '';
 let selectionAskActionLabel = '';
 const SLASH_COMMANDS = [
   { value: '/help', usage: '/help', descriptionKey: 'sp.slash.help', action: 'show', outOfBand: true },
+  { value: '/prompts', usage: '/prompts [search]', descriptionKey: 'sp.slash.prompts', action: 'show', acceptsPayload: true },
   {
     value: '/schedule',
     usage: '/schedule [prompt] | /schedule --list',
@@ -985,6 +1001,7 @@ const SLASH_COMMANDS = [
     descriptionKey: 'sp.slash.screenshot',
     action: 'viewport',
     outOfBand: true,
+    optionAliases: { '--full-screen': '--full-page' },
     options: [
       { value: '--full-page', descriptionKey: 'sp.slash.full_page_screenshot', action: 'full-page', outOfBand: false, disallowPayload: true },
     ],
@@ -1104,7 +1121,8 @@ function parseSlashInvocation(value) {
       break;
     }
 
-    const optionValue = optionToken.toLowerCase();
+    const flag = optionToken.toLowerCase();
+    const optionValue = command.optionAliases?.[flag] || flag;
     const option = slashCommandOptions(command).find((candidate) => candidate.value === optionValue);
     if (!option || selectedValues.has(optionValue)) {
       return { error: 'invalid-usage', command, commandToken };
@@ -1353,7 +1371,6 @@ const standaloneRagReadiness = isStandaloneWindow && standaloneRagReadinessRoot
   : null;
 standaloneRagReadinessRoot?.classList.add('hidden');
 let recommendedActionsCollapsed = false;
-let webbrainPromotionHasAnimated = false;
 let slashCommandMatches = [];
 let slashCommandSelectedIndex = 0;
 let busySlashNoticeLastShownAt = 0;
@@ -2276,6 +2293,97 @@ composerModePickerReady = true;
 renderPermissionGateControl();
 renderComposerModePicker();
 
+// The lightning switch follows the browser-decision feature selected in Settings.
+const V50_DECISION_BACKBONE_KEY = 'v50DecisionBackbone';
+const WEBBRAIN_DEVICE_GUID_KEY = 'webbrainDeviceGuid';
+const WEBBRAIN_SUBSCRIBE_URL = 'https://webbrain.one/subscribe';
+const decisionBackboneKeys = [...DECISION_SETTINGS_KEYS, V50_DECISION_BACKBONE_KEY, 'strictSecretMode', WEBBRAIN_DEVICE_GUID_KEY];
+const decisionBackboneBtn = document.getElementById('btn-decision-backbone');
+const decisionBackboneSubscribe = document.getElementById('decision-backbone-subscribe');
+let decisionBackboneRevision = 0;
+
+async function renderDecisionBackboneControl() {
+  if (!decisionBackboneBtn) return;
+  const revision = ++decisionBackboneRevision;
+  decisionBackboneBtn.disabled = true;
+  const source = providerPickerSourceById.get(selectedProviderId) || selectedProviderId;
+  const managed = ['webbrain_cloud', 'webbrain_cloud_max'].includes(source);
+  const online = navigator.onLine !== false;
+  let available = false;
+  let active = false;
+  let secretMode = false;
+  let deviceGuid = '';
+  try {
+    const stored = await chrome.storage.local.get(decisionBackboneKeys);
+    // Auto's on-device checks do not include browser actions. Explicit On and
+    // managed Auto use the same browser capability resolver as the agent.
+    const config = resolveDecisionConfig(stored, managed ? {} : null, { feature: 'browser' });
+    secretMode = !!stored.strictSecretMode;
+    available = managed && !secretMode && decisionFeatureEnabled(config, 'browser')
+      && (config.local || online);
+    active = available && browserDecisionBackboneRequested(stored);
+    deviceGuid = String(stored[WEBBRAIN_DEVICE_GUID_KEY] || '');
+  } catch { /* Missing storage or an invalid endpoint leaves the switch disabled. */ }
+  if (revision !== decisionBackboneRevision) return;
+  decisionBackboneBtn.classList.toggle('is-active', active);
+  decisionBackboneBtn.setAttribute('aria-pressed', String(active));
+  decisionBackboneBtn.disabled = !available;
+  const base = t(active ? 'sp.decision_backbone.button_on' : 'sp.decision_backbone.button');
+  const label = available ? base : `${base} — ${t('sp.decision_backbone.unavailable')}`;
+  decisionBackboneBtn.title = label;
+  decisionBackboneBtn.setAttribute('aria-label', label);
+  // The bolt only ever lights up for a managed Compass provider, so with another
+  // provider selected the popover carries the one click that changes it: the
+  // device-bound subscribe page, the same link the quota card and Settings hand
+  // out. Strict Secret mode and an offline browser refuse browser decisions
+  // whatever the provider is, so no subscription is offered for those either.
+  if (decisionBackboneSubscribe) {
+    decisionBackboneSubscribe.hidden = managed || secretMode || !online;
+    const subscribe = new URL(WEBBRAIN_SUBSCRIBE_URL);
+    if (deviceGuid) subscribe.searchParams.set('client_reference_id', deviceGuid);
+    decisionBackboneSubscribe.href = subscribe.toString();
+  }
+}
+
+decisionBackboneBtn?.addEventListener('click', async () => {
+  if (decisionBackboneBtn.disabled) return;
+  const active = decisionBackboneBtn.getAttribute('aria-pressed') !== 'true';
+  decisionBackboneBtn.disabled = true;
+  try { await chrome.storage.local.set({ [V50_DECISION_BACKBONE_KEY]: active }); }
+  catch { /* Render the persisted choice if the write failed. */ }
+  await renderDecisionBackboneControl();
+});
+
+// The popover is hover-driven, but its subscribe link sits far to the side of
+// the bolt: a pointer heading for the text leaves the switch's 28px box before
+// it reaches the popover, and a pure-CSS hover closes the box on the way. The
+// menu therefore pins the popover open while the pointer is over either of them
+// and for a short grace period after it leaves, which is also what keeps the
+// link clickable at all.
+const decisionBackboneMenu = document.getElementById('decision-backbone-menu');
+let decisionBackbonePinTimer = 0;
+const pinDecisionBackbonePopover = () => {
+  clearTimeout(decisionBackbonePinTimer);
+  decisionBackboneMenu?.classList.add('is-pinned');
+};
+const releaseDecisionBackbonePopover = () => {
+  clearTimeout(decisionBackbonePinTimer);
+  decisionBackbonePinTimer = setTimeout(() => decisionBackboneMenu?.classList.remove('is-pinned'), 500);
+};
+decisionBackboneMenu?.addEventListener('pointerenter', pinDecisionBackbonePopover);
+decisionBackboneMenu?.addEventListener('pointerleave', releaseDecisionBackbonePopover);
+decisionBackboneSubscribe?.addEventListener('click', () => {
+  clearTimeout(decisionBackbonePinTimer);
+  decisionBackboneMenu?.classList.remove('is-pinned');
+});
+
+chrome.storage.onChanged.addListener((changes, area) => {
+  if (area === 'local' && decisionBackboneKeys.some(key => key in changes)) void renderDecisionBackboneControl();
+});
+window.addEventListener('online', renderDecisionBackboneControl);
+window.addEventListener('offline', renderDecisionBackboneControl);
+renderDecisionBackboneControl();
+
 // An automatically routed run that is acting in the visible tab.
 // The mode of the run on screen, while it is going. It can differ from the
 // mode the next message uses (Auto, or the one kept in the "!" menu): an
@@ -2573,6 +2681,7 @@ function updatesContainStoreReviewFailure(updates) {
   return runUiUpdatesForCurrentTask(updates).some((u) => (
     u?.type === 'error' || u?.type === 'quota' ||
     (u?.type === 'run_status' && ['persistence_degraded', 'cancelled', 'stopped'].includes(u?.data?.status)) ||
+    (u?.type === 'run_status' && ['ask_done', 'ask_unread_content'].includes(u?.data?.reason) && ['partial', 'failed'].includes(u.data.status)) ||
     u?.type === 'attachment_rejected' ||
     u?.type === 'max_steps_reached' ||
     u?.error ||
@@ -3525,7 +3634,7 @@ function nodeHasAssistantRenderableContent(node) {
   if (node.nodeType !== 1) return false;
   // Copy controls accompany output; their invisible labels must not reveal
   // an empty reply after its text is cleared or its progress log is hidden.
-  if (node.matches?.('.msg-copy-btn, .code-copy-btn')) return false;
+  if (node.matches?.('.msg-copy-btn, .msg-share-btn, .code-copy-btn, .pa-evidence')) return false;
   if (!progressContentNodeIsVisible(node)) return false;
   if (node.matches?.(ASSISTANT_RENDERABLE_ELEMENT_SELECTOR)) return true;
   for (const child of node.childNodes || []) {
@@ -3650,7 +3759,7 @@ function extractChatHistoryMessages(root = messagesEl) {
     msgEl.querySelector('.message-text')?.dataset.responseIncomplete !== 'true'
   )).map((msgEl, index) => {
     const clone = msgEl.cloneNode(true);
-    clone.querySelectorAll('button, input, textarea, select, .msg-copy-btn, .code-copy-btn, .error-retry-btn')
+    clone.querySelectorAll('button, input, textarea, select, .msg-copy-btn, .msg-share-btn, .code-copy-btn, .error-retry-btn')
       .forEach((el) => el.remove());
     const textEl = clone.querySelector('.message-text') || clone.querySelector('.slash-command-text')
       || clone.querySelector('.message-content') || clone;
@@ -5939,6 +6048,7 @@ async function switchToTab(newTabId) {
       captureInputDraftForTab(outgoingTabId);
     }
 
+    document.querySelector('dialog.prompt-library[open]')?.close();
     currentTabId = newTabId;
     currentAssistantEl = null;
     resetChatNavigation();
@@ -6235,7 +6345,7 @@ async function restoreActiveRunState(tabId = currentTabId) {
 }
 
 function isTerminalRunUiStatus(status) {
-  return ['completed', 'stopped', 'failed', 'cancelled', 'clarification_required'].includes(String(status || ''));
+  return ['completed', 'partial', 'stopped', 'failed', 'cancelled', 'clarification_required'].includes(String(status || ''));
 }
 
 /**
@@ -6289,7 +6399,9 @@ async function adoptRestoredRunState(tabId, state) {
       requireDurableSubmittedTurn: runUi.kind !== 'continue',
     });
     runEndedByStop = ['stopped', 'cancelled'].includes(res?.runStatus);
-    if (sameTabId(currentTabId, tabId)) renderReturnedQuota(assistantEl, res);
+    // Updates returned here can be drained from the journal as easily as they
+    // can be fresh, so none of them may claim the allowance is spent now.
+    if (sameTabId(currentTabId, tabId)) renderReturnedQuota(assistantEl, res, { restored: true });
     const returnedPlannerFailure = plannerRequestFailureUpdate(res?.updates);
     if (returnedPlannerFailure
         && sameTabId(currentTabId, tabId)
@@ -6311,7 +6423,7 @@ async function adoptRestoredRunState(tabId, state) {
         && !clearedConversationRunRequestIds.has(requestId)
         && !conversationClearFollowerCancellationRequestIds.has(requestId)) {
       renderAgentErrorUpdate(returnedErrorUpdate.data, tabId, requestId, {
-        submittedTurnDurable: res.submittedTurnDurable,
+        submittedTurnDurable: res.submittedTurnDurable, restored: true,
       });
     }
   } catch (error) {
@@ -6319,7 +6431,7 @@ async function adoptRestoredRunState(tabId, state) {
         && !isTabAbortRequested(tabId)
         && !clearedConversationRunRequestIds.has(requestId)
         && !conversationClearFollowerCancellationRequestIds.has(requestId)) {
-      renderAgentErrorUpdate({ message: error.message, quota: error.quota }, tabId, requestId);
+      renderAgentErrorUpdate({ message: error.message, quota: error.quota }, tabId, requestId, { restored: true });
     }
   } finally {
     adoptedRunRecoveryRequestIds.delete(requestId);
@@ -6504,6 +6616,9 @@ async function applyActiveRunState(numericTabId, state, { shouldContinue = () =>
         requestId: runUi.requestId,
         runId: runUi.runId,
         seq: event.seq,
+        // Replayed journal events are history: a stored 402 may predate a
+        // weekly reset, so it must not be treated as a live allowance failure.
+        restored: true,
         type: event.type,
         data: event.type === 'run_complete'
           ? {
@@ -6604,7 +6719,7 @@ async function applyActiveRunState(numericTabId, state, { shouldContinue = () =>
     const restoredAllowanceCardMissing = (!!parseCostAllowanceError(runUi?.finalContent)
       && !currentAssistantEl?.querySelector('.cost-allowance-error'))
       || (runUi?.quota?.code === 'webbrain_cloud_free_tier_exceeded' && !currentAssistantEl?.querySelector('.compass-quota'));
-    if (runUi && ['completed', 'stopped', 'failed', 'cancelled', 'clarification_required'].includes(runUi.status)
+    if (runUi && ['completed', 'partial', 'stopped', 'failed', 'cancelled', 'clarification_required'].includes(runUi.status)
         && (Number(currentAssistantEl?.dataset.lastRenderedSeq || 0) < Number(runUi.seq || 0)
           || restoredAllowanceCardMissing)) {
       handleAgentUpdateMessage({
@@ -6613,8 +6728,10 @@ async function applyActiveRunState(numericTabId, state, { shouldContinue = () =>
         runId: runUi.runId,
         ...(restoredAllowanceCardMissing ? {} : { seq: runUi.seq }),
         type: 'run_complete',
+        restored: true,
         data: {
           status: runUi.status,
+          ...(runUi.askOutcome ? { askOutcome: runUi.askOutcome } : {}),
           finalContent: runUi.finalContent,
           quota: runUi.quota || null,
           submittedTurnDurable: state?.submittedTurnDurable === true,
@@ -6646,29 +6763,6 @@ function hideRecommendedActions() {
   recommendedActionsEl.classList.add('hidden');
 }
 
-function createWebbrainPromotionIcon(actionId) {
-  const icon = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
-  icon.classList.add('recommended-action-icon');
-  icon.setAttribute('viewBox', '0 0 24 24');
-  icon.setAttribute('aria-hidden', 'true');
-  icon.setAttribute('focusable', 'false');
-
-  const path = document.createElementNS('http://www.w3.org/2000/svg', 'path');
-  path.setAttribute('d', actionId === 'post-webbrain-linkedin'
-    ? 'M20.447 20.452h-3.554v-5.569c0-1.328-.027-3.037-1.852-3.037-1.853 0-2.136 1.445-2.136 2.939v5.667H9.351V9h3.414v1.561h.046c.477-.9 1.637-1.85 3.37-1.85 3.601 0 4.267 2.37 4.267 5.455v6.286zM5.337 7.433a2.062 2.062 0 1 1 0-4.124 2.062 2.062 0 0 1 0 4.124zM7.119 20.452H3.555V9H7.12v11.452zM22.225 0H1.771C.792 0 0 .774 0 1.729v20.542C0 23.227.792 24 1.771 24h20.451C23.2 24 24 23.227 24 22.271V1.729C24 .774 23.2 0 22.222 0z'
-    : 'M18.244 2.25h3.308l-7.227 8.26 8.502 11.24H16.17l-5.214-6.817L4.99 21.75H1.68l7.73-8.835L1.254 2.25H8.08l4.713 6.231zm-1.161 17.52h1.833L7.084 4.126H5.117z');
-  icon.appendChild(path);
-  return icon;
-}
-
-function animateWebbrainPromotionOnce() {
-  if (webbrainPromotionHasAnimated || recommendedActionsCollapsed) return;
-  const promotionAction = recommendedActionsListEl?.querySelector('.recommended-action-chip-promotion');
-  if (!promotionAction) return;
-  promotionAction.classList.add('recommended-action-chip-promotion-enter');
-  webbrainPromotionHasAnimated = true;
-}
-
 function updateRecommendedActionsCollapsedState() {
   if (!recommendedActionsEl) return;
   recommendedActionsEl.classList.toggle('collapsed', recommendedActionsCollapsed);
@@ -6686,7 +6780,6 @@ function updateRecommendedActionsCollapsedState() {
 function setRecommendedActionsCollapsed(collapsed, { persist = true } = {}) {
   recommendedActionsCollapsed = Boolean(collapsed);
   updateRecommendedActionsCollapsedState();
-  animateWebbrainPromotionOnce();
   if (persist) {
     void chrome.storage.local.set({ [RECOMMENDED_ACTIONS_COLLAPSED_KEY]: recommendedActionsCollapsed }).catch(() => {});
   }
@@ -6716,6 +6809,54 @@ document.addEventListener('wb-locale-changed', () => {
   void refreshRecommendedActions();
 });
 
+function videoDownloadControl(button, options) {
+  const group = document.createElement('div');
+  group.className = 'recommended-video-download';
+  const select = document.createElement('select');
+  const label = t('sp.recommended.download_options');
+  select.title = label;
+  select.setAttribute('aria-label', label);
+  const placeholder = new Option(label, '');
+  placeholder.hidden = true;
+  select.appendChild(placeholder);
+  options.forEach((option, index) => select.add(new Option(option.label, String(index))));
+  select.addEventListener('change', () => {
+    const action = options[select.value];
+    select.value = '';
+    if (action && select.isConnected) void runRecommendedAction(action);
+  });
+  group.append(button, select);
+  return group;
+}
+
+function sharePageControl(button, options, sourceUrl = '') {
+  const group = document.createElement('div');
+  group.className = 'recommended-share-page';
+  const select = document.createElement('select');
+  const label = t('sp.recommended.share.options');
+  select.title = label;
+  select.setAttribute('aria-label', label);
+  const placeholder = new Option(label, '');
+  placeholder.hidden = true;
+  select.appendChild(placeholder);
+  const resolved = options.map((option) => (sourceUrl && !option.sourceUrl ? { ...option, sourceUrl } : option));
+  resolved.forEach((option, index) => select.add(new Option(option.optionLabel || option.label, String(index))));
+  select.addEventListener('change', () => {
+    const action = resolved[select.value];
+    select.value = '';
+    if (action && select.isConnected) void runRecommendedAction(action);
+  });
+  button.setAttribute('aria-haspopup', 'listbox');
+  button.addEventListener('click', () => {
+    select.focus();
+    try {
+      if (typeof select.showPicker === 'function') select.showPicker();
+    } catch { /* focus stays on the outlet picker when showPicker is unavailable */ }
+  });
+  group.append(button, select);
+  return group;
+}
+
 async function refreshRecommendedActions() {
   const requestId = ++recommendationsRequestId;
   if (!recommendedActionsEl || !recommendedActionsListEl || !shouldShowRecommendedActions({
@@ -6729,29 +6870,43 @@ async function refreshRecommendedActions() {
 
   const tabId = currentTabId;
   try {
-    const pageInfo = await sendToBackground('get_page_info', { tabId });
+    let pageInfo;
+    try {
+      pageInfo = await sendToBackground('get_page_info', { tabId });
+    } catch {
+      // PDF tabs answer get_page_info with nothing: Chrome shows the PDF in
+      // our own viewer page and Firefox's built-in pdf.js viewer blocks
+      // content scripts. Fall back to the tab URL and title when the URL
+      // itself identifies a paper page or PDF, so document contexts still
+      // get suggested actions.
+      const tab = await chrome.tabs.get(tabId);
+      if (!isDocumentTabUrl(tab?.url || '')) throw new Error('no page info');
+      pageInfo = { url: tab.url, title: tab.title || '' };
+    }
     if (requestId !== recommendationsRequestId || currentTabId !== tabId || isProcessing) return;
     const sourceUrl = typeof pageInfo?.url === 'string' ? pageInfo.url : '';
-    const webbrainPromotionVariant = Math.random() < 0.5 ? 'linkedin' : 'x';
-    const actions = buildRecommendedActions(pageInfo, { max: 4, webbrainPromotionVariant });
+    const maxActions = recommendedActionLimit(sourceUrl);
+    const actions = buildRecommendedActions(pageInfo, { max: maxActions });
+    const videoOptionsAvailable = actions.some(action => action.videoOptions)
+      && await sendToBackground('video_download_options_available', { tabId }).catch(() => false);
+    if (requestId !== recommendationsRequestId || currentTabId !== tabId || isProcessing) return;
     recommendedActionsListEl.replaceChildren();
-    actions.forEach((action) => {
+    appendRecommendations(recommendedActionsListEl, actions, (action) => {
       const actionForClick = sourceUrl ? { ...action, sourceUrl } : action;
       const btn = document.createElement('button');
       btn.type = 'button';
       btn.className = 'recommended-action-chip';
       btn.textContent = action.label;
       btn.dataset.actionId = action.id;
-      if (WEBBRAIN_PROMOTION_ACTION_IDS.has(action.id)) {
-        btn.classList.add('recommended-action-chip-promotion');
-        btn.prepend(createWebbrainPromotionIcon(action.id));
+      if (action.shareOptions?.length) {
+        return sharePageControl(btn, action.shareOptions, sourceUrl);
       }
       btn.dataset.prompt = action.prompt;
       btn.addEventListener('click', () => runRecommendedAction(actionForClick));
-      recommendedActionsListEl.appendChild(btn);
+      return videoOptionsAvailable === true && action.videoOptions
+        ? videoDownloadControl(btn, action.videoOptions) : btn;
     });
     recommendedActionsEl.classList.toggle('hidden', actions.length === 0);
-    animateWebbrainPromotionOnce();
   } catch {
     if (requestId === recommendationsRequestId) hideRecommendedActions();
   }
@@ -6946,7 +7101,7 @@ function rebindClarifyCards() {
     // the card. Skip permission/form-submit cards (they never auto-timeout).
     if (card.dataset.permission === '1' || card.dataset.submitConfirmation === '1'
       || card.dataset.recipientConfirmation === '1' || card.dataset.mutationConfirmation === '1'
-      || card.dataset.videoLengthConfirmation === '1' || card.dataset.downloadReadConfirmation === '1') return;
+      || card.dataset.modeConfirmation === '1' || card.dataset.videoLengthConfirmation === '1' || card.dataset.downloadReadConfirmation === '1') return;
     const deadlineTs = Number(card.dataset.deadlineTs);
     if (!Number.isFinite(deadlineTs) || deadlineTs <= 0) return;
     const firstOption = card.dataset.firstOption
@@ -7997,12 +8152,15 @@ window.addEventListener('focus', () => { void quotaController.refreshAll(); });
 document.addEventListener('wb-locale-changed', () => quotaController.restore(messagesEl, true));
 document.addEventListener('visibilitychange', () => { if (!document.hidden) void quotaController.refreshAll(); });
 
-function renderReturnedQuota(assistant, response) {
+function renderReturnedQuota(assistant, response, options = {}) {
   const text = assistant?.querySelector('.message-text');
   const quota = response?.quota || [...(response?.updates || [])].reverse().find(update => update?.data?.quota)?.data.quota;
   if (!text || !quota) return false;
   return renderSubscribeError(text, response.content || '', assistant.dataset.runMode, quota,
-    Object.hasOwn(response, 'submittedTurnDurable') ? { submittedTurnDurable: response.submittedTurnDurable } : {});
+    {
+      ...(Object.hasOwn(response, 'submittedTurnDurable') ? { submittedTurnDurable: response.submittedTurnDurable } : {}),
+      restored: options.restored === true,
+    });
 }
 
 function rebindSubscribeButtons() {
@@ -8334,6 +8492,7 @@ function renderAgentErrorUpdate(data, tabId = currentTabId, requestId = '', opti
     retryPayload: isTabAbortRequested(tabId) ? null : active.retryPayload,
     subscribeResumeMode: active.retryPayload?.mode,
     quota: data?.quota,
+    quotaRestored: options.restored === true,
     costAllowanceResume: {
       submittedTurnDurable: options.submittedTurnDurable,
       retryPayload: active.retryPayload,
@@ -8460,6 +8619,7 @@ function rebindFailureRecoveryCards() {
 }
 
 function rebindRestoredMessageControls() {
+  enhanceFlashcards(messagesEl);
   void restoreGeneratedMedia(messagesEl, t);
   restoreStagedScreenshotAttachments();
   rebindCopyButtons();
@@ -8492,6 +8652,7 @@ function setProviderPickerOpen(open) {
   providerPickerMenu.classList.toggle('hidden', !open);
   providerPickerBtn.setAttribute('aria-expanded', open ? 'true' : 'false');
   if (open) {
+    void showCompassPickerQuota(webbrainCloudDeviceGuid, { maxAgeMs: 0 });
     const selected = getProviderPickerOptions().find((btn) => btn.getAttribute('aria-selected') === 'true')
       || getProviderPickerOptions()[0];
     setPickerMenuHighlight(providerPickerMenu, selected, { instant: true });
@@ -8645,6 +8806,7 @@ function syncProviderPickerButton() {
       btn.setAttribute('aria-selected', btn.dataset.value === id ? 'true' : 'false');
     });
   }
+  renderDecisionBackboneControl();
 }
 
 function appendProviderPickerGroup(label) {
@@ -8875,6 +9037,76 @@ function initializeLanguagePicker() {
   syncLanguagePicker();
 }
 
+// Compass rows show the weekly cloud allowance left, so the service reads as
+// a service: sign up, watch the quota, no setup needed.
+let webbrainCloudDeviceGuid = '';
+
+function applyCompassPickerQuota(left) {
+  if (!providerSelect) return;
+  const meta = t('sp.providers.compass_left', { pct: left });
+  for (const id of ['webbrain_cloud', 'webbrain_cloud_max']) {
+    const label = providerPickerLabelById.get(id);
+    const option = Array.from(providerSelect.options).find(o => o.value === id);
+    if (option && label) option.textContent = `${label} — ${meta}`;
+    const metaEl = providerPickerMenu?.querySelector(`.provider-picker-option[data-value="${id}"] .provider-picker-option-meta`);
+    if (metaEl) metaEl.textContent = meta;
+  }
+}
+
+function compassPickerQuotaFromUsage(usage) {
+  const base = Number(usage.weekly_limit_usd) || Number(usage.base_weekly_allowance_usd) || 0;
+  const promoLeft = Math.max(0, Number(usage.promotional_balance_usd) || 0);
+  const promoSpent = Math.max(0, Number(usage.promotional_spent_usd) || 0);
+  const capacity = base + promoLeft + promoSpent;
+  if (!(capacity > 0)) return null;
+  const baseSpent = Math.min(base, Math.max(0, (Number(usage.weekly_used_usd) || 0) - promoSpent));
+  return Math.max(0, Math.min(100, Math.round(((base - baseSpent + promoLeft) / capacity) * 100)));
+}
+
+// maxAgeMs 0 revalidates, so opening the list after a run cannot keep showing
+// allowance that run already spent. The generation is read before the request
+// and checked when it lands, so a read started before a 402 cannot undo it.
+let compassPickerQuotaGeneration = 0;
+
+async function showCompassPickerQuota(deviceGuid, { maxAgeMs = 60000 } = {}) {
+  if (!deviceGuid || !providerSelect) return;
+  webbrainCloudDeviceGuid = deviceGuid;
+  try {
+    const cached = showCompassPickerQuota._cache;
+    const left = cached?.deviceGuid === deviceGuid && Date.now() - cached.fetchedAt < maxAgeMs ? cached.left : null;
+    if (left != null) { applyCompassPickerQuota(left); return; }
+    const pending = showCompassPickerQuota._inflight;
+    if (pending?.deviceGuid === deviceGuid) { await pending.promise; return; }
+    const generation = compassPickerQuotaGeneration;
+    const promise = (async () => {
+      const response = await fetch('https://api.webbrain.one/usage', {
+        headers: { 'X-WebBrain-Device-Id': deviceGuid, 'X-WebBrain-Client': 'extension' },
+        cache: 'no-store', credentials: 'omit', signal: AbortSignal.timeout(8000),
+      });
+      if (!response.ok) return;
+      const nextLeft = compassPickerQuotaFromUsage(await response.json());
+      if (nextLeft == null || generation !== compassPickerQuotaGeneration) return;
+      showCompassPickerQuota._cache = { deviceGuid, left: nextLeft, fetchedAt: Date.now() };
+      applyCompassPickerQuota(nextLeft);
+    })();
+    showCompassPickerQuota._inflight = { deviceGuid, promise };
+    try { await promise; } finally {
+      if (showCompassPickerQuota._inflight?.promise === promise) showCompassPickerQuota._inflight = null;
+    }
+  } catch { /* an unavailable report keeps the plain "No setup required" row */ }
+}
+
+// A 402 is authoritative for the free tier, so the list must not keep the
+// percentage it read before the run. Reports already in flight started before
+// the failure, so they are dropped and the next read revalidates for the reset.
+function noteCompassPickerQuotaExhausted() {
+  compassPickerQuotaGeneration += 1;
+  showCompassPickerQuota._inflight = null;
+  applyCompassPickerQuota(0);
+  const cached = showCompassPickerQuota._cache;
+  if (cached) cached.fetchedAt = 0;
+}
+
 async function loadProviders() {
   try {
     const res = await sendToBackground('get_providers', { includeSidepanelOnly: true });
@@ -8904,6 +9136,8 @@ async function loadProviders() {
     cloudGroup.appendChild(cloudMaxOption);
     providerPickerLabelById.set('webbrain_cloud_max', cloudMaxLabel);
     appendProviderPickerOption('webbrain_cloud_max', cloudMaxLabel, t('sp.providers.no_setup'), 'webbrain_cloud');
+    webbrainCloudDeviceGuid = String(res?.providers?.webbrain_cloud?.deviceGuid || '');
+    void showCompassPickerQuota(webbrainCloudDeviceGuid);
 
     const configuredEntries = Object.entries(res.providers)
       .filter(([id, config]) => !['webbrain_cloud', 'webbrain_cloud_max'].includes(id) && config?.configured === true);
@@ -9083,7 +9317,9 @@ function getSlashAutocompleteContext() {
   const selectedGroups = new Set();
   for (const token of tokens) {
     if (!token.startsWith('--') || token === '--') return null;
-    const option = slashCommandOptions(command).find((candidate) => candidate.value === token.toLowerCase());
+    const flag = token.toLowerCase();
+    const optionValue = command.optionAliases?.[flag] || flag;
+    const option = slashCommandOptions(command).find((candidate) => candidate.value === optionValue);
     if (!option || !slashOptionIsAvailable(option, selected, selectedGroups) || option.takesRemainder) return null;
     selected.add(option.value);
     if (option.exclusiveGroup) selectedGroups.add(option.exclusiveGroup);
@@ -9617,6 +9853,7 @@ function bindScreenshotSaveButton(btn) {
 
 function rebindScreenshotSaveButtons(root = document) {
   root.querySelectorAll?.('.screenshot-save-btn').forEach(bindScreenshotSaveButton);
+  bindScreenshotMarkup(root);
 }
 
 function addScreenshotResultMessage(dataUrl, options = {}) {
@@ -9795,6 +10032,30 @@ async function parseSlashCommands(text, tabId = currentTabId, options = {}) {
 
   if (action === 'help') {
     addPersistentSlashMessage(systemHtml(buildSlashCommandDetailHtml(command)));
+    return '';
+  }
+
+  if (command.value === '/prompts') {
+    const active = () => tabSwitchTransitionId == null && sameTabId(tabId, currentTabId) && sameTabId(tabId, renderedTabId);
+    const tab = await chrome.tabs.get(tabId).catch(() => null);
+    if (!active()) return '';
+    if (!tab || tab.incognito !== false) {
+      showComposerToast(t('sp.prompts.private'));
+      return '';
+    }
+    await openPromptLibrary({
+      active, query: payload, toast: message => showComposerToast(message),
+      isCommand: value => value.trimStart().startsWith('/') || !!parseTrailingRunCaptureDirective(value),
+      insert(value) {
+        if (!active() || inputEl.value || isProcessing) return false;
+        resetComposerHistoryNavigation(tabId);
+        inputEl.value = value;
+        inputEl.setSelectionRange(value.length, value.length);
+        inputEl.dispatchEvent(new Event('input', { bubbles: true }));
+        inputEl.focus();
+        return true;
+      },
+    });
     return '';
   }
 
@@ -10863,7 +11124,7 @@ async function sendMessage(extraChatParams = {}) {
         }
         addMessageCopyButton(assistantEl);
       } else if (textEl && (getStreamedAssistantText(textEl) === String(res.content)
-          || (textEl.dataset.responseIncomplete === 'true' && isSuccessfulAskCompletion(modeForSend, res)))) {
+          || (textEl.dataset.responseIncomplete === 'true' && (res.askOutcome || isSuccessfulAskCompletion(modeForSend, res))))) {
         renderAssistantTextUpdate(assistantEl, res.content);
       } else if (textEl && !textEl.textContent.trim()) {
         if (!renderCostAllowanceError(textEl, res.content, modeForSend, {
@@ -11362,6 +11623,8 @@ function expirePlanReviewCards({
       if (isPlanReviewTimeoutTerminal(textEl.textContent)) {
         textEl.replaceChildren(historyNote);
         assistantEl.querySelector('.msg-copy-btn')?.remove();
+        assistantEl.querySelector('.msg-share-btn')?.remove();
+        assistantEl.querySelector('.pa-evidence')?.remove();
       } else {
         // Anything already streamed before the plan card is real output; keep it.
         textEl.appendChild(historyNote);
@@ -11580,8 +11843,8 @@ function handleAgentUpdateMessage(msg) {
       showInspectionBanner(data.name);
       if (currentAssistantEl) {
         clearTransientAssistantTextForToolCall();
-        if (verboseMode) appendVerboseToolCall(data.name, data.args);
-        else appendCompactStep(data.name, data.args);
+        if (verboseMode) appendVerboseToolCall(data.name, data.args, data.callId || '', data.parallel === true);
+        else appendCompactStep(data.name, data.args, data.callId || '', data.parallel === true);
       }
       scrollToBottom();
       break;
@@ -11589,7 +11852,7 @@ function handleAgentUpdateMessage(msg) {
     case 'tool_progress':
       if (data?.message) showActivity(data.message);
       if (currentAssistantEl && data?.message) {
-        updateActiveToolProgress(data.name, data.message);
+        updateActiveToolProgress(data.name, data.message, data.callId || '');
       }
       scrollToBottom();
       break;
@@ -11608,10 +11871,14 @@ function handleAgentUpdateMessage(msg) {
           void appendGeneratedMedia(currentAssistantEl.querySelector('.message-content'), data.result, t);
           schedulePersist();
         }
-        if (verboseMode) appendVerboseToolResult(data.name, data.result);
-        else markLastStepDone(data.name, data.result);
+        if (verboseMode) appendVerboseToolResult(data.name, data.result, data.callId || '');
+        else markLastStepDone(data.name, data.result, data.callId || '');
       }
       scrollToBottom();
+      break;
+
+    case 'guard_supervision_notice':
+      renderGuardSupervisionNotice(eventAssistantEl || currentAssistantEl);
       break;
 
     case 'run_capture_warning':
@@ -11659,14 +11926,14 @@ function handleAgentUpdateMessage(msg) {
     case 'quota': {
       const target = eventAssistantEl || currentAssistantEl;
       const text = target?.querySelector('.message-text');
-      if (text) renderSubscribeError(text, '', '', data.quota);
+      if (text) renderSubscribeError(text, '', '', data.quota, { restored: msg.restored === true });
       break;
     }
 
     case 'error':
       hideActivity();
       if (currentAssistantEl) markLastStepFailed();
-      renderAgentErrorUpdate(data, currentTabId, msg.requestId);
+      renderAgentErrorUpdate(data, currentTabId, msg.requestId, { restored: msg.restored === true });
       break;
 
     case 'failure_recovery':
@@ -11742,7 +12009,9 @@ function handleAgentUpdateMessage(msg) {
       if (data?.quota) {
         const target = eventAssistantEl || currentAssistantEl;
         const text = target?.querySelector('.message-text');
-        if (text) renderSubscribeError(text, data.finalContent, '', data.quota, { submittedTurnDurable: data.submittedTurnDurable });
+        if (text) renderSubscribeError(text, data.finalContent, '', data.quota, {
+          submittedTurnDurable: data.submittedTurnDurable, restored: msg.restored === true,
+        });
       }
       showActivity(t('tool.done'));
       setMessageCreatedAt(eventAssistantEl || currentAssistantEl, data?.endedAt, { replace: true });
@@ -11787,7 +12056,7 @@ function handleAgentUpdateMessage(msg) {
           }
           addMessageCopyButton(currentAssistantEl);
         } else if (textEl && (hasStreamedText
-            || (data.status === 'completed' && textEl.dataset.responseIncomplete === 'true'))) {
+            || ((data.status === 'completed' || data.askOutcome) && textEl.dataset.responseIncomplete === 'true'))) {
           // Background/restored runs do not necessarily reach the local
           // sendRunWithReconnect response handler. Finalize their lightweight
           // live Markdown here, cancelling any queued frame and enabling the
@@ -11984,7 +12253,7 @@ function renderClarifyCard(data) {
     ? 'scheduled_clarification'
     : data.workflowHealing || data.pendingReconciliation === true || data.recipientConfirmation
       || data.mutationConfirmation || data.unverifiedStepConfirmation || data.videoLengthConfirmation
-      || data.downloadReadConfirmation
+      || data.downloadReadConfirmation || data.modeConfirmation
       ? ''
       : data.submitConfirmation
         ? 'form_confirmation'
@@ -12029,6 +12298,32 @@ function renderClarifyCard(data) {
   if (data.pendingReconciliation === true) qEl.style.whiteSpace = 'pre-wrap';
   qEl.textContent = String(data.question || '').slice(0, data.pendingReconciliation === true ? 6000 : 600);
   card.appendChild(qEl);
+
+  if (data.modeConfirmation === 'act' || data.modeConfirmation === 'dev') {
+    card.dataset.modeConfirmation = '1';
+    qEl.textContent = t(`sp.mode.${data.modeConfirmation}.confirm`);
+    qEl.style.whiteSpace = 'pre-wrap';
+    const optionsEl = document.createElement('div');
+    optionsEl.className = 'clarify-options';
+    for (const mode of ['ask', data.modeConfirmation]) {
+      const button = document.createElement('button');
+      button.type = 'button';
+      button.className = 'clarify-option';
+      button.textContent = t(`sp.mode.${mode}`);
+      button.title = t(`sp.mode.${mode}.title`);
+      button.dataset.value = mode;
+      button.addEventListener('click', () => {
+        card.dataset.answerLabel = button.textContent;
+        submitClarify(card, tabId, clarifyId, mode, 'option');
+      });
+      optionsEl.appendChild(button);
+    }
+    numberClarifyOptions(optionsEl);
+    card.appendChild(optionsEl);
+    content.appendChild(card);
+    scrollToBottom({ force: true });
+    return;
+  }
 
   if (data.workflowHealing) {
     card.dataset.workflowHealing = '1';
@@ -12710,7 +13005,7 @@ function lockClarifyCardFromAuto(data) {
     const unverifiedStep = card.dataset.unverifiedStepConfirmation === '1';
     if (card.dataset.permission === '1' || card.dataset.submitConfirmation === '1'
       || card.dataset.recipientConfirmation === '1' || card.dataset.mutationConfirmation === '1'
-      || card.dataset.videoLengthConfirmation === '1' || card.dataset.downloadReadConfirmation === '1') return;
+      || card.dataset.modeConfirmation === '1' || card.dataset.videoLengthConfirmation === '1' || card.dataset.downloadReadConfirmation === '1') return;
     clearClarifyCountdown(card);
     card.classList.add('clarify-answered');
     for (const el of card.querySelectorAll('button, input')) {
@@ -13126,9 +13421,12 @@ function getOrCreateStepsContainer(assistantEl = currentAssistantEl) {
   return container;
 }
 
-function findLastActiveCompactStep(toolName = '') {
+function findLastActiveCompactStep(toolName = '', callId = '') {
   if (!currentAssistantEl) return null;
   const activeSteps = [...currentAssistantEl.querySelectorAll('.steps-container .step-item.active')];
+  if (callId) {
+    return activeSteps.find(step => step.dataset.callId === String(callId)) || null;
+  }
   if (toolName) {
     const matchingStep = activeSteps
       .slice()
@@ -13168,15 +13466,16 @@ function restoreStepFriendlyLabel(step) {
   step.dataset.labelSource = 'friendly';
 }
 
-function appendCompactStep(toolName, args) {
+function appendCompactStep(toolName, args, callId = '', parallel = false) {
   const container = getOrCreateStepsContainer();
   if (!container) return;
 
   // A previous call may live before an answered clarification boundary while
   // this call belongs to the new segment after it. Never leave the old spinner
-  // active merely because the timeline now has more than one steps container.
+  // active merely because the timeline now has more than one steps container,
+  // unless both calls belong to the same concurrent parallel span.
   const prev = findLastActiveCompactStep();
-  if (prev) {
+  if (prev && !(parallel && prev.dataset?.parallel === 'true')) {
     prev.classList.remove('active');
     prev.classList.add('done');
     const icon = prev.querySelector('.step-icon');
@@ -13219,6 +13518,8 @@ function appendCompactStep(toolName, args) {
   step.dataset.tool = toolName;
   step.dataset.args = safeLabelArgs(args);
   step.dataset.labelSource = 'friendly';
+  if (callId) step.dataset.callId = String(callId);
+  if (parallel) step.dataset.parallel = 'true';
 
   const icon = document.createElement('span');
   icon.className = 'step-icon spinning';
@@ -13246,28 +13547,29 @@ function appendCompactStep(toolName, args) {
   bindCompactStepDetailsToggle(toggle);
 }
 
-function updateActiveToolProgress(toolName, message) {
+function updateActiveToolProgress(toolName, message, callId = '') {
   if (!currentAssistantEl || !message) return;
   if (verboseMode) {
     const content = currentAssistantEl.querySelector('.message-content');
-    const active = Array.from(content?.querySelectorAll('.tool-call[data-awaiting-result="true"]') || [])
-      .reverse()
-      .find(el => !toolName || el.dataset.toolName === toolName);
+    const awaiting = Array.from(content?.querySelectorAll('.tool-call[data-awaiting-result="true"]') || []);
+    const active = callId
+      ? awaiting.find(el => el.dataset.callId === String(callId))
+      : awaiting.reverse().find(el => !toolName || el.dataset.toolName === toolName);
     const label = active?.querySelector('.tool-call-name');
     if (label) label.textContent = ` ${message}`;
     return;
   }
-  const active = findLastActiveCompactStep(toolName);
+  const active = findLastActiveCompactStep(toolName, callId);
   const label = active?.querySelector('.step-label');
   if (label) label.textContent = message;
   if (active) active.dataset.labelSource = 'progress';
 }
 
-function markLastStepDone(toolName, result) {
+function markLastStepDone(toolName, result, callId = '') {
   // A blocking clarify/confirmation tool emits its result only after its card
   // is answered. Settle that original pre-card step; do not create or search a
   // post-card container until a later tool_call actually starts there.
-  const active = findLastActiveCompactStep(toolName);
+  const active = findLastActiveCompactStep(toolName, callId);
   if (active) {
     active.classList.remove('active');
     active.classList.add('done');
@@ -13343,12 +13645,14 @@ function finalizeSteps(assistantEl = currentAssistantEl) {
   });
 }
 
-function appendVerboseToolCall(name, args) {
+function appendVerboseToolCall(name, args, callId = '', parallel = false) {
   if (!currentAssistantEl) return;
   const content = currentAssistantEl.querySelector('.message-content');
   if (!content) return;
   content.querySelectorAll('.tool-call[data-awaiting-result="true"]').forEach(tool => {
-    tool.dataset.awaitingResult = 'false';
+    if (!(parallel && tool.dataset?.parallel === 'true')) {
+      tool.dataset.awaitingResult = 'false';
+    }
   });
 
   if (name === 'done') {
@@ -13374,6 +13678,8 @@ function appendVerboseToolCall(name, args) {
   el.className = 'tool-call';
   el.dataset.toolName = name || '';
   el.dataset.awaitingResult = 'true';
+  if (callId) el.dataset.callId = String(callId);
+  if (parallel) el.dataset.parallel = 'true';
 
   const header = document.createElement('div');
   header.className = 'tool-call-header';
@@ -13394,13 +13700,15 @@ function appendVerboseToolCall(name, args) {
   content.insertBefore(el, textEl);
 }
 
-function appendVerboseToolResult(name, result) {
+function appendVerboseToolResult(name, result, callId = '') {
   if (!currentAssistantEl) return;
   const content = currentAssistantEl.querySelector('.message-content');
   const awaitingTools = content?.querySelectorAll('.tool-call[data-awaiting-result="true"]') || [];
-  const lastTool = Array.from(awaitingTools)
-    .reverse()
-    .find(tool => !name || tool.dataset.toolName === name);
+  const lastTool = callId
+    ? Array.from(awaitingTools).find(tool => tool.dataset.callId === String(callId))
+    : Array.from(awaitingTools)
+        .reverse()
+        .find(tool => !name || tool.dataset.toolName === name);
   if (!lastTool) return;
 
   const resultEl = document.createElement('div');
@@ -13742,6 +14050,8 @@ function openSubscribeUrl(url) {
 // caller can skip its normal markdown rendering. The URL is stashed on the
 // button's dataset so it survives chat-history restore (messagesEl.innerHTML),
 // where the click closure is lost and rebindSubscribeButtons re-attaches it.
+// `continuation.restored` marks `quota` as replayed from a stored run, which
+// proves a 402 happened, not that the allowance is spent now.
 function renderSubscribeError(textEl, content, resumeMode = '', quota = null, continuation = {}) {
   // An automatic send resumes in the mode its run was routed to.
   if (resumeMode === 'auto') resumeMode = '';
@@ -13752,6 +14062,8 @@ function renderSubscribeError(textEl, content, resumeMode = '', quota = null, co
   }
   if (!metadata && parsed?.action === 'subscribe') metadata = { code: 'webbrain_cloud_free_tier_exceeded', subscribe_url: parsed.url, usage: {} };
   if (metadata?.code === 'webbrain_cloud_free_tier_exceeded' && typeof quotaController !== 'undefined') {
+    // A replayed 402 can predate a weekly reset, so only a live one zeros the rows.
+    if (quota && continuation?.restored !== true) noteCompassPickerQuotaExhausted();
     let storedContext = {};
     try { storedContext = JSON.parse(textEl.dataset.quotaContext || '{}'); } catch {}
     return quotaController.mount(textEl, metadata, {
@@ -14240,7 +14552,7 @@ function selectedAssistantAnswer() {
   const endTextElement = assistantAnswerElementForSelectionNode(range.endContainer);
   const text = selectionTextFromRange(range) || String(range.toString?.() || '').trim();
   if (!selectionIsQuoteable({ startTextElement, endTextElement, text })) return null;
-  return { range, text };
+  return { range, text, assistantEl: startTextElement };
 }
 
 function ensureSelectionAskActionEl() {
@@ -14270,6 +14582,7 @@ function dismissSelectionAskAction() {
   }
   pendingAnswerSelection = null;
   selectionAskActionEl?.classList.add('hidden');
+  responseShareController?.hideSelection();
 }
 
 function positionSelectionAskAction(range) {
@@ -14327,6 +14640,7 @@ function showSelectionAskAction(selected) {
   if (!selected?.text || !ensureSelectionAskActionEl()) return;
   pendingAnswerSelection = {
     text: selected.text,
+    assistantEl: selected.assistantEl || null,
     range: typeof selected.range?.cloneRange === 'function'
       ? selected.range.cloneRange()
       : selected.range,
@@ -14334,6 +14648,7 @@ function showSelectionAskAction(selected) {
   applySelectionAskActionLabel();
   selectionAskActionEl.classList.remove('hidden');
   positionSelectionAskAction(pendingAnswerSelection.range);
+  responseShareController?.syncSelection(pendingAnswerSelection, selectionAskActionEl);
 }
 
 function scheduleSelectionAskActionRefresh() {
@@ -14350,6 +14665,7 @@ function scheduleSelectionAskActionRefresh() {
 
 function handleSelectionAskPointerDown(event) {
   if (selectionAskActionEl?.contains(event.target)) return;
+  if (event.target?.closest?.('#selection-share-action')) return;
   dismissSelectionAskAction();
 }
 
@@ -14447,7 +14763,8 @@ function addMessage(role, content, options = {}) {
     options.subscribeResumeMode,
     options.costAllowanceResume,
   )
-      && !renderSubscribeError(textEl, content, options.subscribeResumeMode, options.quota, options.costAllowanceResume)) {
+      && !renderSubscribeError(textEl, content, options.subscribeResumeMode, options.quota,
+        { ...options.costAllowanceResume, restored: options.quotaRestored === true })) {
     textEl.innerHTML = content ? formatMarkdown(content, { recoverNestedMarkdown: role === 'assistant' }) : '';
   }
 
@@ -15281,6 +15598,10 @@ function formatMarkdown(text, options = {}) {
   // with rendered spans. It's idempotent (rendered spans are skipped on
   // subsequent passes) so we can safely call it after every innerHTML write.
   if (enhance) scheduleMathRender();
+  // Mount after the caller has assigned the HTML, once per completed deck.
+  if (enhance && text.includes(' data-flashcards>')) {
+    queueMicrotask(() => enhanceFlashcards(messagesEl));
+  }
 
   // Store raw code for copy buttons to use
   if (enhance && codeBlocks.length > 0) {
@@ -15315,6 +15636,14 @@ function addMessageCopyButton(msgEl) {
   if (!content) return;
   const existing = content.querySelector('.msg-copy-btn:not(.scratchpad-copy-btn)');
   if (existing) {
+    if (document.getElementById('response-share') && msgEl.matches('.message.assistant') && !content.querySelector('.msg-share-btn')) {
+      const share = document.createElement('button');
+      share.type = 'button';
+      share.className = 'msg-share-btn';
+      share.textContent = t('sp.share.btn');
+      share.title = t('sp.share.message.title');
+      content.insertBefore(share, existing);
+    }
     bindMessageCopyButton(existing);
     return existing;
   }
@@ -15322,6 +15651,22 @@ function addMessageCopyButton(msgEl) {
   btn.className = 'msg-copy-btn';
   btn.textContent = t('sp.copy');
   btn.title = t('sp.copy.message.title');
+  if (document.getElementById('page-actions') && msgEl.matches('.message.assistant') && !content.querySelector('.pa-evidence')) {
+    // The answer is matched only when the user asks. Restored buttons use delegation.
+    const evidence = document.createElement('button');
+    evidence.type = 'button';
+    evidence.className = 'pa-evidence';
+    evidence.textContent = t('sp.page.evidence');
+    content.append(evidence);
+  }
+  if (document.getElementById('response-share') && msgEl.matches('.message.assistant') && !content.querySelector('.msg-share-btn')) {
+    const share = document.createElement('button');
+    share.type = 'button';
+    share.className = 'msg-share-btn';
+    share.textContent = t('sp.share.btn');
+    share.title = t('sp.share.message.title');
+    content.append(share);
+  }
   bindMessageCopyButton(btn);
   content.appendChild(btn);
   return btn;
@@ -15352,7 +15697,9 @@ function getMessageCopyText(btn) {
   if (btn.classList.contains('scratchpad-copy-btn')) {
     return content.querySelector('pre.scratchpad-dump')?.textContent || '';
   }
-  return content.querySelector('.message-text')?.innerText || null;
+  const textEl = content.querySelector('.message-text');
+  if (textEl?.querySelector('.flashcard-deck')) return historyTextFromElement(textEl).trim();
+  return textEl?.innerText || null;
 }
 
 function bindMessageCopyButton(btn) {
@@ -15569,8 +15916,11 @@ function handleRecordingEscapeKey(e) {
 }
 
 async function handleGlobalKeydown(e) {
+  if (e.target?.closest?.('dialog[open].explain-area, #page-actions[open], #response-share[open]')) return;
   if (e.defaultPrevented) return;
+  if (e.target?.closest?.('dialog.screenshot-markup[open]')) return;
 
+  if (e.target?.closest?.('dialog.prompt-library[open]')) return;
   const scaleAction = uiScaleShortcutAction(e);
   if (scaleAction) {
     e.preventDefault();
@@ -15584,6 +15934,8 @@ async function handleGlobalKeydown(e) {
   const isOtherFormField = e.target !== inputEl && (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT');
 
   if (e.key === 'Escape') {
+    // IME Escape cancels a composition candidate — never abort the run for that.
+    if (e.isComposing) return;
     // The popover's own Escape handler only fires while focus is inside it —
     // clicking the trigger leaves focus on a sibling. This listener is on the
     // capture phase either way, so without closing the popover here Escape
@@ -15612,6 +15964,12 @@ async function handleGlobalKeydown(e) {
       dismissSelectionAskAction();
       return;
     }
+    // Provider/language pickers close on Escape in bubble/target handlers; do not
+    // abort the active run while those listboxes are open.
+    const providerPickerOpen = !!providerPickerMenu && !providerPickerMenu.classList.contains('hidden');
+    if (providerPickerOpen) return;
+    const languagePickerOpen = !!languagePickerMenu && !languagePickerMenu.classList.contains('hidden');
+    if (languagePickerOpen) return;
     if (isProcessing) {
       e.preventDefault();
       abortRun();
@@ -15622,6 +15980,9 @@ async function handleGlobalKeydown(e) {
   }
 
   if (isOtherFormField) return;
+  // AltGr (Ctrl+Alt) and Option chords type international characters — never
+  // treat them as Ctrl/Cmd shortcuts.
+  if (e.altKey || e.getModifierState?.('AltGraph')) return;
 
   const mod = e.ctrlKey || e.metaKey;
 
@@ -17423,4 +17784,107 @@ document.addEventListener('keydown', (event) => {
 document.addEventListener('wb-locale-changed', () => standaloneRagReadiness?.render());
 globalThis.addEventListener('pagehide', () => standaloneRagReadiness?.close(), { once: true });
 startInputPlaceholderRotation();
+if (!isStandaloneWindow) {
+  installPageActions({
+    tab: () => currentTabId,
+    busy: () => isProcessing || isConversationClearInProgress(currentTabId),
+    hasDraft: () => !!inputEl.value.trim() || isAttachmentReadPendingForTab(currentTabId)
+      || getPendingAttachmentsForTab(currentTabId, { create: false }).length > 0,
+    scoped: () => isSelectionGroundedForTab(),
+    toast: showComposerToast,
+    readInfo: tabId => sendToBackground('get_page_info', { tabId }),
+    run: runRecommendedAction,
+    compare: (tabId, label, prompt) => {
+      inputEl.value = label;
+      autoResizeInput();
+      return sendMessage({
+        __mode: 'ask', __agentTabId: tabId, __agentDisplayText: label, __agentPrompt: prompt,
+        sourceGrounding: SELECTION_ONLY_SOURCE_GROUNDING, selectionAction: 'custom',
+      });
+    },
+    stage: async (file, tabId) => {
+      const count = getPendingAttachmentsForTab(tabId).length;
+      await handleAttachedFiles([file], tabId);
+      if (tabId !== currentTabId || getPendingAttachmentsForTab(tabId).length <= count) return;
+      if (!inputEl.value.trim()) {
+        inputEl.value = '/ask ' + t('sp.page.explainDraft');
+        inputEl.dispatchEvent(new Event('input', { bubbles: true }));
+      }
+      inputEl.focus();
+    },
+  });
+  responseShareController = installResponseShare({
+    tab: () => currentTabId,
+    toast: showComposerToast,
+    uiScaleZoom,
+    model: (assistantEl) => String(assistantEl?.dataset?.model || '').trim(),
+    mode: (assistantEl) => {
+      const runMode = String(assistantEl?.dataset?.runMode || '').trim().toLowerCase();
+      return ['ask', 'act', 'dev'].includes(runMode) ? runMode : '';
+    },
+    dismissSelection: dismissSelectionAskAction,
+    selectedTextForAssistant: (assistantEl) => {
+      const sel = selectedAssistantAnswer();
+      return sel && sel.assistantEl === assistantEl ? sel.text : '';
+    },
+    getMessageText: (assistantEl) => {
+      const textEl = assistantEl?.querySelector('.message-text');
+      if (!textEl) return '';
+      if (textEl.querySelector('.flashcard-deck')) return historyTextFromElement(textEl).trim();
+      return textEl.innerText || textEl.textContent || '';
+    },
+    getTab: (tabId) => chrome.tabs.get(tabId),
+    deviceId: async () => {
+      if (webbrainCloudDeviceGuid) return webbrainCloudDeviceGuid;
+      const result = await sendToBackground('get_providers').catch(() => null);
+      return result?.providers?.webbrain_cloud?.deviceGuid || '';
+    },
+    readTrace: async (tabId, runId) => {
+      if (!runId) return null;
+      try {
+        if (tabId != null) {
+          await sendToBackground('export_traces', { tabId, full: true }).catch(() => null);
+        }
+        const store = await import('../trace/recorder.js');
+        const run = await store.getRun(runId);
+        if (!run?.runId) return null;
+        const events = await store.getRunEvents(run.runId);
+        return { run, events };
+      } catch {
+        return null;
+      }
+    },
+    captureScreenshot: async (tabId) => {
+      if (tabId == null) return null;
+      try {
+        const res = await sendToBackground('capture_viewport_screenshot', { tabId });
+        if (!res?.ok) return null;
+        return res.modelDataUrl || res.dataUrl || null;
+      } catch {
+        return null;
+      }
+    },
+  });
+}
 init();
+
+
+// Runtime-only notice: no page text or model prose determines whether it appears.
+function renderGuardSupervisionNotice(assistantEl) {
+  const content = assistantEl?.querySelector('.message-content');
+  if (!content || content.querySelector('.guard-supervision-notice')) return;
+  const notice = document.createElement('div');
+  notice.className = 'guard-supervision-notice';
+  notice.setAttribute('role', 'note');
+  const text = document.createElement('p');
+  text.textContent = t('sp.guard_supervision.notice');
+  const link = document.createElement('a');
+  link.href = chrome.runtime.getURL('src/ui/settings.html#supervision');
+  link.target = '_blank';
+  link.rel = 'noopener noreferrer';
+  link.textContent = t('sp.guard_supervision.settings');
+  notice.append(text, link);
+  content.appendChild(notice);
+  schedulePersist();
+  scrollToBottom();
+}

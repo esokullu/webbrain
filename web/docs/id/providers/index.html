@@ -1,6 +1,6 @@
 <!doctype html>
 <html lang="id" data-theme="dark">
-<head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Penyedia dan Model — Panduan Pengguna WebBrain</title><meta name="description" content="Pilih dan konfigurasikan penyedia WebBrain Compass, model lokal, API cloud, atau router model."><link rel="canonical" href="https://webbrain.one/docs/id/providers/"><link rel="alternate" hreflang="en" href="https://webbrain.one/docs/providers/"><link rel="alternate" hreflang="hi" href="https://webbrain.one/docs/hi/providers/"><link rel="alternate" hreflang="zh" href="https://webbrain.one/docs/zh/providers/"><link rel="alternate" hreflang="ar" href="https://webbrain.one/docs/ar/providers/"><link rel="alternate" hreflang="nl" href="https://webbrain.one/docs/nl/providers/"><link rel="alternate" hreflang="tl" href="https://webbrain.one/docs/tl/providers/"><link rel="alternate" hreflang="fr" href="https://webbrain.one/docs/fr/providers/"><link rel="alternate" hreflang="de" href="https://webbrain.one/docs/de/providers/"><link rel="alternate" hreflang="id" href="https://webbrain.one/docs/id/providers/"><link rel="alternate" hreflang="es" href="https://webbrain.one/docs/es/providers/"><link rel="alternate" hreflang="tr" href="https://webbrain.one/docs/tr/providers/"><link rel="alternate" hreflang="x-default" href="https://webbrain.one/docs/providers/"><link rel="icon" href="/favicon.png"><script>try{document.documentElement.dataset.theme=localStorage.getItem('webbrain-theme')||'dark'}catch(_){}</script><link rel="stylesheet" href="/docs/assets/docs.css?v=20261107">  <!-- Plausible analytics: start -->
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Penyedia dan Model — Panduan Pengguna WebBrain</title><meta name="description" content="Pilih dan konfigurasikan penyedia WebBrain Compass, model lokal, API cloud, atau router model."><link rel="canonical" href="https://webbrain.one/docs/id/providers/"><link rel="alternate" hreflang="en" href="https://webbrain.one/docs/providers/"><link rel="alternate" hreflang="hi" href="https://webbrain.one/docs/hi/providers/"><link rel="alternate" hreflang="zh" href="https://webbrain.one/docs/zh/providers/"><link rel="alternate" hreflang="ar" href="https://webbrain.one/docs/ar/providers/"><link rel="alternate" hreflang="nl" href="https://webbrain.one/docs/nl/providers/"><link rel="alternate" hreflang="tl" href="https://webbrain.one/docs/tl/providers/"><link rel="alternate" hreflang="fr" href="https://webbrain.one/docs/fr/providers/"><link rel="alternate" hreflang="de" href="https://webbrain.one/docs/de/providers/"><link rel="alternate" hreflang="id" href="https://webbrain.one/docs/id/providers/"><link rel="alternate" hreflang="es" href="https://webbrain.one/docs/es/providers/"><link rel="alternate" hreflang="tr" href="https://webbrain.one/docs/tr/providers/"><link rel="alternate" hreflang="x-default" href="https://webbrain.one/docs/providers/"><link rel="icon" href="/favicon.png"><script>try{document.documentElement.dataset.theme=localStorage.getItem('webbrain-theme')||'dark'}catch(_){}</script><link rel="stylesheet" href="/docs/assets/docs.css?v=20261213">  <!-- Plausible analytics: start -->
   <!-- Privacy-friendly analytics by Plausible -->
   <script async src="https://157.230.3.9.sslip.io/js/pa-omp0F7DsOXM4sGKR50l7S.js"></script>
   <script>
@@ -39,6 +39,35 @@
     .wb-footer-copy { margin: 0; }
     .wb-footer-copy a { color: var(--wb-footer-text); font-weight: 650; text-decoration: none; }
     .wb-footer-links { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 18px; }
+    /* "Use cases" drop-up: a footer link that opens the list of use-case pages. */
+    .wb-footer-usecases { position: relative; }
+    .wb-footer-usecases > summary {
+      list-style: none; cursor: pointer; color: var(--wb-footer-dim); font-weight: 600;
+      display: inline-flex; align-items: center; gap: 6px;
+    }
+    .wb-footer-usecases > summary::-webkit-details-marker { display: none; }
+    .wb-footer-usecases > summary:hover { color: var(--wb-footer-text); }
+    .wb-footer-usecases-caret { font-size: 10px; opacity: 0.7; }
+    .wb-footer-usecases[open] .wb-footer-usecases-caret { transform: rotate(180deg); }
+    .wb-footer-usecases-list {
+      position: absolute; bottom: calc(100% + 8px); inset-inline-start: 0; z-index: 20;
+      display: grid; width: 324px; max-height: 60vh; overflow-y: auto;
+      padding: 6px; border: 1px solid var(--wb-footer-line); border-radius: 12px;
+      background: var(--wb-footer-bg, var(--bg-card, #111827)); box-shadow: 0 10px 30px rgba(0,0,0,0.28);
+    }
+    /* Pages that define neither --wb-footer-bg nor --bg-card (e.g. the light
+       Desktop chooser) still need a light drop-up behind light-mode text. */
+    :root[data-theme="light"] .wb-footer-usecases-list {
+      background: var(--wb-footer-bg, var(--bg-card, #ffffff));
+    }
+    .wb-footer .wb-footer-usecases-list a {
+      padding: 7px 10px; border-radius: 7px; color: var(--wb-footer-text); font-size: 13px;
+    }
+    .wb-footer-usecases-list a:hover { background: var(--wb-footer-line); }
+    @media (max-width: 640px) {
+      .wb-footer-usecases[open] { flex-basis: 100%; }
+      .wb-footer-usecases-list { position: static; margin-top: 8px; width: auto; }
+    }
     .wb-footer-social { display: flex; align-items: center; gap: 8px; }
     .wb-footer-links a { color: var(--wb-footer-dim); font-weight: 600; text-decoration: none; }
     .wb-footer a:hover { color: var(--wb-footer-text); text-decoration: none; }
@@ -57,7 +86,7 @@
 </head>
 <body class="doc-page">
   <a class="skip-link" href="#main">Lompat ke konten</a><header class="site-header"><div class="header-inner"><a class="brand" href="/"><img src="/logo-github.png" alt=""><span>WebBrain</span><span class="brand-docs">Panduan Pengguna</span></a><nav class="top-nav" aria-label="Navigasi utama"><a href="/">Beranda</a><a href="/docs/id/" aria-current="page">Dokumentasi</a><a href="/blog/">Blog</a><a href="https://github.com/webbrain-one/webbrain">GitHub</a></nav><div class="header-tools"><label class="lang-switch"><select data-docs-language aria-label="Ganti bahasa"><option value="/docs/providers/">English</option><option value="/docs/hi/providers/">हिन्दी</option><option value="/docs/zh/providers/">中文</option><option value="/docs/ar/providers/">العربية</option><option value="/docs/nl/providers/">Nederlands</option><option value="/docs/tl/providers/">Filipino</option><option value="/docs/fr/providers/">Français</option><option value="/docs/de/providers/">Deutsch</option><option value="/docs/id/providers/" selected>Bahasa Indonesia</option><option value="/docs/es/providers/">Español</option><option value="/docs/tr/providers/">Türkçe</option></select></label><button class="icon-button" type="button" data-theme-toggle aria-label="Ganti tema">☀</button><button class="sidebar-toggle" type="button" data-sidebar-toggle aria-expanded="false" aria-label="Buka menu dokumentasi">☰</button></div></div></header>
-  <div class="docs-shell"><aside class="docs-sidebar" aria-label="Daftar isi dokumentasi"><div class="sidebar-group"><div class="sidebar-label">Mulai dari sini</div><nav><a href="/docs/id/">Ikhtisar</a><a href="/docs/id/faq/">Pertanyaan umum</a></nav></div><div class="sidebar-group"><div class="sidebar-label">Menggunakan WebBrain</div><nav><a href="/docs/id/settings/">Pengaturan dijelaskan</a><a href="/docs/id/providers/" aria-current="page">Penyedia dan model</a><a href="/companion/">WebBrain Companion</a><a href="/docs/id/safety/">Mode, keamanan, dan privasi</a><a href="/docs/id/apocalypse-mode/">Mode Kiamat</a><a href="/docs/id/formats/">Ekspor dan alur kerja</a><a href="/docs/id/mcp/">Server MCP</a><a href="/docs/id/lm-studio/">Plug-in LM Studio</a><a href="/docs/id/ollama/">Ollama</a></nav></div><div class="sidebar-group"><div class="sidebar-label">Komunitas</div><nav><a href="https://discord.gg/cgC325ssfw">Dukungan Discord</a></nav></div></aside>
+  <div class="docs-shell"><aside class="docs-sidebar" aria-label="Daftar isi dokumentasi"><div class="sidebar-group"><div class="sidebar-label">Mulai dari sini</div><nav><a href="/docs/id/">Ikhtisar</a><a href="/docs/id/faq/">Pertanyaan umum</a></nav></div><div class="sidebar-group"><div class="sidebar-label">Menggunakan WebBrain</div><nav><a href="/docs/id/settings/">Pengaturan dijelaskan</a><a href="/docs/id/shortcuts/">Pintasan keyboard</a><a href="/docs/id/providers/" aria-current="page">Penyedia dan model</a><a href="/companion/">WebBrain Companion</a><a href="/docs/id/safety/">Mode, keamanan, dan privasi</a><a href="/docs/id/apocalypse-mode/">Mode Kiamat</a><a href="/docs/id/formats/">Ekspor dan alur kerja</a><a href="/docs/id/mcp/">Server MCP</a><a href="/docs/id/lm-studio/">Plug-in LM Studio</a><a href="/docs/id/ollama/">Ollama</a></nav></div><div class="sidebar-group"><div class="sidebar-label">Komunitas</div><nav><a href="https://discord.gg/cgC325ssfw">Dukungan Discord</a></nav></div></aside>
     <main class="doc-main" id="main"><div class="breadcrumb"><a href="/docs/id/">Dokumentasi</a> / Penyedia dan model</div><section class="doc-hero"><div class="eyebrow">Model di balik panel</div><h1>Pilih pengaturan yang sesuai dengan kesabaran, kebutuhan privasi, dan anggaran Anda.</h1><p class="lede">WebBrain menyertakan 114 kartu penyedia, mencakup layanan cloud terkelola, API cloud langsung, router model, dan server OpenAI-kompatibel lokal. Anda hanya perlu satu penyedia aktif.</p></section>
       <section class="doc-section" id="choice"><h2>Pilihan cepat</h2><div class="card-grid"><div class="card"><span class="tab-key">Paling sedikit langkah</span><h3>WebBrain Compass</h3><p>Sudah terpasang, aktif secara default, termasuk kuota gratis harian; tanpa server model atau kunci API.</p></div><div class="card"><span class="tab-key">Privasi dan kemampuan luring</span><h3>Model lokal</h3><p>Gunakan llama.cpp, Ollama, ODS, LM Studio, Jan, vLLM, SGLang, atau LocalAI.</p></div><div class="card"><span class="tab-key">Langsung dari vendor</span><h3>API cloud</h3><p>Isi kunci Anda sendiri untuk OpenAI, Anthropic, Gemini, Mistral, DeepSeek, xAI, Groq, dan penyedia yang didukung lainnya.</p></div><div class="card"><span class="tab-key">Katalog model luas</span><h3>Router model</h3><p>Beralih di antara banyak model dengan satu akun; cocok bagi yang sering bereksperimen.</p></div></div></section>
       <section class="doc-section" id="catalog"><h2>114 kartu penyedia bawaan</h2><p>Bagian LLM di Pengaturan menambahkan 79 API langsung dan router, termasuk Azure AI Foundry, Vertex AI, Vertex Anthropic, Cerebras, Cohere, DeepInfra, Perplexity, Vercel AI Gateway, Venice, dan banyak paket pemrograman regional. Cari berdasarkan nama penyedia atau model.</p><p>Sebagian besar kartu menggunakan kunci API dan endpoint OpenAI-kompatibel. Kartu Vertex menggunakan proyek Google Cloud, wilayah, dan kunci otorisasi; wilayah global memakai endpoint global Google, dan Vertex Anthropic juga mendukung host multi-wilayah <code>us</code> dan <code>eu</code>. Cloudflare menerima ID AI Gateway opsional; untuk model <code>@cf/</code>, jika kolom dikosongkan, gateway <code>default</code> dipakai otomatis. Penyedia yang mendukung streaming menampilkan balasan secara langsung di Ask interaktif, dan saat koneksi terputus lebih awal, otomatis mencoba sekali lagi tanpa streaming. Ketika layanan mengembalikan pemakaian token, hal itu dicatat langsung; jika tidak, WebBrain mencatat estimasi konservatif agar permintaan streaming tidak melewati batas biaya.</p><div class="callout warning"><strong class="callout-title">Entri GitHub sengaja tidak disediakan</strong><p>GitHub sendiri tidak akan tutup, tetapi GitHub Models pensiun pada 30 Juli 2026. GitHub Copilot memerlukan langganan atau integrasi OAuth terpisah. GitLab Duo dan SAP AI Core juga memerlukan autentikasi khusus dan penemuan deployment yang tidak didukung ekstensi peramban.</p></div></section>
@@ -79,12 +108,31 @@
     <div class="wb-footer-row">
       <div class="wb-footer-links">
         <a href="/id/">Ekstensi peramban</a>
+      <details class="wb-footer-usecases">
+        <summary>Contoh penggunaan<span class="wb-footer-usecases-caret" aria-hidden="true">▴</span></summary>
+        <div class="wb-footer-usecases-list">
+          <a href="/support-email-actions/id/" lang="id" dir="auto">Jalankan petunjuk dari email tim dukungan</a>
+          <a href="/ai-coupon-finder/id/" lang="id" dir="auto">Temukan kode kupon dengan sekali klik</a>
+          <a href="/ai-grocery-shopping/id/" lang="id" dir="auto">Dari ide masakan ke keranjang belanja</a>
+          <a href="/use-cases/summarize-python-packages/id/" lang="id" dir="auto">Ringkas paket Python di PyPI</a>
+          <a href="/use-cases/make-flashcards-from-wikipedia/id/" lang="id" dir="auto">Buat kartu flash dari artikel Wikipedia</a>
+          <a href="/use-cases/summarize-court-opinions/id/" lang="id" dir="auto">Ringkas putusan pengadilan di Justia</a>
+          <a href="/use-cases/read-sec-filings/id/" lang="id" dir="auto">Periksa penjualan bersih dalam laporan 10-K di SEC EDGAR</a>
+          <a href="/use-cases/summarize-pubchem-compounds/id/" lang="id" dir="auto">Ringkas senyawa PubChem</a>
+          <a href="/use-cases/read-patent-claims/id/" lang="id" dir="auto">Baca klaim paten dengan bahasa sederhana</a>
+          <a href="/use-cases/extract-job-requirements/id/" lang="id" dir="auto">Ekstrak gaji dan persyaratan kerja</a>
+          <a href="/use-cases/summarize-property-listings/id/" lang="id" dir="auto">Ringkas iklan properti</a>
+          <a href="/use-cases/trace-news-sources/id/" lang="id" dir="auto">Telusuri berita hingga ke sumbernya</a>
+          <a href="/use-cases/check-hotel-cancellation-rules/id/" lang="id" dir="auto">Periksa aturan pembatalan hotel</a>
+        </div>
+      </details>
         <a href="/websites/">Untuk situs web</a>
-        <a href="/companion/id/">Companion desktop</a>
+        <a href="/desktop/id/">Desktop</a>
         <a href="/research/">Riset</a>
         <a href="/docs/id/">Docs</a>
         <a href="/docs/id/faq/">FAQ</a>
         <a href="/blog/">Blog</a>
+        <a href="/ambassadors/">Ambassador</a>
         <a href="/privacy">Kebijakan Privasi</a>
         <a href="https://github.com/webbrain-one/webbrain/issues" target="_blank" rel="noopener">Laporkan Bug</a>
         <a href="https://github.com/webbrain-one/webbrain/blob/main/LICENSE" target="_blank" rel="noopener">Lisensi GPL-3.0</a>

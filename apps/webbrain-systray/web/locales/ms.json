@@ -1,0 +1,163 @@
+{
+  "text": {
+    "title": "WebBrain Companion: langganan AI anda dalam WebBrain",
+    "og_title": "WebBrain Companion",
+    "description": "Aplikasi dulang kecil untukmacOS, WindowsdanLinuxyang melayani andaClaude, ChatGPT, Google, GrokdanKimilangganan kepadaWebBrainpada 127.0.0.1, menunjukkan berapa banyak setiap pelan yang tinggal dan berjalanBonsai 2.5 27Bpada mesin anda sendiri.",
+    "skip": "Langkau ke kandungan",
+    "nav_label": "Bahagian",
+    "nav_panel": "Panel itu",
+    "nav_local": "Model tempatan",
+    "nav_connect": "Sambung",
+    "nav_download": "Muat turun",
+    "h1": "Langganan AI anda, sedia digunakan dalam WebBrain",
+    "lede": "WebBrain Companion tinggal dalam bar menu atau dulang sistem anda. Log masuk ke Claude, ChatGPT, Google, Grok atau Kimi sekali dan WebBrain mencapai kesemuanya di satu alamat pada komputer anda. Dulang menunjukkan jumlah baki setiap pelan dan bila ia ditetapkan semula.",
+    "get": "Muat turun",
+    "get_mac": "Muat turun untuk macOS",
+    "get_win": "Muat turun untuk Windows",
+    "get_linux": "Muat turun untuk Linux",
+    "cta_note": "Versi {version} untuk macOS, Windows dan Linux. Percuma dan sumber terbuka.",
+    "desk_label": "Ilustrasi menu dulang Companion: berjalan, alamat untuk disalin dan jumlah baki Claude Max, ChatGPT Pro, Google AI Pro dan SuperGrok.",
+    "os_label": "Menu dihidupkan",
+    "panel_h": "Segala-galanya berlaku dalam satu panel kecil",
+    "panel_intro": "Klik ikon untuk membukanya. Satu halaman mengandungi alamat untuk WebBrain, setiap pelan dengan apa yang tinggal, dan dua model tempatan; klik baris untuk butirannya atau gear untuk tetapan. Ia mengikut tetapan terang atau gelap anda dan bertutur dalam bahasa Inggeris dan Turki.",
+    "shot1_h": "Satu muka surat",
+    "shot1_p": "Alamat WebBrain perlukan, setiap pelan dengan had yang paling hampir habis, dan model tempatan dengan butang utamanya. Tiada kunci API pada komputer ini.",
+    "shot1_alt": "Panel: alamat http://127.0.0.1:8327/v1 dengan butang Salin, meter penggunaan untuk Claude Max, ChatGPT Pro, Google AI Pro dan SuperGrok, dan Bonsai 2.5 27B berjalan di sebelah model keputusan Compass VLD v6 2B.",
+    "shot2_h": "Tambah langganan",
+    "shot2_p": "Log masuk pada halaman penyedia sendiri. Log masuk kekal pada komputer anda.",
+    "shot2_alt": "Penyenaraian helaian langganan tambah Claude, ChatGPT, Google, Grok dan Kimi, masing-masing dengan cara anda log masuk.",
+    "shot3_h": "Model tempatan",
+    "shot3_p": "Klik Bonsai 2.5 27B untuk melihat di mana ia dijalankan dan sama ada imej sesuai, dan untuk menukar pilihannya. Compass VLD v6 2B membuka dengan cara yang sama.",
+    "shot3_alt": "Butiran Bonsai 2.5 27B di atas panel: berjalan pada Apple GPU dengan input imej dihidupkan, 65,536 token konteks dan pilihannya.",
+    "bonsai25_guide": "Muat turun dan sediakan Bonsai 2.5",
+    "local_h": "Bonsai 2.5 27B, bersaiz pada mesin anda",
+    "local_p1": "PrismML Ternary Bonsai 2.5 27B mengemas 27 bilion parameter ke dalam 5.99 GB. Rakan itu memasangnya dengan projektor penglihatan Q8_0 dan llama.cpp binaan PrismML, atau sebagai pek MLX pada Apple Silicon dan menyenaraikannya di sebelah langganan anda sebagai <code>bonsai-2.5-27b</code>.",
+    "local_p2": "Sebelum apa-apa dimuat turun, ia berfungsi di mana model dijalankan dan sama ada input imej sesuai. Projektor penglihatan dihidupkan pada GPU apabila kira-kira 1 GB memori GPU ditinggalkan selepas model dan konteksnya, pada CPU apabila hanya sistem RAM yang mempunyai ruang, dan tidak berfungsi sebaliknya. Anda boleh mengatasi pilihan dalam panel.",
+    "table_caption": "Perkara yang dipilih oleh rakan pada mesin biasa",
+    "th_machine": "Mesin",
+    "th_runs": "berjalan terus",
+    "th_vision": "Input imej",
+    "th_context": "Konteks",
+    "vis_gpu": "Hidup, GPU",
+    "vis_cpu": "Hidup, CPU",
+    "vis_off": "Mati",
+    "tokens": "Token {}",
+    "local_note": "Diusahakan oleh perancang teman dari ingatan total dan bebas; nombor pada mesin anda pada masa pemasangan memutuskan. Pada Apple Silicon pek MLX membawa menara penglihatannya sendiri, jadi imej sentiasa dihidupkan.",
+    "d1_h": "Model keputusan WebBrain, di luar pelayar",
+    "d1_p": "Model d1 WebBrain menjawab ya/tidak, soalan pilihan dan skor tentang halaman dan sehingga empat tangkapan skrin, seperti sama ada tugasan telah selesai. Rakan itu menjalankannya pada ONNX Runtime dan menjawab melalui HTTP, jadi tab penyemak imbas tidak perlu memuatkan 1.9 GB. Port Gonya mengembalikan token dan kebarangkalian yang sama seperti penyesuai JavaScript WebBrain. d1 asli tersedia pada Windows, Linux dan Apple Silicon Mac; ia tidak tersedia pada Intel Mac.",
+    "d1_ask": "Tanya",
+    "d1_answer": "Jawapan (273 ms pada masa jalan CPU)",
+    "connect_h": "Sambungkan WebBrain",
+    "connect_p": "Awak buat ini sekali. Apl pada komputer ini tidak memerlukan kunci API.",
+    "step1": "Pasang pendamping dan bukanya. Tambahkan langganan dalam panelnya dan selesaikan log masuk dalam penyemak imbas anda.",
+    "step2": "Alamat lalai ialah <code>http://127.0.0.1:8327/v1</code>. Jika port berubah, salin alamat yang ditunjukkan dalam panel atau menu dulang.",
+    "step3": "DalamWebBrain, buka<b>Pembekal</b>muka surat (<b>Lagi…</b>dalam menu model panel sisi) dan pilih<b>WebBrain Companion</b>. Kekalkan alamat lalainya melainkan apl menunjukkan port lain. Tiada kunci API diperlukan pada komputer ini.",
+    "step4": "Klik <b>Muat Model</b>, pilih model, <b>Save</b>, dan jalankan <b>Test Connection</b> sebelum mengaktifkan kad. Hidupkan penglihatan hanya untuk model yang menerima imej.",
+    "after_steps": "Mana-mana pelanggan OpenAI, Anthropic atau Gemini pada komputer ini boleh menggunakan alamat yang sama. Untuk menggunakannya daripada peranti lain, hidupkan akses rangkaian dalam tetapan panel; peranti itu kemudian memerlukan kunci API yang ditunjukkan oleh panel.",
+    "download_h": "Muat turun",
+    "download_p": "Versi {version}. Setiap pakej memegang satu program; tetapan dan log masuk anda secara langsung dalam folder pengguna anda.",
+    "yours": "Sistem anda",
+    "mac_req": "macOS 12 atau lebih baru, Apple Silicon dan Intel (d1 memerlukan Apple Silicon)",
+    "mac_file": "Apl universal",
+    "mac_how": "Alihkan WebBrain Companion ke Aplikasi. Binaan itu tidak disahkan oleh Apple: kali pertama, benarkan dalam Tetapan Sistem, Privasi & Keselamatan (Buka Bagaimanapun). Pada macOS 14 dan lebih awal, Control-kliknya dan pilih Buka.",
+    "win_req": "Windows 10 dan 11, x64 dan Arm64",
+    "win_file": "Pemasang",
+    "win_how": "Jalankan pemasang: ia memasang untuk akaun anda, tanpa gesaan pentadbir dan menambah WebBrain Companion pada menu Mula. Sehingga pemasang ditandatangani kod, SmartScreen mungkin menyatakan \"Windows melindungi PC anda\": pilih Maklumat lanjut, kemudian Jalankan juga.",
+    "linux_req": "x64 dan Arm64",
+    "linux_how": "Buka bungkusan dan jalankan webbrain-companion. Ikon memerlukan dulang StatusNotifierItem: KDE, XFCE atau GNOME dengan sambungan AppIndicator.",
+    "sums": "Jumlah semak SHA-256",
+    "source": "Kod sumber",
+    "all": "Semua keluaran",
+    "safety_h": "Sebelum anda log masuk",
+    "stays_h": "Perkara yang kekal pada komputer anda",
+    "stays": [
+      "Pada komputer ini tiada kunci API diperlukan: rakan hanya menjawab permintaan daripada 127.0.0.1 dan menolak halaman web, jadi tapak yang anda lawati tidak boleh membelanjakan rancangan anda. Sambungan penyemak imbas seperti WebBrain dan apl pada komputer ini boleh menggunakannya.",
+      "Peranti lain boleh bersambung hanya jika anda menghidupkan akses rangkaian dalam tetapan panel. Ia kemudian mendengar pada 0.0.0.0, dan mereka memerlukan kunci API yang ditunjukkan oleh panel.",
+      "Log masuk disimpan dalam folder pengguna anda dan dihantar hanya kepada pembekal milik mereka.",
+      "Tiada analitik. Selain daripada pembekal yang anda log masuk, ia hanya mengambil senarai model awam CLIProxyAPI dan, apabila anda memasang model, failnya daripada Hugging Face, GitHub dan, untuk MLX, PyPI.",
+      "Gesaan yang dihantar kepada langganan masih dihantar kepada pembekal tersebut. Hanya Bonsai 2.5 27B dan d1 yang dijalankan pada mesin anda."
+    ],
+    "provider_h": "Perkara yang diputuskan oleh pembekal anda",
+    "provider": [
+      "Langganan yang berfungsi melalui proksi tidak sama seperti yang dibenarkan oleh pembekal. Syarat pengguna Anthropic mengehadkan akses automatik di luar kunci API, dan syarat Gemini CLI Google mengatakan log masuknya mungkin tidak digunakan dengan alat pihak ketiga.",
+      "Semak syarat pelan dan wilayah anda sebelum anda menambahkannya. Jika akaun penting kepada anda, kunci API pembekal ialah laluan yang lebih selamat.",
+      "Matikan akses rangkaian pada Wi-Fi awam dan jangan sekali-kali memajukan port 8327 ke Internet. Kunci API bukan keselamatan gred internet."
+    ],
+    "guide": "Sambungkan WebBrain kepada Companion",
+    "foot": "WebBrain Companion ialah perisian percuma di bawah lesen GPL-3.0-or-later dan membenamkan CLIProxyAPI. Ia tidak bergabung dengan Anthropic, OpenAI, Google, xAI, Moonshot AI, Meta atau Cognition.",
+    "foot_nav": "Lagi"
+  },
+  "menu": {
+    "status": "WebBrain Companion — Berlari",
+    "copy": "salin",
+    "plans": [
+      [
+        "Claude Max",
+        64,
+        "2j 13m"
+      ],
+      [
+        "ChatGPT Pro",
+        57,
+        "4h"
+      ],
+      [
+        "Google AI Pro",
+        71,
+        "5h"
+      ],
+      [
+        "Grok SuperGrok",
+        12,
+        "3d"
+      ]
+    ],
+    "open": "Buka panel…",
+    "quit": "Berhenti WebBrain Companion",
+    "pct": "{}%"
+  },
+  "machines": [
+    [
+      "MacBook Air, 8 GB",
+      "Apple GPU dengan Metal. Ia memerlukan lebih banyak memori daripada Mac, jadi harapkan pertukaran.",
+      "off",
+      "8K"
+    ],
+    [
+      "MacBook Pro, 16 GB",
+      "Apple GPU dengan Metal",
+      "gpu",
+      "16K"
+    ],
+    [
+      "Komputer riba dengan RTX 4060 (8 GB) dan 16 GB RAM",
+      "CUDA, 56 daripada 64 lapisan pada GPU",
+      "cpu",
+      "8K"
+    ],
+    [
+      "Desktop dengan RTX 4090 (24 GB) dan 64 GB RAM",
+      "CUDA, semuanya pada GPU",
+      "gpu",
+      "64K"
+    ],
+    [
+      "Desktop dengan Radeon RX 7600 (8 GB) dan 32 GB RAM",
+      "Vulkan, 61 daripada 64 lapisan pada GPU",
+      "cpu",
+      "8K"
+    ],
+    [
+      "PC tanpa kad grafik, 16 GB RAM",
+      "CPU",
+      "cpu",
+      "8K"
+    ],
+    [
+      "PC tanpa kad grafik, 8 GB RAM",
+      "CPU, dengan sedikit ruang untuk terluang",
+      "off",
+      "8K"
+    ]
+  ]
+}

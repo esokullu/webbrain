@@ -1,6 +1,7 @@
+import { fetchAIEndpoint, fetchProviderMetadata } from '../providers/ai-endpoint-fetch.js';
 import { runFalGeneration, FAL_AUTH_PROBE_URL } from './fal-media.js';
 import { KEPT_VIDEO_CLIP_MS, MAX_JOINED_VIDEO_BYTES, forgetVideoClips, keepVideoClips, storeGeneratedMedia, storeGeneratedMediaBlob, takeVideoClip } from '../generated-media-store.js';
-import { IMAGE_GEN_MODEL_KEY, MEDIA_PROVIDERS, mediaProvider, mediaSlot, normalizeMediaModel, comfyBaseUrl, parseMediaJson, validateMediaConfig, bindMediaPrompt } from './media-config.js';
+import { IMAGE_GEN_MODEL_KEY, MEDIA_PROVIDERS, mediaProvider, mediaSlot, normalizeMediaModel, comfyBaseUrl, falBaseUrl, isHostedFal, parseMediaJson, validateMediaConfig, bindMediaPrompt, falVideoResolution } from './media-config.js';
 import { VideoJoinError, joinMp4Clips, mp4DurationSeconds } from './video-join.js';
 import { videoDurationTolerance } from './video-duration-contract.js';
 
@@ -224,6 +225,16 @@ function videoShape(entry, video) {
   return shape;
 }
 
+// The saved resolution, written as the model lists it ("480p" as "480P"), for
+// a request that names none. It is only a default: a model that takes no
+// resolution, or does not list this one, is asked for none, so the default can
+// never make a request fail.
+function defaultVideoShape(entry, resolution) {
+  if (entry?.inputs && !entry.inputs.includes('resolution')) return {};
+  const match = supportedValues(entry, 'supported_resolutions')?.find(value => String(value).toLowerCase() === resolution);
+  return match === undefined ? {} : { resolution: match };
+}
+
 // The JSON Schema types a value has.
 const jsonTypes = value => (typeof value === 'number' ? (Number.isInteger(value) ? ['integer', 'number'] : ['number']) : [typeof value]);
 
@@ -433,9 +444,10 @@ export function planVideoClips(scenes, durations, { maxSeconds = MAX_VIDEO_SECON
 
 // What one generate_image call asks a video model for: one clip, or the
 // clips of its scenes.
-function planVideo(prompt, video, entry) {
+function planVideo(prompt, video, entry, shapeDefaults = {}) {
   const durations = clipDurations(entry);
-  const shape = videoShape(entry, video);
+  // What the call asks for replaces the saved default.
+  const shape = { ...shapeDefaults, ...videoShape(entry, video) };
   const scenes = Array.isArray(video?.scenes) ? video.scenes : null;
   const needsFallback = !durations && (scenes?.length || (video?.duration === undefined && video?.estimated_duration !== undefined));
   const fallbackSeconds = needsFallback ? fallbackVideoDuration(entry) : undefined;
@@ -535,6 +547,13 @@ async function videoBytes(response, label) {
   return decoded.bytes;
 }
 
+// Whether a finished asset comes from the local server the settings name,
+// rather than any other host. The base URL is already checked to be loopback.
+function localMediaOrigin(url, baseUrl) {
+  if (!baseUrl) return false;
+  try { return new URL(url).origin === new URL(baseUrl).origin; } catch { return false; }
+}
+
 // A finished clip as MP4 bytes to join: inline media is decoded, a hosted file
 // downloaded within the deadline. No key is sent with the download, so
 // redirects are allowed. The clip is made and paid for, so a download that
@@ -543,16 +562,16 @@ async function videoBytes(response, label) {
 async function downloadClip(url, { fetchImpl, signal, timeoutMs, label, localBaseUrl, retryMs = 1000 }) {
   let bytes = dataUrlBytes(url)?.bytes;
   if (!bytes) {
-    // Only the configured workflow's /view endpoint may use loopback HTTP.
-    // Refuse redirects so a local output cannot turn verification into a read
-    // from another host. Cloud media keeps its ordinary HTTPS URL policy.
-    const localView = localBaseUrl && url.startsWith(`${comfyBaseUrl(localBaseUrl)}/view?`);
-    if (!localView && !safeMediaUrl(url)) throw lasting(`${label} returned an unsupported media URL.`);
+    // A local server's asset may only come from that server. Refuse redirects
+    // so a local output cannot turn verification into a read from another host.
+    // Cloud media keeps its ordinary HTTPS URL policy.
+    const local = localMediaOrigin(url, localBaseUrl);
+    if (!local && !safeMediaUrl(url)) throw lasting(`${label} returned an unsupported media URL.`);
     const operation = operationSignal(signal, timeoutMs);
     try {
       for (let attempt = 1; !bytes; attempt++) {
         try {
-          const res = await fetchImpl(url, { signal: operation.signal, credentials: 'omit', ...(localView ? { redirect: 'error' } : {}) });
+          const res = await fetchImpl(url, { signal: operation.signal, credentials: 'omit', ...(local ? { redirect: 'error' } : {}) });
           if (!res.ok) throw Object.assign(new Error(`${label} clip download failed (HTTP ${res.status}).`), { status: res.status });
           bytes = new Uint8Array(await res.arrayBuffer());
         } catch (error) {
@@ -617,8 +636,8 @@ export function forgetKeptVideoClips() {
  * clips (`provider`, model, saved model input `inputs`, prompt, length and
  * shape) uses them.
  */
-async function runVideo({ provider, model, inputs, entry, text, video, signal, onProgress, confirmVideoLength, retryDelayMs = VIDEO_CLIP_RETRY_MS, single, clip }) {
-  const plan = planVideo(text, video, entry);
+async function runVideo({ provider, model, inputs, entry, shapeDefaults, text, video, signal, onProgress, confirmVideoLength, retryDelayMs = VIDEO_CLIP_RETRY_MS, single, clip }) {
+  const plan = planVideo(text, video, entry, shapeDefaults);
   const fallback = plan.fallbackClipSeconds ? { fallbackClipSeconds: plan.fallbackClipSeconds } : {};
   if (!plan.scenes) return {
     ...(await single(plan.clips[0], plan.shape)), model,
@@ -743,6 +762,28 @@ async function optionalModelSchema(url, headers, label, fetchImpl, signal, timeo
   }
 }
 
+// A fal-style server publishes every route it serves in one OpenAPI document.
+// Only the operation the request targets may supply constraints: another
+// model's endpoint, listed first, would otherwise answer for this one.
+function falServerModelDocument(openapi, model) {
+  const paths = openapi?.paths && typeof openapi.paths === 'object' ? openapi.paths : null;
+  if (!paths) return null;
+  const route = `/${normalizeMediaModel(model)}`;
+  const matched = Object.fromEntries(Object.entries(paths).filter(([path]) => {
+    const pathname = String(path).split('?')[0].replace(/\/+$/, '');
+    return pathname === route || pathname.endsWith(route);
+  }));
+  return Object.keys(matched).length ? { ...openapi, paths: matched } : null;
+}
+
+// What a model on a fal-style server you run accepts. The server publishes its
+// own OpenAPI document (an openfal server serves it at /openapi.json), read
+// without a key so a metadata failure is never an authorization failure.
+async function selfHostedFalVideoEntry(baseUrl, model, fetchImpl, signal, timeoutMs) {
+  const openapi = await optionalModelSchema(`${new URL(baseUrl).origin}/openapi.json`, {}, 'fal server model schema', fetchImpl, signal, timeoutMs);
+  return videoInputCapabilities(falServerModelDocument(openapi, model)) || {};
+}
+
 // The catalog can return an expansion_failed object instead of an OpenAPI
 // document. The model page's public Schema endpoint is a second source; it
 // never receives the API key. Both reads share the metadata lookup budget.
@@ -818,13 +859,113 @@ async function comfyRouterJob({ model, apiKey, body, fetchImpl, signal, timeoutM
   } finally { operation.dispose(); }
 }
 
+// One submission per clip. Only status reads can be retried after a job is accepted.
+async function yirJob({ kind, model, apiKey, prompt, parameters, fetchImpl, signal, timeoutMs, pollMs }) {
+  const operation = operationSignal(signal, timeoutMs);
+  const request = (path, init = {}) => {
+    operation.signal.throwIfAborted();
+    return fetchImpl('https://gateway.yir.ai/v1/' + path, {
+      ...init, headers: { Authorization: `Bearer ${apiKey}`, ...init.headers },
+      signal: operation.signal, redirect: 'error', credentials: 'omit',
+    });
+  };
+  const post = async (action, body, headers) => jsonResponse(await request(`${kind}s/${action}`, {
+    method: 'POST', headers: { 'Content-Type': 'application/json', ...headers }, body: JSON.stringify(body),
+  }), 'Yir ' + action);
+  try {
+    const body = { model, input: { type: 'text', prompt }, parameters };
+    const quote = await post('quotes', body);
+    const amount = quote.primary?.amount;
+    if (!quote.supply?.available || !Number.isFinite(Number(amount)) || !(Number(amount) > 0)) {
+      throw new Error('Yir cannot quote this model and configuration.');
+    }
+    const { id } = await post('generations', { ...body, max_cost: amount }, { 'Idempotency-Key': crypto.randomUUID() });
+    if (!/^[A-Za-z0-9_-]+$/.test(id || '')) throw new Error('Yir returned an invalid job ID.');
+    let failures = 0;
+    while (true) {
+      await delay(pollMs, operation.signal);
+      let job;
+      try {
+        const response = await request('jobs/' + id);
+        job = response.ok ? await response.json() : await jsonResponse(response, 'Yir status');
+      } catch (error) {
+        operation.signal.throwIfAborted();
+        const transient = error instanceof TypeError || error.status === 429 || error.status >= 500;
+        if (!transient || ++failures > 3) throw error;
+        continue;
+      }
+      failures = 0;
+      if (['queued', 'running', 'delivering'].includes(job.status)) continue;
+      if (job.status !== 'succeeded') throw new Error('Yir generation failed: ' + (job.error?.code || job.status));
+      const file = job.result?.files?.[0];
+      const url = safeMediaUrl(file?.url);
+      if (job.result?.availability !== 'available' || !url.startsWith('https:') || !file?.media_type?.startsWith(kind + '/')) {
+        throw new Error('Yir returned no available ' + kind + ' URL.');
+      }
+      return url;
+    }
+  } finally { operation.dispose(); }
+}
+
+// What an Atlas Cloud video model accepts. Atlas Cloud publishes each model's
+// OpenAPI document on its public static host, named after the model ID with
+// "/" written as "-". With no published schema the capabilities fall back to
+// {}: clips still generate, but multi-scene fitting has no per-model duration
+// bounds and relies on the defaults.
+async function atlasVideoEntry(model, fetchImpl, signal, timeoutMs) {
+  const openapi = await optionalModelSchema(`https://static.atlascloud.ai/model/schema/${model.replace(/\//g, '-')}.json`, {}, 'Atlas Cloud model schema', fetchImpl, signal, timeoutMs);
+  return videoInputCapabilities(openapi) || {};
+}
+
+// Submits one Atlas Cloud request (generateImage or generateVideo), polls its
+// prediction and returns its media URL. Atlas Cloud has no cancel endpoint.
+async function atlasCloudJob({ kind, model, apiKey, input, fetchImpl, signal, timeoutMs, pollMs }) {
+  const operation = operationSignal(signal, timeoutMs);
+  const request = (url, init = {}) => {
+    operation.signal.throwIfAborted();
+    return fetchImpl(url, { ...init, signal: operation.signal, redirect: 'error', credentials: 'omit' });
+  };
+  const base = 'https://api.atlascloud.ai/api/v1/model';
+  const headers = { Authorization: `Bearer ${apiKey}`, 'Content-Type': 'application/json' };
+  try {
+    const queued = await jsonResponse(await request(`${base}/${kind === 'video' ? 'generateVideo' : 'generateImage'}`, {
+      method: 'POST', headers, body: JSON.stringify({ model, ...input }),
+    }), 'Atlas Cloud submit');
+    const id = queued.data?.id;
+    if (!/^[A-Za-z0-9_-]+$/.test(id || '')) throw new Error('Atlas Cloud returned an invalid prediction ID.');
+    // Build the authenticated URL ourselves; never send the key to returned URLs.
+    const resultUrl = `${base}/prediction/${id}`;
+    let waitMs = pollMs;
+    // Atlas Cloud documents that a completed task may briefly report no outputs yet.
+    let emptyCompletions = 0;
+    while (true) {
+      await delay(waitMs, operation.signal);
+      const res = await request(resultUrl, { headers });
+      const { data } = await jsonResponse(res, 'Atlas Cloud status');
+      waitMs = pollDelay(res, pollMs);
+      if (data?.status === 'completed' || data?.status === 'succeeded') {
+        const url = safeMediaUrl(data.outputs?.[0]);
+        if (url) return url;
+        if (data.outputs?.length || ++emptyCompletions > 3) throw new Error('Atlas Cloud generation returned no supported media URL.');
+        continue;
+      }
+      if (data?.status === 'failed' || data?.status === 'timeout') throw new Error(`Atlas Cloud generation ${data.status === 'timeout' ? 'timed out' : 'failed'}${data.error ? `: ${String(data.error).slice(0, 300)}` : '.'}`);
+      // `unknown` is documented as "cannot yet be determined", so keep polling;
+      // operationSignal still bounds the loop by timeoutMs.
+      if (!['created', 'processing', 'starting', 'queued', 'unknown'].includes(data?.status)) throw new Error('Atlas Cloud returned an unknown prediction status.');
+    }
+  } catch (error) {
+    throw operation.signal.aborted ? operation.signal.reason : error;
+  } finally { operation.dispose(); }
+}
+
 /**
  * Generates one image or video. `media` is 'image' or 'video', choosing the
  * provider's image or video model; video options imply 'video'. Without
  * either, the image model is used (with OpenRouter, a saved image model that
  * is a video model makes a video).
  */
-export async function runMediaGeneration({ prompt, config, media = null, video = null, fetchImpl = fetch, signal, timeoutMs = GENERATION_TIMEOUT_MS, pollIntervalMs, retryDelayMs, onProgress, confirmVideoLength }) {
+export async function runMediaGeneration({ prompt, config, media = null, video = null, fetchImpl = fetchAIEndpoint, signal, timeoutMs = GENERATION_TIMEOUT_MS, pollIntervalMs, retryDelayMs, onProgress, confirmVideoLength }) {
   const provider = validateMediaConfig(config);
   const text = String(prompt || '').trim();
   if (!text) throw new Error('prompt is required.');
@@ -844,15 +985,24 @@ export async function runMediaGeneration({ prompt, config, media = null, video =
   const { model } = slot;
   const videoRun = { provider, model, text, video, signal, onProgress, confirmVideoLength, retryDelayMs };
   if (provider === 'fal') {
+    const base = falBaseUrl(config);
+    const hosted = isHostedFal(config);
+    const label = hosted ? 'fal.ai' : `fal server ${new URL(base).host}`;
+    const localBaseUrl = hosted ? undefined : base;
+    if (!model) throw new Error(`${label} has no default model. Set the ${kind === 'video' ? 'video' : 'image'} model in Providers → Generative.`);
     const job = (prompt, input, jobSignal) => runFalGeneration({ prompt, config: { ...config, model }, input, fetchImpl, signal: jobSignal, timeoutMs, pollMs });
     if (kind !== 'video') return job(text, {}, signal);
-    // The model's schema says what it accepts; a plain clip needs none of it.
-    const entry = video ? await falVideoEntry(model, config.apiKey, fetchImpl, signal, timeoutMs) : {};
+    // The model's schema says what it accepts: the length and shape a call
+    // asks for, and whether it takes the saved default resolution. A plain
+    // clip needs the schema only for that default, which must not stop it.
+    const lookup = () => hosted ? falVideoEntry(model, config.apiKey, fetchImpl, signal, timeoutMs)
+      : selfHostedFalVideoEntry(base, model, fetchImpl, signal, timeoutMs);
+    const entry = video ? await lookup() : await lookup().catch(() => { signal?.throwIfAborted?.(); return {}; });
     return runVideo({
-      ...videoRun, entry,
+      ...videoRun, entry, shapeDefaults: defaultVideoShape(entry, falVideoResolution(config)),
       single: async (clip, shape) => ({ url: (await job(clip.prompt, { ...clipLength(entry, clip), ...shape }, signal)).url }),
       clip: async (clip, shape, groupSignal) => downloadClip((await job(clip.prompt, { ...clipLength(entry, clip), ...shape }, groupSignal)).url,
-        { fetchImpl, signal: groupSignal, timeoutMs, label: 'fal.ai', retryMs: pollMs }),
+        { fetchImpl, signal: groupSignal, timeoutMs, label, localBaseUrl, retryMs: pollMs }),
     });
   }
   if (provider === 'comfyrouter') {
@@ -866,6 +1016,39 @@ export async function runMediaGeneration({ prompt, config, media = null, video =
       single: async (clip, shape) => ({ url: await job(clip.prompt, { ...clipLength(entry, clip), ...shape }, signal) }),
       clip: async (clip, shape, groupSignal) => downloadClip(await job(clip.prompt, { ...clipLength(entry, clip), ...shape }, groupSignal),
         { fetchImpl, signal: groupSignal, timeoutMs, label: 'Comfy Router', retryMs: pollMs }),
+    });
+  }
+  if (provider === 'yir') {
+    const job = (prompt, parameters, jobSignal) => yirJob({ kind: kind || 'image', model, apiKey: config.apiKey, prompt, parameters, fetchImpl, signal: jobSignal, timeoutMs, pollMs });
+    if (kind !== 'video') return { url: await job(text, {}, signal), model };
+    const entry = model === MEDIA_PROVIDERS.yir.videoModel ? {
+      supported_durations: String(video?.resolution).toLowerCase() === '1080p' ? [8] : [4, 6, 8],
+      supported_resolutions: ['720p', '1080p'], supported_aspect_ratios: ['16:9', '9:16'],
+    } : {};
+    const generate = (clip, shape, jobSignal) => job(clip.prompt, { ...clipLength(entry, clip), ...shape }, jobSignal);
+    return runVideo({
+      ...videoRun, entry,
+      single: async (clip, shape) => ({ url: await generate(clip, shape, signal) }),
+      clip: async (clip, shape, groupSignal) => {
+        try {
+          return await downloadClip(await generate(clip, shape, groupSignal),
+            { fetchImpl, signal: groupSignal, timeoutMs, label: 'Yir', retryMs: pollMs });
+        } catch (error) {
+          // A failed download must not cause another paid submission.
+          throw Object.assign(error, { retry: false });
+        }
+      },
+    });
+  }
+  if (provider === 'atlascloud') {
+    const job = (input, jobSignal) => atlasCloudJob({ kind: kind || 'image', model, apiKey: config.apiKey, input, fetchImpl, signal: jobSignal, timeoutMs, pollMs });
+    if (kind !== 'video') return { url: await job({ prompt: text }, signal), model };
+    const entry = video ? await atlasVideoEntry(model, fetchImpl, signal, timeoutMs) : {};
+    return runVideo({
+      ...videoRun, entry,
+      single: async (clip, shape) => ({ url: await job({ prompt: clip.prompt, ...clipLength(entry, clip), ...shape }, signal) }),
+      clip: async (clip, shape, groupSignal) => downloadClip(await job({ prompt: clip.prompt, ...clipLength(entry, clip), ...shape }, groupSignal),
+        { fetchImpl, signal: groupSignal, timeoutMs, label: 'Atlas Cloud', retryMs: pollMs }),
     });
   }
   const operation = operationSignal(signal, timeoutMs);
@@ -987,7 +1170,7 @@ async function storeVideoClips(clips, onProgress) {
  * The additional read is credential-free and limited to 15 seconds.
  */
 export async function generateImage(args, options = {}) {
-  const fetchImpl = typeof options === 'function' ? options : options.fetchImpl || fetch;
+  const fetchImpl = typeof options === 'function' ? options : options.fetchImpl || fetchAIEndpoint;
   try {
     const config = Object.hasOwn(options, 'config') ? options.config : await readMediaConfig();
     if (!config) throw new Error('Configure Generative Media in Providers → Generative.');
@@ -1020,7 +1203,8 @@ export async function generateImage(args, options = {}) {
         options.signal?.throwIfAborted?.();
         const bytes = await downloadClip(hosted.url, { fetchImpl, signal: options.signal,
           timeoutMs: 15000, label: 'Generated video duration verification', retryMs: options.pollIntervalMs ?? 1000,
-          ...(provider === 'comfyui' ? { localBaseUrl: comfyBaseUrl(config.baseUrl) } : {}) });
+          ...(provider === 'comfyui' ? { localBaseUrl: comfyBaseUrl(config.baseUrl) }
+            : provider === 'fal' && !isHostedFal(config) ? { localBaseUrl: falBaseUrl(config) } : {}) });
         hosted.durationSeconds = roundSeconds(mp4DurationSeconds(bytes));
         hosted.mimeType = 'video/mp4';
       } catch {
@@ -1037,15 +1221,30 @@ export async function generateImage(args, options = {}) {
   } catch (error) { return { success: false, error: error.message, ...(error?.clipsKept ? { clipsKept: error.clipsKept } : {}) }; }
 }
 
+// A fal-style server on your own machine: /health says it is up, and its
+// OpenAPI document is the schema every video request is checked against. Either
+// one answers the question, and the key is sent only when the settings hold one.
+async function probeFalServer(baseUrl, apiKey, probe) {
+  const origin = new URL(baseUrl).origin;
+  const headers = apiKey ? { Authorization: `Key ${apiKey}` } : undefined;
+  let lastError;
+  for (const path of ['/health', '/openapi.json']) {
+    try { return await probe(`${origin}${path}`, headers); }
+    catch (error) { lastError = error; }
+  }
+  throw lastError;
+}
+
 // Free read-only probes. Model metadata confirms availability; no generation
 // is submitted. The result names the image and video models requests will use.
-export async function testImageGenProvider(fetchImpl = fetch) {
+export async function testImageGenProvider(fetchImpl = fetchProviderMetadata) {
   const operation = operationSignal(null, 15000);
   const request = (url, init = {}) => fetchImpl(url, { ...init, signal: operation.signal, redirect: 'error', credentials: 'omit' });
   try {
     const config = await readMediaConfig();
     const provider = validateMediaConfig(config);
-    const label = MEDIA_PROVIDERS[provider].label;
+    const falBase = provider === 'fal' ? falBaseUrl(config) : '';
+    const label = falBase && !isHostedFal(config) ? `fal server ${new URL(falBase).host}` : MEDIA_PROVIDERS[provider].label;
     const probe = async (url, headers) => {
       const res = await request(url, { headers });
       if (!res.ok) throw new Error(`${label} connection failed (HTTP ${res.status}).`);
@@ -1059,13 +1258,20 @@ export async function testImageGenProvider(fetchImpl = fetch) {
     let imageModel = mediaSlot(config, 'image').model;
     let videoModel = mediaSlot(config, 'video').model;
     if (provider === 'fal') {
-      await probe(FAL_AUTH_PROBE_URL, { Authorization: `Key ${config.apiKey}` });
+      if (!isHostedFal(config)) await probeFalServer(falBase, config.apiKey, probe);
+      else await probe(FAL_AUTH_PROBE_URL, { Authorization: `Key ${config.apiKey}` });
     } else if (provider === 'openrouter') {
       const headers = { Authorization: `Bearer ${config.apiKey}` };
       await jsonResponse(await probe('https://openrouter.ai/api/v1/key', headers), 'OpenRouter key');
       const catalog = openRouterCatalogs(headers, request);
       imageModel = (await openRouterTarget(config, 'image', catalog)).model;
       videoModel = (await openRouterTarget(config, 'video', catalog)).model;
+    } else if (provider === 'yir') {
+      await probe('https://gateway.yir.ai/v1/models', { Authorization: `Bearer ${config.apiKey}` });
+    } else if (provider === 'atlascloud') {
+      // Test Connection uses the authenticated /v1/models list; the public
+      // model catalog is served at /api/v1/models.
+      await probe('https://api.atlascloud.ai/v1/models', { Authorization: `Bearer ${config.apiKey}` });
     } else {
       for (const model of [imageModel, videoModel]) {
         const detail = await jsonResponse(await probe(`https://api.comfy.org/v2/models/${model}`, { 'X-API-Key': config.apiKey }), 'Comfy Router model');

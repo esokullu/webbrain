@@ -1,6 +1,6 @@
 <!doctype html>
 <html lang="tr" data-theme="dark">
-<head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Modlar, güvenlik ve gizlilik — WebBrain Kullanım Kılavuzu</title><meta name="description" content="WebBrain'in Ask, Act ve Dev modlarını, site izinlerini, gizlilik sınırlarını, hafızayı ve gelişmiş geçersiz kılma seçeneklerini öğrenin."><link rel="canonical" href="https://webbrain.one/docs/tr/safety/"><link rel="alternate" hreflang="en" href="https://webbrain.one/docs/safety/"><link rel="alternate" hreflang="hi" href="https://webbrain.one/docs/hi/safety/"><link rel="alternate" hreflang="zh" href="https://webbrain.one/docs/zh/safety/"><link rel="alternate" hreflang="ar" href="https://webbrain.one/docs/ar/safety/"><link rel="alternate" hreflang="nl" href="https://webbrain.one/docs/nl/safety/"><link rel="alternate" hreflang="tl" href="https://webbrain.one/docs/tl/safety/"><link rel="alternate" hreflang="fr" href="https://webbrain.one/docs/fr/safety/"><link rel="alternate" hreflang="de" href="https://webbrain.one/docs/de/safety/"><link rel="alternate" hreflang="id" href="https://webbrain.one/docs/id/safety/"><link rel="alternate" hreflang="es" href="https://webbrain.one/docs/es/safety/"><link rel="alternate" hreflang="tr" href="https://webbrain.one/docs/tr/safety/"><link rel="alternate" hreflang="x-default" href="https://webbrain.one/docs/safety/"><link rel="icon" href="/favicon.png"><script>try{document.documentElement.dataset.theme=localStorage.getItem('webbrain-theme')||'dark'}catch(_){}</script><link rel="stylesheet" href="/docs/assets/docs.css?v=20261107">  <!-- Plausible analytics: start -->
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Modlar, güvenlik ve gizlilik — WebBrain Kullanım Kılavuzu</title><meta name="description" content="WebBrain'in Ask, Act ve Dev modlarını, site izinlerini, gizlilik sınırlarını, hafızayı ve gelişmiş geçersiz kılma seçeneklerini öğrenin."><link rel="canonical" href="https://webbrain.one/docs/tr/safety/"><link rel="alternate" hreflang="en" href="https://webbrain.one/docs/safety/"><link rel="alternate" hreflang="hi" href="https://webbrain.one/docs/hi/safety/"><link rel="alternate" hreflang="zh" href="https://webbrain.one/docs/zh/safety/"><link rel="alternate" hreflang="ar" href="https://webbrain.one/docs/ar/safety/"><link rel="alternate" hreflang="nl" href="https://webbrain.one/docs/nl/safety/"><link rel="alternate" hreflang="tl" href="https://webbrain.one/docs/tl/safety/"><link rel="alternate" hreflang="fr" href="https://webbrain.one/docs/fr/safety/"><link rel="alternate" hreflang="de" href="https://webbrain.one/docs/de/safety/"><link rel="alternate" hreflang="id" href="https://webbrain.one/docs/id/safety/"><link rel="alternate" hreflang="es" href="https://webbrain.one/docs/es/safety/"><link rel="alternate" hreflang="tr" href="https://webbrain.one/docs/tr/safety/"><link rel="alternate" hreflang="x-default" href="https://webbrain.one/docs/safety/"><link rel="icon" href="/favicon.png"><script>try{document.documentElement.dataset.theme=localStorage.getItem('webbrain-theme')||'dark'}catch(_){}</script><link rel="stylesheet" href="/docs/assets/docs.css?v=20261213">  <!-- Plausible analytics: start -->
   <!-- Privacy-friendly analytics by Plausible -->
   <script async src="https://157.230.3.9.sslip.io/js/pa-omp0F7DsOXM4sGKR50l7S.js"></script>
   <script>
@@ -39,6 +39,35 @@
     .wb-footer-copy { margin: 0; }
     .wb-footer-copy a { color: var(--wb-footer-text); font-weight: 650; text-decoration: none; }
     .wb-footer-links { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 18px; }
+    /* "Use cases" drop-up: a footer link that opens the list of use-case pages. */
+    .wb-footer-usecases { position: relative; }
+    .wb-footer-usecases > summary {
+      list-style: none; cursor: pointer; color: var(--wb-footer-dim); font-weight: 600;
+      display: inline-flex; align-items: center; gap: 6px;
+    }
+    .wb-footer-usecases > summary::-webkit-details-marker { display: none; }
+    .wb-footer-usecases > summary:hover { color: var(--wb-footer-text); }
+    .wb-footer-usecases-caret { font-size: 10px; opacity: 0.7; }
+    .wb-footer-usecases[open] .wb-footer-usecases-caret { transform: rotate(180deg); }
+    .wb-footer-usecases-list {
+      position: absolute; bottom: calc(100% + 8px); inset-inline-start: 0; z-index: 20;
+      display: grid; width: 324px; max-height: 60vh; overflow-y: auto;
+      padding: 6px; border: 1px solid var(--wb-footer-line); border-radius: 12px;
+      background: var(--wb-footer-bg, var(--bg-card, #111827)); box-shadow: 0 10px 30px rgba(0,0,0,0.28);
+    }
+    /* Pages that define neither --wb-footer-bg nor --bg-card (e.g. the light
+       Desktop chooser) still need a light drop-up behind light-mode text. */
+    :root[data-theme="light"] .wb-footer-usecases-list {
+      background: var(--wb-footer-bg, var(--bg-card, #ffffff));
+    }
+    .wb-footer .wb-footer-usecases-list a {
+      padding: 7px 10px; border-radius: 7px; color: var(--wb-footer-text); font-size: 13px;
+    }
+    .wb-footer-usecases-list a:hover { background: var(--wb-footer-line); }
+    @media (max-width: 640px) {
+      .wb-footer-usecases[open] { flex-basis: 100%; }
+      .wb-footer-usecases-list { position: static; margin-top: 8px; width: auto; }
+    }
     .wb-footer-social { display: flex; align-items: center; gap: 8px; }
     .wb-footer-links a { color: var(--wb-footer-dim); font-weight: 600; text-decoration: none; }
     .wb-footer a:hover { color: var(--wb-footer-text); text-decoration: none; }
@@ -57,7 +86,7 @@
 </head>
 <body class="doc-page">
   <a class="skip-link" href="#main">İçeriğe atla</a><header class="site-header"><div class="header-inner"><a class="brand" href="/"><img src="/logo-github.png" alt=""><span>WebBrain</span><span class="brand-docs">Kullanım Kılavuzu</span></a><nav class="top-nav" aria-label="Ana gezinme"><a href="/">Ana Sayfa</a><a href="/docs/tr/" aria-current="page">Belgeler</a><a href="/blog/">Blog</a><a href="https://github.com/webbrain-one/webbrain">GitHub</a></nav><div class="header-tools"><label class="lang-switch"><select data-docs-language aria-label="Dili değiştir"><option value="/docs/safety/">English</option><option value="/docs/hi/safety/">हिन्दी</option><option value="/docs/zh/safety/">中文</option><option value="/docs/ar/safety/">العربية</option><option value="/docs/nl/safety/">Nederlands</option><option value="/docs/tl/safety/">Filipino</option><option value="/docs/fr/safety/">Français</option><option value="/docs/de/safety/">Deutsch</option><option value="/docs/id/safety/">Bahasa Indonesia</option><option value="/docs/es/safety/">Español</option><option value="/docs/tr/safety/" selected>Türkçe</option></select></label><button class="icon-button" type="button" data-theme-toggle aria-label="Temayı değiştir">☀</button><button class="sidebar-toggle" type="button" data-sidebar-toggle aria-expanded="false" aria-label="Belge menüsünü aç">☰</button></div></div></header>
-  <div class="docs-shell"><aside class="docs-sidebar" aria-label="Belge içeriği"><div class="sidebar-group"><div class="sidebar-label">Buradan başlayın</div><nav><a href="/docs/tr/">Genel Bakış</a><a href="/docs/tr/faq/">SSS</a></nav></div><div class="sidebar-group"><div class="sidebar-label">WebBrain'i Kullanın</div><nav><a href="/docs/tr/settings/">Ayarların Açıklaması</a><a href="/docs/tr/providers/">Sağlayıcılar ve Modeller</a><a href="/companion/">WebBrain Companion</a><a href="/docs/tr/safety/" aria-current="page">Modlar, güvenlik ve gizlilik</a><a href="/docs/tr/apocalypse-mode/">Kıyamet Modu</a><a href="/docs/tr/formats/">Dışa Aktarma ve İş Akışları</a><a href="/docs/tr/mcp/">MCP Sunucusu</a><a href="/docs/tr/lm-studio/">LM Studio Eklentisi</a><a href="/docs/tr/ollama/">Ollama</a></nav></div><div class="sidebar-group"><div class="sidebar-label">Topluluk</div><nav><a href="https://discord.gg/cgC325ssfw">Discord Desteği</a></nav></div></aside>
+  <div class="docs-shell"><aside class="docs-sidebar" aria-label="Belge içeriği"><div class="sidebar-group"><div class="sidebar-label">Buradan başlayın</div><nav><a href="/docs/tr/">Genel Bakış</a><a href="/docs/tr/faq/">SSS</a></nav></div><div class="sidebar-group"><div class="sidebar-label">WebBrain'i Kullanın</div><nav><a href="/docs/tr/settings/">Ayarların Açıklaması</a><a href="/docs/tr/shortcuts/">Klavye kısayolları</a><a href="/docs/tr/providers/">Sağlayıcılar ve Modeller</a><a href="/companion/">WebBrain Companion</a><a href="/docs/tr/safety/" aria-current="page">Modlar, güvenlik ve gizlilik</a><a href="/docs/tr/apocalypse-mode/">Kıyamet Modu</a><a href="/docs/tr/formats/">Dışa Aktarma ve İş Akışları</a><a href="/docs/tr/mcp/">MCP Sunucusu</a><a href="/docs/tr/lm-studio/">LM Studio Eklentisi</a><a href="/docs/tr/ollama/">Ollama</a></nav></div><div class="sidebar-group"><div class="sidebar-label">Topluluk</div><nav><a href="https://discord.gg/cgC325ssfw">Discord Desteği</a></nav></div></aside>
     <main class="doc-main" id="main"><div class="breadcrumb"><a href="/docs/tr/">Belgeler</a> / Modlar, güvenlik ve gizlilik</div><section class="doc-hero"><div class="eyebrow">Döngüde insan</div><h1>WebBrain, oturum açmış tarayıcı oturumunuzun içinde çalıştığı için erişimini özenle ele almalısınız.</h1><p class="lede">Ajan, sizin erişebildiğiniz web sitelerini görebilir ve kullanabilir. Modlar, plan incelemesi ve site bazlı izinler riski azaltır; ancak istem, hedef ve sonuçtan yine siz sorumlusunuz.</p></section>
       <section class="doc-section" id="modes"><h2>Modlar işin türünü belirler</h2><div class="mode-strip"><div class="mode ask"><strong>Ask</strong><span>Semantik okuma ve araştırma araçları; tıklama, yazma, gezinme, yükleme veya sayfayı değiştirme yok.</span></div><div class="mode act"><strong>Act</strong><span>Açıkça istediğiniz görevler için normal tarayıcı eylemleri; önemli eylemler yine de izin kapısından geçer.</span></div><div class="mode dev"><strong>Dev</strong><span>Act'e ek olarak kaynak, stil, DOM, çerçeve ve hata ayıklama araçları; Mid veya Full sağlayıcı gerekir.</span></div></div><p>Yalnızca okumayla üretilebilecek işler için Ask kullanın; istenen sonuç sayfa değiştirmeyi gerektirdiğinde Act'e geçin; Dev, web geliştirme ve sorun giderme içindir—zayıf bir modeli akıllandırmanın yolu değil.</p></section>
       <section class="doc-section" id="permissions"><h2>İzinler yeteneğe özgüdür</h2><p>Önemli bir eylemden önce WebBrain size “bir kez izin ver”, “bu sitede bu yeteneğe her zaman izin ver” veya “izin verme” seçeneklerini sunabilir. Kalıcı kayıt net bir <strong>site + yetenek</strong> ikilisidir.</p><figure class="shot"><a href="/docs/assets/screenshots/settings-permissions.jpg"><img src="/docs/assets/screenshots/settings-permissions.jpg" alt="Ana anahtarı ve yetenek bazlı izinleri gösteren WebBrain izin ayarları İngilizce arayüzü"></a><figcaption>Yazmaya izin vermek; indirme, yükleme, JavaScript çalıştırma veya görev planlamayı otomatik olarak izinlendirmez.</figcaption></figure><div class="table-wrap"><table><thead><tr><th>Seçenek</th><th>Ne zaman kullanılır</th><th>Sonrasında ne olur</th></tr></thead><tbody><tr><td>Bir kez izin ver</td><td>Eylem makul ama kalıcı bir yetki istemiyorsunuz.</td><td>Benzer bir yetenek gerektiğinde yeniden sorulur.</td></tr><tr><td>Her zaman izin ver</td><td>Siteye güveniyorsunuz ve aynı tür eylemi tekrar tekrar yapacaksınız.</td><td>“Site + yetenek” kaydı Ayarlar → İzinler ve gizlilik bölümünde görünür.</td></tr><tr><td>İzin verme</td><td>Eylem, hedef veya zamanlama doğru değil.</td><td>Eylem engellenir; çalışmanın kontrolü sizde kalır.</td></tr></tbody></table></div></section>
@@ -78,12 +107,31 @@
     <div class="wb-footer-row">
       <div class="wb-footer-links">
         <a href="/tr/">Tarayıcı uzantısı</a>
-        <a href="/websites/">Web siteleri için</a>
-        <a href="/companion/tr/">Masaüstü Companion</a>
+      <details class="wb-footer-usecases">
+        <summary>Kullanım senaryoları<span class="wb-footer-usecases-caret" aria-hidden="true">▴</span></summary>
+        <div class="wb-footer-usecases-list">
+          <a href="/support-email-actions/tr/" lang="tr" dir="auto">Destek e-postasındaki adımları uygulayın</a>
+          <a href="/ai-coupon-finder/tr/" lang="tr" dir="auto">Tek tıkla indirim kodu bulun</a>
+          <a href="/ai-grocery-shopping/tr/" lang="tr" dir="auto">Aklınızdaki yemekten alışveriş sepetine</a>
+          <a href="/use-cases/summarize-python-packages/tr/" lang="tr" dir="auto">PyPI&#39;de bir Python paketini özetleyin</a>
+          <a href="/use-cases/make-flashcards-from-wikipedia/tr/" lang="tr" dir="auto">Bir Wikipedia makalesinden çalışma kartları oluşturun</a>
+          <a href="/use-cases/summarize-court-opinions/tr/" lang="tr" dir="auto">Justia&#39;da bir mahkeme kararını özetleyin</a>
+          <a href="/use-cases/read-sec-filings/tr/" lang="tr" dir="auto">SEC EDGAR&#39;da bir 10-K bildirimindeki net satışları kontrol edin</a>
+          <a href="/use-cases/summarize-pubchem-compounds/tr/" lang="tr" dir="auto">Bir PubChem bileşiğini özetleyin</a>
+          <a href="/use-cases/read-patent-claims/tr/" lang="tr" dir="auto">Patent istemlerini anlaşılır bir dille okuyun</a>
+          <a href="/use-cases/extract-job-requirements/tr/" lang="tr" dir="auto">Maaş ve iş gereksinimlerini çıkarın</a>
+          <a href="/use-cases/summarize-property-listings/tr/" lang="tr" dir="auto">Bir emlak ilanını özetleyin</a>
+          <a href="/use-cases/trace-news-sources/tr/" lang="tr" dir="auto">Bir haberi kaynağına kadar izleyin</a>
+          <a href="/use-cases/check-hotel-cancellation-rules/tr/" lang="tr" dir="auto">Otel iptal kurallarını kontrol edin</a>
+        </div>
+      </details>
+        <a href="/websites/tr/">Web siteleri için</a>
+        <a href="/desktop/tr/">Masaüstü</a>
         <a href="/research/">Araştırma</a>
         <a href="/docs/tr/">Belgeler</a>
         <a href="/docs/tr/faq/">SSS</a>
         <a href="/blog/">Blog</a>
+        <a href="/ambassadors/">Elçiler</a>
         <a href="/privacy">Gizlilik politikası</a>
         <a href="https://github.com/webbrain-one/webbrain/issues" target="_blank" rel="noopener">Hata bildir</a>
         <a href="https://github.com/webbrain-one/webbrain/blob/main/LICENSE" target="_blank" rel="noopener">GPL-3.0 Lisansı</a>

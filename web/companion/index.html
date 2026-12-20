@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>WebBrain Companion: your AI subscriptions in WebBrain</title>
-<meta name="description" content="A small tray app for macOS, Windows and Linux that serves your Claude, ChatGPT, Google, Grok and Kimi subscriptions to WebBrain on 127.0.0.1, shows how much of each plan is left, and runs Bonsai 2 27B on your own machine.">
+<meta name="description" content="A small tray app for macOS, Windows and Linux that serves your Claude, ChatGPT, Google, Grok and Kimi subscriptions to WebBrain on 127.0.0.1, shows how much of each plan is left, and runs Bonsai 2.5 27B on your own machine.">
 <meta name="color-scheme" content="light dark">
 <meta name="theme-color" content="#fbf6f8" media="(prefers-color-scheme: light)">
 <meta name="theme-color" content="#1a0f18" media="(prefers-color-scheme: dark)">
@@ -35,7 +35,7 @@
 <meta property="og:type" content="website">
 <meta property="og:site_name" content="WebBrain">
 <meta property="og:title" content="WebBrain Companion">
-<meta property="og:description" content="A small tray app for macOS, Windows and Linux that serves your Claude, ChatGPT, Google, Grok and Kimi subscriptions to WebBrain on 127.0.0.1, shows how much of each plan is left, and runs Bonsai 2 27B on your own machine.">
+<meta property="og:description" content="A small tray app for macOS, Windows and Linux that serves your Claude, ChatGPT, Google, Grok and Kimi subscriptions to WebBrain on 127.0.0.1, shows how much of each plan is left, and runs Bonsai 2.5 27B on your own machine.">
 <meta property="og:url" content="https://webbrain.one/companion/">
 <meta property="og:image" content="https://webbrain.one/companion/assets/img/og.png">
 <meta property="og:image:width" content="1200">
@@ -54,6 +54,7 @@
   <nav class="site-nav" aria-label="Sections">
     <a href="#panel">The panel</a>
     <a href="#local">Local model</a>
+    <a href="#compass">Compass for agents</a>
     <a href="#connect">Connect</a>
     <a href="#download">Download</a>
   </nav>
@@ -94,8 +95,8 @@
     <h1>The AI plans you already pay for, ready for WebBrain</h1>
     <p class="lede">WebBrain Companion lives in your menu bar or system tray. Sign in to Claude, ChatGPT, Google, Grok or Kimi once, and WebBrain reaches all of them at one address on your computer. The tray shows how much of each plan is left and when it resets.</p>
     <div class="cta">
-      <a class="button primary" id="get" href="#download" data-mac="Download for macOS" data-win="Download for Windows" data-linux="Download for Linux" data-mac-href="https://github.com/webbrain-one/webbrain/releases/download/systray-v0.1.4/WebBrain-Companion-0.1.4-macos-universal.zip" data-win-href="https://github.com/webbrain-one/webbrain/releases/download/systray-v0.1.4/WebBrain-Companion-0.1.4-windows-setup.exe" data-linux-href="#download">Download</a>
-      <span class="cta-note">Version 0.1.4 for macOS, Windows and Linux. Free and open source.</span>
+      <a class="button primary" id="get" href="#download" data-mac="Download for macOS" data-win="Download for Windows" data-linux="Download for Linux" data-mac-href="https://github.com/webbrain-one/webbrain/releases/download/systray-v0.4.0/WebBrain-Companion-0.4.0-macos-universal.zip" data-win-href="https://github.com/webbrain-one/webbrain/releases/download/systray-v0.4.0/WebBrain-Companion-0.4.0-windows-setup.exe" data-linux-href="#download">Download</a>
+      <span class="cta-note">Version 0.4.0 for macOS, Windows and Linux. Free and open source.</span>
     </div>
   </div>
   <div class="desk-wrap">
@@ -125,7 +126,7 @@
     <ul class="windows">
       <li><figure>
         <div class="window"><div class="titlebar" aria-hidden="true"><i></i><i></i><i></i><span>WebBrain Companion</span></div>
-          <picture><source srcset="assets/img/panel-en-dark.webp" media="(prefers-color-scheme: dark)"><img src="assets/img/panel-en-light.webp" width="460" height="760" alt="The panel: the address http://127.0.0.1:8327/v1 with a Copy button, usage meters for Claude Max, ChatGPT Pro, Google AI Pro and SuperGrok, and Bonsai 2 27B running next to the d1 decision model." loading="lazy" decoding="async"></picture></div>
+          <picture><source srcset="assets/img/panel-en-dark.webp" media="(prefers-color-scheme: dark)"><img src="assets/img/panel-en-light.webp" width="460" height="760" alt="The panel: the address http://127.0.0.1:8327/v1 with a Copy button, usage meters for Claude Max, ChatGPT Pro, Google AI Pro and SuperGrok, and Bonsai 2.5 27B running next to the Compass VLD v6 2B decision model." loading="lazy" decoding="async"></picture></div>
         <figcaption><h3>One page</h3><p>The address WebBrain needs, each plan with the limit closest to running out, and the local models with their main button. No API key on this computer.</p></figcaption>
       </figure></li>
       <li><figure>
@@ -135,8 +136,8 @@
       </figure></li>
       <li><figure>
         <div class="window"><div class="titlebar" aria-hidden="true"><i></i><i></i><i></i><span>WebBrain Companion</span></div>
-          <picture><source srcset="assets/img/local-en-dark.webp" media="(prefers-color-scheme: dark)"><img src="assets/img/local-en-light.webp" width="460" height="760" alt="The Bonsai 2 27B details over the panel: running on the Apple GPU with image input on, 65,536 tokens of context, and its options." loading="lazy" decoding="async"></picture></div>
-        <figcaption><h3>Local models</h3><p>Click Bonsai 2 27B to see where it runs and whether images fit, and to change its options. d1 opens the same way.</p></figcaption>
+          <picture><source srcset="assets/img/local-en-dark.webp" media="(prefers-color-scheme: dark)"><img src="assets/img/local-en-light.webp" width="460" height="760" alt="The Bonsai 2.5 27B details over the panel: running on the Apple GPU with image input on, 65,536 tokens of context, and its options." loading="lazy" decoding="async"></picture></div>
+        <figcaption><h3>Local models</h3><p>Click Bonsai 2.5 27B to see where it runs and whether images fit, and to change its options. Compass VLD v6 2B opens the same way.</p></figcaption>
       </figure></li>
     </ul>
   </div>
@@ -144,9 +145,9 @@
 
 <section class="section" id="local" aria-labelledby="local-h">
   <div class="wrap">
-    <h2 id="local-h">Bonsai 2 27B, sized to your machine</h2>
+    <h2 id="local-h">Bonsai 2.5 27B, sized to your machine</h2>
     <div class="split">
-      <p class="intro">PrismML's Ternary Bonsai 2 27B packs 27 billion parameters into 5.95 GB. The companion installs it with its Q8_0 vision projector and PrismML's build of llama.cpp, or as the MLX pack on Apple Silicon, and lists it next to your subscriptions as <code>bonsai-2-27b</code>.</p>
+      <p class="intro">Open the local model in Companion, pick a model under <b>Model</b> and click <b>Install</b>. Bonsai 2.5 27B runs its 5.99 GB GGUF weights in PrismML's build of llama.cpp with a Q8_0 vision projector (or the MLX pack on Apple Silicon) and is listed as <code>bonsai-2.5-27b</code>. The other choice, WebBrain LingLoop 8B, downloads a Q4 or IQ3 GGUF and builds the LingLoop engine's llama.cpp server from source on install; it is listed as <code>lingloop</code>.</p>
       <p class="intro">Before anything downloads, it works out where the model runs and whether image input fits. The vision projector goes on the GPU when about 1 GB of GPU memory is left after the model and its context, on the CPU when only system RAM has room, and stays off otherwise. You can override the choice in the panel.</p>
     </div>
     <table class="machines">
@@ -155,7 +156,7 @@
       <tbody>
         <tr><td>MacBook Air, 8 GB</td><td data-label="Runs on">Apple GPU with Metal. It needs more memory than the Mac has, so expect swapping.</td><td data-label="Image input"><span class="vis off">Off</span></td><td data-label="Context">8K tokens</td></tr>
         <tr><td>MacBook Pro, 16 GB</td><td data-label="Runs on">Apple GPU with Metal</td><td data-label="Image input"><span class="vis gpu">On, GPU</span></td><td data-label="Context">16K tokens</td></tr>
-        <tr><td>Laptop with an RTX 4060 (8 GB) and 16 GB RAM</td><td data-label="Runs on">CUDA, 57 of 64 layers on the GPU</td><td data-label="Image input"><span class="vis cpu">On, CPU</span></td><td data-label="Context">8K tokens</td></tr>
+        <tr><td>Laptop with an RTX 4060 (8 GB) and 16 GB RAM</td><td data-label="Runs on">CUDA, 56 of 64 layers on the GPU</td><td data-label="Image input"><span class="vis cpu">On, CPU</span></td><td data-label="Context">8K tokens</td></tr>
         <tr><td>Desktop with an RTX 4090 (24 GB) and 64 GB RAM</td><td data-label="Runs on">CUDA, all on the GPU</td><td data-label="Image input"><span class="vis gpu">On, GPU</span></td><td data-label="Context">64K tokens</td></tr>
         <tr><td>Desktop with a Radeon RX 7600 (8 GB) and 32 GB RAM</td><td data-label="Runs on">Vulkan, 61 of 64 layers on the GPU</td><td data-label="Image input"><span class="vis cpu">On, CPU</span></td><td data-label="Context">8K tokens</td></tr>
         <tr><td>PC without a graphics card, 16 GB RAM</td><td data-label="Runs on">CPU</td><td data-label="Image input"><span class="vis cpu">On, CPU</span></td><td data-label="Context">8K tokens</td></tr>
@@ -163,6 +164,7 @@
       </tbody>
     </table>
     <p class="note">Worked out by the companion&#x27;s planner from total and free memory; the numbers on your machine at install time decide. On Apple Silicon the MLX pack carries its own vision tower, so images are always on.</p>
+    <p><a href="https://huggingface.co/prism-ml/Ternary-Bonsai-2.5-27B-GGUF#quickstart">Bonsai 2.5 downloads and setup</a></p>
   </div>
 </section>
 
@@ -195,6 +197,28 @@
   </div>
 </section>
 
+<section class="section" id="compass" aria-labelledby="compass-h">
+  <div class="wrap">
+    <h2 id="compass-h">Compass, for the agent on your machine</h2>
+    <div class="split">
+      <p class="intro">On a paid WebBrain Compass plan, the panel can serve Compass on the same local address as everything else. Turn on <b>Serve WebBrain Compass to apps on this computer</b> and <code>compass</code> and <code>compass-max</code> appear beside your subscriptions, so a coding agent or a script can use the weekly allowance you already pay for. It is off by default, it listens on 127.0.0.1 only, and network access has to be off: the device ID it forwards is the plan itself. The address is the one your subscriptions already use &mdash; if 8327 was taken, copy the address the panel shows.</p>
+      <div>
+        <p class="code-label">Any OpenAI-compatible client</p>
+        <pre><code>base URL  http://127.0.0.1:8327/v1
+model     compass        # Compass
+model     compass-max    # Compass Max</code></pre>
+      </div>
+    </div>
+    <ul class="facts">
+      <li>Free plans stay in the browser. The service answers tray-app traffic with <code>webbrain_cloud_companion_paid_required</code>, so the switch never turns on for a plan that cannot pay for it.</li>
+      <li>Requests count against the same weekly allowance the extension uses, and a spent allowance comes back as Compass&#x27;s own 402 with its upgrade link, not a local guess.</li>
+      <li>Treat it as a browsing-sized coding allowance rather than a coding plan: Compass is tuned for short tool-driven browser turns, and a long agent session can spend the week you meant to browse with.</li>
+      <li>The forwarder refuses requests that carry <code>Origin</code> or <code>Sec-Fetch-Site</code>, so a web page cannot reach it even if an extension rewrites origins.</li>
+      <li>Which agents can connect, and which cannot, is in <a href="https://www.webbrain.one/docs/coding-agents/">the coding agents guide</a>.</li>
+    </ul>
+  </div>
+</section>
+
 <section class="section" id="connect" aria-labelledby="connect-h">
   <div class="wrap">
     <h2 id="connect-h">Connect WebBrain</h2>
@@ -212,25 +236,25 @@
 <section class="section" id="download" aria-labelledby="download-h">
   <div class="wrap">
     <h2 id="download-h">Download</h2>
-    <p class="intro">Version 0.1.4. Each package holds a single program; your settings and logins live in your user folder.</p>
+    <p class="intro">Version 0.4.0. Each package holds a single program; your settings and logins live in your user folder.</p>
     <div class="downloads">
       <div class="dl" data-os="mac">
         <div><h3>macOS</h3><p class="req">macOS 12 or later, Apple Silicon and Intel (d1 requires Apple Silicon)</p><span class="yours">Your system</span></div>
-        <ul class="files"><li><a href="https://github.com/webbrain-one/webbrain/releases/download/systray-v0.1.4/WebBrain-Companion-0.1.4-macos-universal.zip">Universal app <small>zip, 36 MB</small></a></li></ul>
+        <ul class="files"><li><a href="https://github.com/webbrain-one/webbrain/releases/download/systray-v0.4.0/WebBrain-Companion-0.4.0-macos-universal.zip">Universal app <small>zip, 37 MB</small></a></li></ul>
         <p class="how">Move WebBrain Companion to Applications. The build is not notarized by Apple: the first time, allow it in System Settings, Privacy &amp; Security (Open Anyway). On macOS 14 and earlier, Control-click it and choose Open.</p>
       </div>
       <div class="dl" data-os="win">
         <div><h3>Windows</h3><p class="req">Windows 10 and 11, x64 and Arm64</p><span class="yours">Your system</span></div>
-        <ul class="files"><li><a href="https://github.com/webbrain-one/webbrain/releases/download/systray-v0.1.4/WebBrain-Companion-0.1.4-windows-setup.exe">Installer <small>setup.exe, 23 MB</small></a></li></ul>
+        <ul class="files"><li><a href="https://github.com/webbrain-one/webbrain/releases/download/systray-v0.4.0/WebBrain-Companion-0.4.0-windows-setup.exe">Installer <small>setup.exe, 24 MB</small></a></li></ul>
         <p class="how">Run the installer: it installs for your account, without an administrator prompt, and adds WebBrain Companion to the Start menu. Until the installer is code-signed, SmartScreen may say &quot;Windows protected your PC&quot;: choose More info, then Run anyway.</p>
       </div>
       <div class="dl" data-os="linux">
         <div><h3>Linux</h3><p class="req">x64 and Arm64</p><span class="yours">Your system</span></div>
-        <ul class="files"><li><a href="https://github.com/webbrain-one/webbrain/releases/download/systray-v0.1.4/WebBrain-Companion-0.1.4-linux-x64.tar.gz">x64 <small>tar.gz, 20 MB</small></a></li><li><a href="https://github.com/webbrain-one/webbrain/releases/download/systray-v0.1.4/WebBrain-Companion-0.1.4-linux-arm64.tar.gz">Arm64 <small>tar.gz, 18 MB</small></a></li></ul>
+        <ul class="files"><li><a href="https://github.com/webbrain-one/webbrain/releases/download/systray-v0.4.0/WebBrain-Companion-0.4.0-linux-x64.tar.gz">x64 <small>tar.gz, 20 MB</small></a></li><li><a href="https://github.com/webbrain-one/webbrain/releases/download/systray-v0.4.0/WebBrain-Companion-0.4.0-linux-arm64.tar.gz">Arm64 <small>tar.gz, 19 MB</small></a></li></ul>
         <p class="how">Unpack and run webbrain-companion. The icon needs a StatusNotifierItem tray: KDE, XFCE, or GNOME with the AppIndicator extension.</p>
       </div>
     </div>
-    <p class="more-links"><a href="https://github.com/webbrain-one/webbrain/releases/download/systray-v0.1.4/WebBrain-Companion-0.1.4-SHA256SUMS.txt">SHA-256 checksums</a><a href="https://github.com/webbrain-one/webbrain/tree/main/webbrain-systray">Source code</a><a href="https://github.com/webbrain-one/webbrain/releases">All releases</a></p>
+    <p class="more-links"><a href="https://github.com/webbrain-one/webbrain/releases/download/systray-v0.4.0/WebBrain-Companion-0.4.0-SHA256SUMS.txt">SHA-256 checksums</a><a href="https://github.com/webbrain-one/webbrain/tree/main/apps/webbrain-systray">Source code</a><a href="https://github.com/webbrain-one/webbrain/releases">All releases</a></p>
   </div>
 </section>
 
@@ -245,7 +269,7 @@
           <li>Other devices can connect only if you turn on network access in the panel&#x27;s settings. It then listens on 0.0.0.0, and they need the API key the panel shows.</li>
           <li>Logins are stored in your user folder and sent only to the provider they belong to.</li>
           <li>There are no analytics. Apart from the providers you sign in to, it only fetches CLIProxyAPI&#x27;s public model list, and, when you install a model, its files from Hugging Face, GitHub and, for MLX, PyPI.</li>
-          <li>Prompts sent to a subscription still go to that provider. Only Bonsai 2 27B and d1 run on your machine.</li>
+          <li>Prompts sent to a subscription still go to that provider. Only Bonsai 2.5 27B and d1 run on your machine.</li>
         </ul>
       </div>
       <div>
@@ -265,7 +289,7 @@
 <footer class="site-foot">
   <div class="wrap">
     <p>WebBrain Companion is free software under the GPL-3.0-or-later license and embeds CLIProxyAPI. It is not affiliated with Anthropic, OpenAI, Google, xAI, Moonshot AI, Meta or Cognition.</p>
-    <nav aria-label="More"><a href="https://webbrain.one/">WebBrain</a><a href="https://github.com/webbrain-one/webbrain/tree/main/webbrain-systray">Source code</a></nav>
+    <nav aria-label="More"><a href="https://webbrain.one/">WebBrain</a><a href="https://github.com/webbrain-one/webbrain/tree/main/apps/webbrain-systray">Source code</a></nav>
   </div>
 </footer>
 </body>

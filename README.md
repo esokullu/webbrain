@@ -16,11 +16,11 @@
 
 <p align="center">
   <a href="README.md">English</a> ·
-  <a href="README.hi.md">हिन्दी</a> ·
-  <a href="README.zh-CN.md">中文</a> ·
-  <a href="README.fr.md">Français</a> ·
-  <a href="README.ja.md">日本語</a> ·
-  <a href="README.tr.md">Türkçe</a> ·
+  <a href="docs/translations/README.hi.md">हिन्दी</a> ·
+  <a href="docs/translations/README.zh-CN.md">中文</a> ·
+  <a href="docs/translations/README.fr.md">Français</a> ·
+  <a href="docs/translations/README.ja.md">日本語</a> ·
+  <a href="docs/translations/README.tr.md">Türkçe</a> ·
   <a href="docs/">Docs</a> ·
   <a href="https://webbrain.one">Website</a> ·
   <a href="https://discord.gg/cgC325ssfw">Discord</a> ·
@@ -70,6 +70,12 @@ Click the WebBrain icon to open the side panel, then type something like:
 - "Fill in the search box with 'AI agents' and click Search"
 - "Navigate to github.com and find trending repositories"
 
+On supported public video pages, open the arrow beside the download
+suggestion to request **Audio only** or video up to **360p** or **720p**.
+The menu appears when the built-in FreeSkillz downloader is available. These
+choices use the existing remote download service and permission checks. The
+source determines which formats and resolutions are available.
+
 Three modes control what the agent is allowed to do:
 
 | Mode    | What it can do                                                         |
@@ -81,6 +87,47 @@ Three modes control what the agent is allowed to do:
 WebBrain picks the mode for each message: it stays in Ask unless your message
 asks it to do something in the browser. Start a message with `/ask`, `/act` or
 `/dev` to choose the mode yourself.
+
+### Read and compare sources
+
+Open **Page actions** beside History to revisit suggestions during a chat.
+The menu adapts to the page. Try **Walk me through this page** to step through
+headings or PDF pages, or **Preview a link** to inspect the address and nearby
+text before asking WebBrain to read it.
+
+- **Show on page** under an answer looks for exact, unique passages in the
+  current document. Use **Check these claims** to ask for supporting quotes.
+  A matching quote tells you where the words appear. Read the context before
+  relying on the conclusion.
+- On research papers, including arXiv, alphaXiv and PubMed, expand **More
+  paper actions** in Suggested actions or **Page actions**. Compare results
+  against the strongest reported baselines, make a reproduction checklist,
+  build a five-paper reading path or look for later studies that tested the
+  main claim. These read-only prompts use the available text. Literature
+  searches can send a published title or identifier to public research indexes.
+- **Explain an area** lets you crop a screenshot of the visible tab. Review
+  the crop, edit the question and send it to a model that accepts images.
+- Select text and choose **More… → Copy & save**. You can copy the passage
+  with its source, copy Markdown, or save it locally. Pages with bibliographic
+  metadata also offer APA, MLA and BibTeX drafts. Review names and dates.
+- Open **Page actions → Saved selections** to compare two to six passages
+  from different pages. Only the selections you choose and their source
+  details go into the comparison. You can remove them individually or clear
+  the list.
+- In **Preview a link**, check the links you want to keep, then choose
+  **Save selected links**. WebBrain saves up to 100 distinct public links on
+  this device. It reads the links already on the page without fetching the
+  targets. Open **Saved links** to copy the list as Markdown or remove entries.
+- **Saved selections → Copy references** builds a source list from saved
+  passages. APA, MLA and BibTeX drafts use sources with titles, authors and
+  years. Markdown includes sources with incomplete details. Choose **In-text
+  citation** on an eligible passage for an APA or MLA draft. Check the metadata
+  and page numbers before citing, especially when PDF and printed pages differ.
+- In WebBrain's PDF viewer, follow internal links and use **Back to page** to
+  resume reading. In PDFs up to 100 pages, WebBrain can also look for a unique
+  numbered figure, table or bracketed reference when you click its label.
+  This fallback needs readable text and recognizes English figure and table
+  labels. It leaves ambiguous matches alone.
 
 ## Pick a model
 
@@ -99,7 +146,7 @@ python -m sglang.launch_server --model-path your-model --port 30000
 LM Studio (`:1234/v1`), Osaurus (`:1337/v1`), Jan (`:1337/v1`), LocalAI (`:8080/v1`), and GPT4All
 (`:4891/v1`) work the same way. **WebBrain Companion** is our separate desktop
 app for local models and supported account subscriptions. [Download it for
-Windows, macOS, or Linux](https://github.com/webbrain-one/webbrain/releases/tag/systray-v0.1.2),
+Windows, macOS, or Linux](https://github.com/webbrain-one/webbrain/releases/tag/systray-v0.4.0),
 then choose the **WebBrain Companion** provider card, click **Load Models**,
 select a model, and test the connection. The local endpoint defaults to
 `http://127.0.0.1:8327/v1` and needs no API key on this computer. See the
@@ -111,6 +158,14 @@ port and `sk-unsloth-` API key configured by the user; see the
 [Unsloth Studio setup](docs/providers-and-models.md#unsloth-studio).
 **Osaurus (Local)** connects to the Mac's Osaurus server with model discovery,
 streaming, and tool calls; see the [Osaurus setup](docs/providers-and-models.md#osaurus).
+
+**Rapid-MLX** runs locally on Apple Silicon Macs with optional authentication,
+model discovery, and Ask streaming. See the [Rapid-MLX setup](docs/providers-and-models.md#rapid-mlx)
+for the required extension CORS origin and settings.
+
+<details>
+<summary><b>Model sizing, the full provider catalog, and research sharing</b></summary>
+
 Size the loaded context window for the selected tier's system prompt and tool
 schemas, the page/history, and the requested output. **16k is a configuration
 fallback, not a guaranteed minimum; Compact is not guaranteed to fit 8k.**
@@ -129,7 +184,7 @@ preview `ollama launch webbrain --model <model>` handoff. Details:
 **Cloud APIs** — OpenAI, Anthropic Claude, Google Gemini, Azure OpenAI, AWS
 Bedrock, Mistral, DeepSeek, xAI Grok, MiniMax, Kimi, Qwen, z.ai GLM, Groq,
 Together, Cloudflare, Nvidia NIM, Hugging Face, Fireworks, OpenRouter, and more.
-Settings → Models → LLM ships **121 built-in provider cards on Chromium** (120 on Firefox),
+Settings → Models → LLM ships **164 built-in provider cards on Chromium** (163 on Firefox),
 including an endpoint-free local WebGPU option with the tested LFM2.5 2.6B
 preset and an experimental custom Hugging Face ONNX repository option —
 see the [full catalog](docs/providers-and-models.md#extended-provider-catalog).
@@ -144,8 +199,15 @@ generation share, its bounded model-facing request and final blocker accompany
 the diagnostic record. No second sharing switch is
 required; turning the existing switch off also purges queued diagnostics.
 
+</details>
+
 ## Features
 
+- **Translate and revise a selection** — choose alternatives, a short phrase
+  dictionary entry, or a different tone inside the selection card. Results come
+  from your chosen model. Switching back to a completed style within the card
+  reuses its answer. In supported text fields, WebBrain sends only the text you
+  choose and leaves the draft untouched. Copy the result to use it.
 - **Reads any page** — text, links, forms, tables, PDFs, and interactive
   elements, via the accessibility tree rather than brittle selectors
 - **Acts on it** — click, type, scroll, navigate, upload, download, and verify
@@ -158,6 +220,10 @@ required; turning the existing switch off also purges queued diagnostics.
   approval, and pin the approved plan to the scratchpad before any tool runs
 - **Multi-step agent** — autonomous tool-use loop, configurable up to 195 steps
   (default 130), with a Continue button when it hits the limit
+
+<details>
+<summary><b>More features</b></summary>
+
 - **Saved workflows** — turn a successful run into a reusable, value-free
   workflow you can re-run, export, and share
 - **Scheduled tasks and watches** — `/schedule` for later, `/watch` to poll a
@@ -175,12 +241,18 @@ required; turning the existing switch off also purges queued diagnostics.
 - **Deterministic by default** — temperature `0.15` for browser-control
   decisions, `0.3` for Ask, `0` for vision screenshot descriptions
 
+</details>
+
 ## Agent tools
 
 WebBrain separates **tier** from **mode**. Tier (`compact`, `mid`, `full`) is a
 per-provider setting controlling how many tools a model sees — Compact suits
 small local models, Full unlocks hover, drag-drop, frames, and shadow DOM. Mode
 (`ask`, `act`, `dev`) controls what the user is allowing.
+
+In Ask mode, the model decides when it has enough evidence to answer.
+It can [search or continue reading long pages](docs/agent-tools.md#background-research)
+without loading the entire document into the conversation.
 
 The full tool-by-tier matrix, WebMCP notes, and Dev-mode diagnostics are in
 [agent tools](docs/agent-tools.md).
@@ -192,6 +264,7 @@ Type `/help` in the panel for full signatures and flags. The most useful ones:
 | Command                                                                                | What it does                                                                |
 | -------------------------------------------------------------------------------------- | --------------------------------------------------------------------------- |
 | `/ask` · `/act` · `/dev` · `/plan`                                                     | Switch mode before sending                                                  |
+| `/prompts [search]`                                                                    | Search and insert a saved prompt for review before sending                   |
 | `/schedule [prompt]`                                                                   | Create a scheduled task                                                     |
 | `/watch [--keep] [--secs <30-120>] [--long \| --short] <condition and action> [/beep]` | Poll the current page and act when a condition is met                       |
 | `/workflow` · `/workflow --save <name>`                                                | Manage saved workflows or compile the last successful run                   |
@@ -211,6 +284,10 @@ suppresses repeated alerts for the same stable event key.
 Full reference, including `/dangerously-skip-permissions` and the run-capture
 suffixes: [slash commands](docs/slash-commands.md).
 
+Choose **Mark up** on a screenshot to add arrows, highlights or opaque boxes
+and save a [separate PNG copy](docs/slash-commands.md#mark-up-a-screenshot).
+The original and any queued chat attachment stay unchanged.
+
 ## Keyboard Shortcuts
 
 Chrome side panel shortcuts work when the WebBrain side panel has focus.
@@ -229,10 +306,12 @@ Chrome side panel shortcuts work when the WebBrain side panel has focus.
 |                                                                                                                          |                                                          |
 | ------------------------------------------------------------------------------------------------------------------------ | -------------------------------------------------------- |
 | [Architecture](docs/architecture.md)                                                                                     | System overview, turn flow, subsystems                   |
+| [Firefox parity](docs/firefox-parity.md)                                                                                 | What matches Chrome, the BiDi companion, and what differs |
 | [Agent tools](docs/agent-tools.md)                                                                                       | Tiers, modes, and the full tool matrix                   |
 | [Slash commands](docs/slash-commands.md)                                                                                 | Every command and flag                                   |
 | [Providers and models](docs/providers-and-models.md)                                                                     | All provider cards, local setup, tiers                   |
 | [Skills](docs/skills.md)                                                                                                 | Bundled skills, importing, skill tools                   |
+| [Omarchy integration](docs/omarchy.md)                                                                                   | Native desktop panel, selected-agent setup, and browser pairing |
 | [Security model](docs/security-model.md)                                                                                 | Permissions, credentials, trust boundaries               |
 | [Cloud Bridge approval](docs/cloud-bridge-browser-approval.md)                                                           | Opt-in browser registration and approval for backends    |
 | [Prompt-injection defense](docs/prompt-injection-defense.md)                                                             | Defense layers and known gaps                            |
@@ -261,32 +340,29 @@ configuration. Bug reports and feature requests belong in
 src/chrome/     Manifest V3 build — service worker, chrome.scripting, sidePanel
 src/firefox/    Manifest V2 build — background page, executeScript, sidebar_action
 docs/           Design and reference docs (en, zh-CN, fr)
-mcp-server/     MCP server — delegate browser tasks from Claude Code, Codex, Cursor
-lmstudio-plugin/  Web tools + browser delegation as a standalone LM Studio plugin
+apps/           Murshid browser and WebBrain Companion desktop app
+integrations/   MCP, LM Studio, Safari, embed widget, DeepSeek Harness, Omarchy
 web/            Landing site and docs site
 test/           Node test suite, LLM scenario benchmarks, security corpora
 ```
+
+For desktop setup, see [Run Murshid from source](apps/murshid/README.md#run-it)
+or [WebBrain Companion](apps/webbrain-systray/README.md).
 
 Nearly all agent code is shared between the two builds. See
 [architecture](docs/architecture.md#chrome-vs-firefox-key-differences) for where
 they diverge.
 
-## Known issues
+## Browser parity
 
-**Firefox is meaningfully weaker than Chrome.** Firefox has no equivalent to the
-Chrome DevTools Protocol via `chrome.debugger`, so the Firefox build has no
-shadow-DOM piercing, no real trusted mouse events (some React/Vue handlers won't
-fire), no closed-shadow-root traversal, no `resolveSelector` retry budget, no
-SPA-navigation-aware retry, and no CDP screenshots. It uses `tabs.captureTab`
-for viewport screenshots, including inactive run tabs, but still cannot provide
-Chrome's pixel-perfect or full-page CDP capture. Site adapters, vision
-detection, loop detection, the auto-screenshot loop, and the Compact prompt/tool
-set _are_ mirrored to Firefox. Some single-page apps may also fail to trigger
-content-script re-injection after client-side navigation.
+The Firefox build matches Chrome for the agent itself; the differences are at
+the browser-transport layer (no CDP). Trusted input is available via the
+optional [Firefox BiDi companion](src/firefox-companion/README.md). Full, current
+comparison: **[Firefox parity](docs/firefox-parity.md)**.
 
 ## Contributing
 
-See [CONTRIBUTING.md](CONTRIBUTING.md). To add a tool, follow the checklist in
+See [CONTRIBUTING.md](docs/CONTRIBUTING.md). To add a tool, follow the checklist in
 [adding a tool](docs/adding-a-tool.md). To add a provider, subclass
 `BaseLLMProvider`, implement `chat()` (and optionally `chatStream()`), and
 register it in `providers/manager.js` — mirroring both changes to
@@ -296,7 +372,20 @@ register it in `providers/manager.js` — mirroring both changes to
 
 Recent changes are in [CHANGELOG.md](CHANGELOG.md).
 
-## MCP server
+[Open tasks](docs/TODOs.md) · [Code of conduct](docs/CODE_OF_CONDUCT.md) ·
+[Governance](docs/GOVERNANCE.md) · [Report a vulnerability](docs/SECURITY.md)
+
+## Integrations
+
+WebBrain exposes *your signed-in browser* — cookies present, SSO already passed —
+to coding agents and desktop tools. A headless framework starts logged out and
+stalls at the first login wall; this does not. Full client setup, tool
+arguments, run lifecycle, safety boundaries and troubleshooting live at
+[webbrain.one/docs/mcp](https://www.webbrain.one/docs/mcp/) and in
+[`integrations/mcp-server/`](integrations/mcp-server/).
+
+<details>
+<summary><b>MCP server — let a coding agent drive your browser</b></summary>
 
 Let a coding agent use *your* browser. Claude Code, Codex, Cursor and OpenClaw
 can delegate a task to WebBrain running in the session you are already signed
@@ -315,9 +404,12 @@ open (press `Ctrl+C` to stop it):
 npx -y @webbrain/mcp-server
 ```
 
-Once the server is running, open **WebBrain → Settings → Bridge**,
-set the URL to `ws://127.0.0.1:17374/extension`, paste the pairing key printed by
-`npx -y @webbrain/mcp-server pairing-key` into **Pairing key**, and enable it.
+In **WebBrain → Settings → Bridge**, choose **Claude Code**, **Cursor**,
+**OpenCode**, or **DeepSeek Harness** to see setup steps for that client.
+Choose **MCP** for other local MCP clients. Each uses
+`ws://127.0.0.1:17374/extension`. Once the client starts the server, paste the
+key printed by `npx -y @webbrain/mcp-server@0.1.2 pairing-key` into **Pairing key**
+and click **Save & test connection**.
 The server only trusts a socket that proves it holds that key (an HMAC over a
 fresh challenge; the key is never sent), so another local process cannot pose
 as the extension. The LM Studio plugin uses the same key file,
@@ -333,7 +425,7 @@ commands can use the opt-in token handshake described in
 If Settings reports **Connection error: WebSocket error**, nothing is normally
 listening at the configured URL. Start the MCP server, confirm that the URL uses
 port `17374`, and leave its process running. See the
-[`mcp-server` troubleshooting guide](mcp-server/README.md#troubleshooting) for a
+[`mcp-server` troubleshooting guide](integrations/mcp-server/README.md#troubleshooting) for a
 listener check and the other bridge ports.
 
 ```
@@ -350,34 +442,53 @@ connection diagnostics.
 in-browser approval prompts a human gets. The server exposes task delegation
 rather than the ~50 low-level browser primitives: WebBrain's permission gate
 lives in the agent loop, so per-primitive access over a socket would sit below
-the gate and bypass it. Details in [`mcp-server/`](mcp-server/).
+the gate and bypass it. Details in [`integrations/mcp-server/`](integrations/mcp-server/).
 
 The complete client setup, tool arguments, run lifecycle, structured-output
 examples, safety boundaries, and troubleshooting guide live at
-[`web/docs/mcp/`](web/docs/mcp/).
+[`web/docs/mcp/`](web/docs/mcp/) and in [`integrations/mcp-server/`](integrations/mcp-server/).
 
 > The extension holds **one** bridge socket at a time — WebBrain Cloud (17373),
-> the MCP server (17374), or the LM Studio plugin (17375). Switch by changing
-> the URL under **Settings → Bridge**.
+> the MCP server (17374), or the LM Studio plugin (17375). Choose the destination
+> under **Settings → Bridge**. Close the first MCP client before starting another
+> on port 17374.
 
-## LM Studio plugin
+In DeepSeek Harness Desktop, open **Plugins → Installed → Add plugin**, enter
+`@webbrain/dsh-local@0.1.0`, click **Install**, then **Enable now** (CLI:
+`dsh plugin --profile web add @webbrain/dsh-local@0.1.0`), then in the extension
+choose **Settings → Bridge → DeepSeek Harness** and ask Harness to call
+`mcp__webbrain__webbrain_connection`.
+[DeepSeek Harness setup guide](https://www.webbrain.one/docs/mcp/#deepseek-harness)
 
-A standalone [LM Studio](https://lmstudio.ai) plugin at
-[`webbrain/web-tools`](https://lmstudio.ai/webbrain/web-tools):
+</details>
 
-```bash
-lms clone webbrain/web-tools
-```
+**Omarchy** — use WebBrain from Omarchy's native desktop panel with your selected
+Claude Code, Codex, or OpenCode agent:
+`node integrations/omarchy/bin/webbrain-omarchy.mjs install --agent claude`,
+then pair the Chromium extension under **Settings → Bridge**. See the
+[Omarchy guide](docs/omarchy.md).
 
-`fetch_url` and `research_url` are pure Node HTTP — no browser needed, but also
-no cookies, no session and no JavaScript. With the extension installed on a
-Chromium browser, `browser_task` adds delegation to your real signed-in browser,
-reaching the authenticated and client-rendered pages plain HTTP cannot. It
-degrades with an actionable message when no extension is attached, and the HTTP
-tools keep working on Firefox.
+**LM Studio plugin** — [`webbrain/web-tools`](https://lmstudio.ai/webbrain/web-tools)
+(`lms clone webbrain/web-tools`) adds `fetch_url`/`research_url` (pure Node HTTP,
+no browser) and, with the extension attached, `browser_task` delegation to your
+real signed-in browser; the HTTP tools keep working on Firefox. Source:
+[`integrations/lmstudio-plugin/`](integrations/lmstudio-plugin/).
 
-Source: [`lmstudio-plugin/`](lmstudio-plugin/).
 
+## Sponsors
+
+<p align="center">
+  <a href="https://byteful.com/?utm_source=github&utm_medium=github-sponsor&utm_campaign=WebBrain+GitHub+Sponsor" target="_blank" title="Ethically sourced residential proxy infrastructure powering web scraping and AI agents">
+    <img src="assets/sponsors/byteful.png" alt="Byteful" width="224">
+  </a>
+  <a href="https://www.swiftproxy.net/?ref=webbrain" target="_blank">
+    <img src="assets/sponsors/swiftproxy.png" alt="Swiftproxy" width="224">
+  </a>
+</p>
+
+<a href="https://byteful.com/?utm_source=github&utm_medium=github-sponsor&utm_campaign=WebBrain+GitHub+Sponsor" target="_blank">Byteful</a> supplies ethical residential, mobile, ISP, and datacenter proxies, plus scraping and AI automation tools. Use code <b>WEBBRAIN10</b>: 10% off residential proxies.
+
+<p align="center"><sub><i>Want your product here? Email <a href="mailto:esokullu@gmail.com">esokullu@gmail.com</a> for more sponsorship opportunities.</i></sub></p>
 
 ## Contributors
 

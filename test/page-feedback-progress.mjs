@@ -19,12 +19,12 @@ globalThis.chrome = api;
 globalThis.browser = api;
 let nextTab = 2600;
 
-function makeAgent(Agent, next) {
+function makeAgent(Agent, next, independent = () => false) {
   const provider = {
     name: 'feedback progress test', model: 'test', promptTier: 'full', contextWindow: 128000,
     supportsTools: true, supportsVision: false,
     chat: withFixtureCalculationReadings(messages => messages[0]?.content?.startsWith('You classify whether one proposed terminal WebBrain Ask answer')
-      ? Promise.resolve({ content: '{"pageIndependent":false}' }) : next(messages)),
+      ? Promise.resolve({ content: JSON.stringify({ pageIndependent: independent() }) }) : next(messages)),
     async *chatStream(messages) {
       const response = await next(messages);
       if (response.content) yield { type: 'text', content: response.content };
@@ -414,18 +414,21 @@ for (const build of ['chrome', 'firefox']) {
         assert.equal(agent._pageFeedbackRuns.size, 0);
       });
     }
-    // The person typing on the page while an Ask answer is written does not
-    // make the answer stale: it is delivered once, not written again.
-    for (const response of ['done', 'prose']) {
-      test(`${build}: ${streaming ? 'stream' : 'chat'} Ask ${response} is kept after the person types on the page`, async () => {
+    // Child-frame updates need a positive dependency check. Typing alone
+    // still does not require a second inference.
+    for (const response of ['done', 'done_partial', 'prose']) for (const kept of ['typing', 'child_frame_dom']) {
+      test(`${build}: ${streaming ? 'stream' : 'chat'} Ask ${response} is kept after ${kept}`, async () => {
         const tab = nextTab++, delivered = [];
-        let agent, send, requests = 0;
+        let agent, send, requests = 0, checks = 0;
         const next = async () => {
           assert.equal(++requests, 1, 'The answer is not written again');
-          send({ kind: 'input', source: 'user' });
-          return response === 'done' ? call('answer', 'done', { summary: 'The answer' }) : { content: 'The answer' };
+          if (kept === 'typing') send({ kind: 'input', source: 'user' });
+          else agent._queuePageFeedback(tab, { kind: 'dom', source: 'page', frameId: 1, target: 'div#slide-1' });
+          if (response === 'done') return call('answer', 'done', { summary: 'The answer' });
+          if (response === 'done_partial') return call('answer', 'done', { summary: 'The answer', outcome: 'partial' });
+          return { content: 'The answer' };
         };
-        agent = makeAgent(Agent, next);
+        agent = makeAgent(Agent, next, () => { checks++; return true; });
         agent._enrichUserMessageWithCurrentPage = async (_tab, _messages, content) => {
           send = bind(agent, tab); return { role: 'user', content };
         };
@@ -433,19 +436,20 @@ for (const build of ['chrome', 'firefox']) {
           if (name === 'get_accessibility_tree') return { success: true, pageContent: 'article "Context" [ref_1]' };
           assert.equal(name, 'done');
           delivered.push(args.summary);
-          return { success: true, done: true, summary: args.summary };
+          return { success: true, done: true, summary: args.summary, ...(args.outcome ? { outcome: args.outcome } : {}) };
         };
         const options = { detachedRequestId: 'ask-kept-run', askStreamingEnabled: true };
         const result = streaming
-          ? await agent.processMessageStream(tab, 'Read the current question', () => {}, 'ask', options)
-          : await agent.processMessage(tab, 'Read the current question', () => {}, 'ask', [], options);
+          ? await agent.processMessageStream(tab, 'Write a draft using my supplied facts.', () => {}, 'ask', options)
+          : await agent.processMessage(tab, 'Write a draft using my supplied facts.', () => {}, 'ask', [], options);
         assert.equal(result, 'The answer');
         assert.equal(requests, 1);
-        assert.deepEqual(delivered, response === 'done' ? ['The answer'] : []);
+        assert.equal(checks, kept === 'typing' ? 0 : 1);
+        assert.deepEqual(delivered, response === 'prose' ? [] : ['The answer']);
         assert.equal(agent._pageFeedbackRuns.size, 0);
       });
     }
-    for (const response of ['done', 'prose']) for (const change of ['unknown', 'navigation', 'style', 'frame', 'task_steering', 'document', 'mode_change']) {
+    for (const response of ['done', 'prose']) for (const change of ['unknown', 'navigation', 'style', 'frame_navigation', 'frame_unknown', 'frame_style', 'task_steering', 'document', 'mode_change']) {
       test(`${build}: ${streaming ? 'stream' : 'chat'} Ask ${response} is reconsidered after ${change}`, async () => {
         const tab = nextTab++, updates = [], delivered = [];
         let agent, send, requests = 0;
@@ -455,14 +459,18 @@ for (const build of ['chrome', 'firefox']) {
               assert.equal(agent.steerMessage(tab, 'Use the corrected question', { requestId: 'ask-guard-run', messageId: 'ask-correction' }).accepted, true);
             } else if (change === 'navigation') {
               agent._queuePageFeedback(tab, { kind: 'navigation', source: 'user', frameId: 0, before: PAGE_URL, after: PAGE_URL });
-            } else if (change === 'frame') {
-              agent._queuePageFeedback(tab, { kind: 'dom', source: 'page', frameId: 1, target: 'span#views' });
+            } else if (change === 'frame_navigation') {
+              agent._queuePageFeedback(tab, { kind: 'navigation', source: 'unknown', frameId: 1 });
+            } else if (change === 'frame_unknown') {
+              agent._queuePageFeedback(tab, { kind: 'dom', source: 'unknown', frameId: 1, target: 'span#views' });
+            } else if (change === 'frame_style') {
+              agent._queuePageFeedback(tab, { kind: 'dom', source: 'page', frameId: 1, target: 'style' });
             } else if (change === 'document') {
               documents.set(tab, 'new-document'); send({});
             } else if (change === 'mode_change') {
               agent._runModeOverrides.set(tab, 'act'); send({});
-            } else send({ kind: change === 'human_input' ? 'input' : 'dom',
-              source: change === 'human_input' ? 'user' : change === 'unknown' ? 'unknown' : 'page',
+            } else send({ kind: 'dom',
+              source: change === 'unknown' ? 'unknown' : 'page',
               ...(change === 'style' ? { target: 'style' } : {}) });
             return response === 'done' ? call('stale-answer', 'done', { summary: 'Old answer' }) : { content: 'Old answer' };
           }
@@ -655,6 +663,52 @@ for (const build of ['chrome', 'firefox']) {
       });
     }
   }
+
+  test(`${build}: captured AX bindings repair owned refs without entering the model or the cached page`, async () => {
+    const tab = nextTab++, agent = makeAgent(Agent, () => assert.fail('Model capture needs no inference'));
+    const ref = 'ref_1234567890123';
+    const page = { success: true, url: PAGE_URL, pageContent: `textbox "Date" [${ref}]` };
+    const oldSend = api.tabs.sendMessage;
+    let vision = false, coveredPage;
+    const captureRequests = [];
+    agent._visionRunState = () => ({ active: vision });
+    agent._notePageObservationCoverage = (_tab, _url, value) => { coveredPage = value; };
+    api.tabs.sendMessage = async (_tab, message) => {
+      if (message.action !== 'page_monitor_capture_model') return { ready: true };
+      captureRequests.push(message.params);
+      return { ready: true, runToken: message.params.runToken, documentToken: 'content-1', snapshotToken: 'owned',
+        targetCount: 1, page: { ...page, axBindings: { certifiedAxRefs: [ref], fieldRef: ref } } };
+    };
+    try {
+      await agent._claimRunEntry(tab, 'interactive');
+      agent._beginSteeringRun(tab, () => {}, { detachedRequestId: 'binding-capture' });
+      bind(agent, tab);
+      const messages = [];
+      await agent._capturePageFeedbackModelState(tab, messages);
+      const run = agent._pageFeedbackRuns.get(tab);
+      assert.equal(captureRequests[0].includeAxBindings, true);
+      assert.equal(run.modelState.actionBinding.fieldRef, ref);
+      const proposed = call('date', 'set_field', { ref_id: ref.slice(4), value: '2030-09-17', submit: false }).toolCalls;
+      const [corrected] = agent._withObservedAxRefs(tab, proposed);
+      assert.equal(JSON.parse(corrected.function.arguments).ref_id, ref);
+      assert.deepEqual(run.latestPage, page);
+      assert.deepEqual(run.modelState.page, page);
+      assert.deepEqual(coveredPage, page);
+      assert.match(JSON.stringify(messages), /textbox/);
+      assert.doesNotMatch(JSON.stringify(messages), /axBindings|certifiedAxRefs|fieldRef/);
+
+      vision = true;
+      await agent._capturePageFeedbackModelState(tab, messages);
+      assert.equal(captureRequests[1].includeAxBindings, undefined);
+      assert.equal(run.modelState.actionBinding.fieldRef, null);
+      assert.equal(agent._withObservedAxRefs(tab, proposed), proposed);
+      assert.deepEqual(run.latestPage, page);
+      assert.doesNotMatch(JSON.stringify(messages), /axBindings|certifiedAxRefs|fieldRef|textbox/);
+    } finally {
+      api.tabs.sendMessage = oldSend;
+      agent._finishSteeringRun(tab); agent._releaseRunEntry(tab);
+    }
+  });
 
   test(`${build}: repeated browser refreshes replace obsolete trees and captures while preserving trusted history`, async () => {
     const tab = nextTab++, agent = makeAgent(Agent, async () => assert.fail('Observation compaction does not need inference'));

@@ -80,6 +80,8 @@ try {
                   await manager.updateProvider(msg.providerId, msg.config, { markConfigured: msg.markConfigured !== false });
                   return { activeProviderId: manager.activeProviderId };
                 }
+                if (msg.action === 'test_provider') return manager.testProvider(msg.providerId);
+                if (msg.action === 'list_provider_models') return manager.listProviderModels(msg.providerId);
                 if (msg.action === 'duplicate_provider') return manager.duplicateProvider(msg.providerId);
                 if (msg.action === 'remove_duplicate_provider') return manager.removeDuplicateProvider(msg.providerId);
                 if (msg.action === 'set_active_provider') await manager.setActive(msg.providerId);
@@ -98,6 +100,137 @@ try {
         const card = id => page.locator(`.provider-card[data-provider-id="${id}"]`);
         const rootCard = card('llamacpp');
         await rootCard.locator('input[data-key="label"]').waitFor();
+        // Multi-category badges, Private / Uncensored filter pills, search
+        // indexing for capability traits, and icon decoding for polished SVGs.
+        assert.deepEqual(
+          await card('nearai').locator('.provider-category-badge').allTextContents(),
+          ['router', 'private', 'uncensored'],
+        );
+        for (const id of ['redpill', 'heabsy', 'phala']) {
+          const icon = card(id).locator(`img.provider-icon[src$="/${id}.svg"]`);
+          await icon.evaluate(img => img.decode());
+        }
+        await page.locator('.provider-filter-pill[data-filter="private"]').click();
+        assert.equal(await card('nearai').count(), 1);
+        assert.equal(await card('phala').count(), 1);
+        assert.equal(await card('llamacpp').count(), 1);
+        assert.equal(await card('openai').count(), 0);
+        assert.equal(await card('openuncensored').count(), 0);
+        await page.locator('.provider-filter-pill[data-filter="uncensored"]').click();
+        assert.equal(await card('nearai').count(), 1);
+        assert.equal(await card('phala').count(), 1);
+        assert.equal(await card('openuncensored').count(), 1);
+        assert.equal(await card('openai').count(), 0);
+        assert.equal(await card('unquant').count(), 0);
+        await page.locator('.provider-filter-pill[data-filter="all"]').click();
+        await page.locator('#input-provider-search').fill('uncensored');
+        assert.equal(await card('nearai').count(), 1);
+        assert.equal(await card('phala').count(), 1);
+        assert.equal(await card('openai').count(), 0);
+        assert.equal(await card('unquant').count(), 0);
+        await page.locator('#input-provider-search').fill('private');
+        assert.equal(await card('nearai').count(), 1);
+        assert.equal(await card('llamacpp').count(), 1);
+        assert.equal(await card('openai').count(), 0);
+        await page.locator('#input-provider-search').fill('');
+        for (const id of ['strata', 'maple']) {
+          const providerCard = card(id);
+          const icon = providerCard.locator(`img.provider-icon[src$="/${id}.svg"]`);
+          await icon.evaluate(img => img.decode());
+          await providerCard.locator('.provider-header').click();
+          assert.equal(await providerCard.locator('input[data-key="baseUrl"]').inputValue(), 'http://127.0.0.1:8080/v1');
+          const model = id === 'maple' ? 'gpt-oss-120b' : 'strata-loaded-model';
+          const apiKey = id === 'maple' ? 'synthetic-maple-key' : '';
+          if (apiKey) await providerCard.locator('input[data-key="apiKey"]').fill(apiKey);
+          const endpoint = 'http://127.0.0.1:8080/v1/**';
+          await page.route(endpoint, async route => {
+            const request = route.request();
+            assert.equal(await request.headerValue('Authorization'), apiKey ? `Bearer ${apiKey}` : null);
+            if (request.url().endsWith('/models')) {
+              await route.fulfill({ json: { data: [{ id: model, tasks: ['generate'] }] } });
+            } else {
+              assert.ok(request.url().endsWith('/chat/completions'));
+              assert.equal(request.postDataJSON().model, model);
+              await route.fulfill({ json: { choices: [{ message: { content: 'Hi' }, finish_reason: 'stop' }] } });
+            }
+          });
+          await providerCard.locator('.btn-load-models').click();
+          await providerCard.getByRole('option', { name: model, exact: true }).click();
+          assert.equal(await providerCard.locator('input[data-key="model"]').inputValue(), model);
+          await providerCard.locator('.btn-test').click();
+          await providerCard.locator('.test-result.ok.show').waitFor();
+          await page.unroute(endpoint);
+          await providerCard.locator('.provider-header').click();
+        }
+        const xinduCard = card('xindu');
+        await xinduCard.locator('.provider-header').click();
+        const groupKey = xinduCard.locator('input[data-key="apiKey"]');
+        const groupModel = xinduCard.locator('input[data-key="model"]');
+        assert.equal(await groupModel.inputValue(), '');
+        const groupEndpoint = 'https://xindu.xyz/v1/**';
+        await page.route(groupEndpoint, async route => {
+          const request = route.request();
+          assert.equal(await request.headerValue('Authorization'), 'Bearer fixture-xindu');
+          if (request.url().endsWith('/models')) {
+            await route.fulfill({ json: { data: [{ id: 'gpt-6.1-sol' }, { id: 'gpt-image-1' }] } });
+          } else {
+            assert.ok(request.url().endsWith('/responses'));
+            assert.equal(request.postDataJSON().model, 'gpt-6.1-sol');
+            await route.fulfill({ json: { status: 'completed', output: [
+              { type: 'message', role: 'assistant', content: [{ type: 'output_text', text: 'Hi' }] },
+            ] } });
+          }
+        });
+        await groupKey.fill('fixture-xindu');
+        await xinduCard.locator('.btn-load-models').click();
+        await xinduCard.getByRole('option', { name: 'gpt-6.1-sol', exact: true }).click();
+        assert.equal(await groupModel.inputValue(), 'gpt-6.1-sol');
+        assert.equal(await xinduCard.locator('datalist option').count(), 1);
+        await xinduCard.locator('.btn-test').click();
+        await xinduCard.locator('.test-result.ok.show').waitFor();
+        await groupKey.fill('fixture-other-group');
+        assert.equal(await xinduCard.locator('datalist option').count(), 0);
+        await page.unroute(groupEndpoint);
+        await xinduCard.locator('.provider-header').click();
+        const aigrowCard = card('aigrow');
+        await aigrowCard.locator('.provider-header').click();
+        const aigrowPicker = aigrowCard.locator('.model-select');
+        const aigrowContext = aigrowCard.locator('input[data-key="contextWindow"]');
+        assert.deepEqual(await aigrowPicker.locator('option').evaluateAll(options => options.map(option => option.value)),
+          ['claude-haiku-5.5', 'claude-sonnet-5.5', 'claude-opus-5.5', '__custom__']);
+        await aigrowPicker.selectOption('__custom__');
+        await aigrowCard.locator('input[data-key="model"]').fill('grok-4.7');
+        assert.equal(await aigrowContext.inputValue(), '500000');
+        await aigrowCard.locator('input[data-key="apiKey"]').fill('synthetic-aigrow-key');
+        await page.route('https://aigrow.gg/v1/chat/completions', async route => {
+          assert.equal(route.request().postDataJSON().model, 'grok-4.7');
+          await route.fulfill({ json: { choices: [{ message: { content: 'Hi' }, finish_reason: 'stop' }] } });
+        });
+        await aigrowCard.locator('.btn-test').click();
+        await aigrowCard.locator('.test-result.ok.show').waitFor();
+        assert.equal(await aigrowContext.inputValue(), '500000');
+        assert.equal(await page.evaluate(() => testManager.providers.get('aigrow').contextWindow), 500000);
+        await aigrowPicker.selectOption('claude-haiku-5.5');
+        assert.equal(await aigrowContext.inputValue(), '1000000');
+        await aigrowCard.locator('.provider-header').click();
+
+        const openLLMCard = card('openllm');
+        await openLLMCard.locator('.provider-header').click();
+        const openLLMEndpoint = openLLMCard.locator('input[data-key="baseUrl"]');
+        const openLLMKey = openLLMCard.locator('input[data-key="apiKey"]');
+        const openLLMSave = openLLMCard.locator('.btn-save');
+
+        await openLLMEndpoint.fill('http://127.0.0.1:8787/v1');
+        await openLLMSave.click();
+        await openLLMCard.locator('.test-result.ok.show').waitFor();
+        assert.equal(await openLLMKey.getAttribute('aria-invalid'), 'false');
+
+        await openLLMEndpoint.fill('https://www.openllm.sh/v1');
+        await openLLMSave.click();
+        await openLLMCard.locator('.test-result.warn.show').waitFor();
+        assert.equal(await openLLMKey.getAttribute('aria-invalid'), 'true');
+        await openLLMCard.locator('.provider-header').click();
+
         const companionCard = card('webbrain_companion');
         await companionCard.locator('.provider-header').click();
         assert.equal(
@@ -134,7 +267,7 @@ try {
           links => links.map(link => link.href),
         );
         assert.equal(companionDownloads.length, 4);
-        assert.ok(companionDownloads.every(href => href.includes('/releases/download/systray-v0.1.2/')));
+        assert.ok(companionDownloads.every(href => href.includes('/releases/download/systray-v0.2.1/')));
         await rootCard.locator('input[data-key="label"]').fill('   ');
         await rootCard.locator('.btn-save').click();
         await rootCard.locator('.test-result.fail.show').waitFor();

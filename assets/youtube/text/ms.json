@@ -1,0 +1,134 @@
+{
+  "disclosure": "Demo ini menggunakan suara janaan AI dan beberapa tempoh menunggu telah dipendekkan.",
+  "videos": {
+    "733": {
+      "title": "Cara menjejak commit GitHub bagi pakej Python Requests di PyPI",
+      "tags": ["pakej Python", "Requests 2.34.2", "kod sumber PyPI", "commit GitHub", "semakan hash", "pemasangan Python"],
+      "cues": [
+        "Commit mana yang digunakan untuk Requests 2.34.2?",
+        "Di PyPI, pilih “Ringkaskan pustaka ini”.",
+        "WebBrain menemui repositori dan commit yang sama bagi kedua-dua fail keluaran.",
+        "Bandingkan dengan hash commit penerbitan di PyPI. Kesemua 40 aksara sepadan."
+      ]
+    },
+    "734": {
+      "title": "Buat kad imbas daripada Wikipedia untuk ulang kaji fotosintesis",
+      "tags": ["cara buat kad imbas", "fotosintesis", "ulang kaji biologi", "rencana Wikipedia", "latihan mengingat", "active recall"],
+      "cues": [
+        "Tukar rencana Wikipedia tentang fotosintesis menjadi kad imbas.",
+        "Mengapa tumbuhan kelihatan hijau? Cuba jawab sebelum melihat jawapannya.",
+        "Klorofil memantulkan cahaya hijau. Cuba soalan pada kad seterusnya.",
+        "Tukar ke paparan jadual untuk melihat soalan dan jawapan pada setiap kad."
+      ],
+      "note": "Pratonton ini memaparkan satu set kad contoh dalam antara muka kad imbas WebBrain."
+    },
+    "735": {
+      "title": "Brown v. Board of Education dan cara menyemak alasan penghakiman",
+      "tags": [
+        "alasan penghakiman",
+        "Brown v. Board of Education",
+        "pengasingan kaum di sekolah",
+        "ringkasan kes",
+        "Mahkamah Agung AS",
+        "Justia"
+      ],
+      "cues": [
+        "Mengapa mahkamah memutuskan demikian? Buka kes Brown melawan Board of Education.",
+        "Gunakan WebBrain untuk mengenal pasti pihak terlibat dan keputusan mahkamah.",
+        "Cari perenggan tentang pengasingan kaum di sekolah pada halaman 495.",
+        "Sebelum memetik mana-mana ayat, baca seluruh perenggan dalam teks penghakiman yang asal."
+      ]
+    },
+    "736": {
+      "title": "Cara mencari jualan bersih Apple dalam laporan 10-K tahun 2024",
+      "tags": [
+        "jualan bersih Apple",
+        "laporan 10-K",
+        "penyata kewangan",
+        "tahun kewangan 2024",
+        "SEC EDGAR",
+        "unit dalam laporan tahunan"
+      ],
+      "cues": [
+        "Berapakah jumlah jualan bersih Apple bagi tahun kewangan 2024?",
+        "Minta WebBrain ringkaskan laporan tahunan itu dan semak tahunnya.",
+        "Pada halaman 29, angka dalam jadual dinyatakan dalam jutaan dolar.",
+        "Semak jumlah jualan bersih. Nilainya lebih sedikit daripada 391 bilion dolar Amerika."
+      ]
+    },
+    "737": {
+      "title": "Cara mencari formula molekul dan jisim molar kafein di PubChem",
+      "tags": ["carian PubChem", "formula molekul kafein", "jisim molar", "CID 2519", "pangkalan data kimia", "nota kimia"],
+      "cues": [
+        "Berapakah jisim molekul kafein? Buka rekodnya di PubChem.",
+        "Pilih “Ringkaskan sebatian ini” dan padankan nombor rekod.",
+        "WebBrain memaparkan formula dan jisim molar 194.19 gram per mol.",
+        "Semak kedua-duanya dengan rekod asal. Catat unit bersama angkanya."
+      ]
+    },
+    "738": {
+      "title": "Cara membaca tuntutan paten blok mainan tahun 1961",
+      "tags": ["cara membaca paten", "tuntutan paten", "blok mainan", "reka bentuk produk", "Google Patents", "US3005282A"],
+      "cues": [
+        "Bagaimana dua blok mainan ini bercantum? Buka paten tahun 1961.",
+        "Minta WebBrain ringkaskan paten. Cari tuntutan pertama.",
+        "Tuntutan itu menerangkan cara bonjolan diapit oleh tiub dan dinding sisi.",
+        "Lihat rajah kedua. Setiap kumpulan empat bonjolan mencengkam tiub di tengah."
+      ]
+    },
+    "739": {
+      "title": "Berapakah gaji jurutera perisian Vercel di San Francisco?",
+      "tags": ["gaji jurutera perisian", "jawatan kosong Vercel", "kerja di San Francisco", "kerja hibrid", "faedah pekerjaan", "Greenhouse"],
+      "cues": [
+        "Berapakah gaji jurutera perisian ini di San Francisco?",
+        "Minta WebBrain senaraikan julat gaji, syarat dan faedah.",
+        "Kerjanya secara hibrid, tiga hari seminggu di pejabat.",
+        "Iklan itu menyatakan gaji asas di San Francisco antara 196,000 hingga 294,000 dolar."
+      ]
+    },
+    "740": {
+      "title": "Cara menyemak caj perkhidmatan tahunan pangsapuri di Rightmove",
+      "tags": [
+        "caj perkhidmatan pangsapuri",
+        "iklan Rightmove",
+        "membeli rumah di UK",
+        "kos tahunan",
+        "service charge"
+      ],
+      "cues": [
+        "Selain harga belian, berapakah kos tahunan untuk pangsapuri ini?",
+        "Gunakan WebBrain untuk menyemak butiran iklan hartanah di Rightmove.",
+        "Caj perkhidmatan yang tertera di situ kira-kira 3,500 paun sterling.",
+        "Semak ungkapan dalam iklan asal. Jumlah itu anggaran caj untuk tempoh setahun."
+      ]
+    },
+    "741": {
+      "title": "Semak berita tentang gelang Neptun dengan kenyataan asal NASA",
+      "tags": [
+        "semakan fakta",
+        "gelang Neptun",
+        "berita astronomi",
+        "kenyataan NASA",
+        "teleskop James Webb",
+        "sumber berita asal"
+      ],
+      "cues": [
+        "Bilakah kali terakhir kita melihat gelang Neptun sejelas ini?",
+        "Minta WebBrain jejaki sumber asal laporan berita ini.",
+        "Buka kenyataan media NASA dan bandingkan tarikhnya dengan tarikh laporan.",
+        "Menurut NASA, sudah lebih 30 tahun. Ini menyokong laporan akhbar yang menyebut beberapa dekad."
+      ]
+    },
+    "742": {
+      "title": "Travelodge pulangkan bayaran sarapan dan Wi-Fi jika tempahan dibatalkan?",
+      "tags": ["pembatalan tempahan", "Travelodge", "bayaran balik", "sarapan prabayar", "Wi-Fi berbayar"],
+      "cues": [
+        "Travelodge menjanjikan bayaran balik penuh. Termasuk sarapan dan Wi-Fi?",
+        "Minta WebBrain cari klausa bayaran balik dalam syarat tempahan.",
+        "Batalkan sebelum tengah hari pada hari ketibaan untuk bayaran balik bilik dan sarapan prabayar.",
+        "Caj Wi-Fi tidak dikembalikan. Pengecualian ini tertera di bahagian perkhidmatan tambahan."
+      ],
+      "note": "Video yang disunting ini menunjukkan sesi WebBrain berpandu di laman web awam Travelodge. Model yang berjalan pada peranti memilih pautan syarat tempahan dan menjawab berdasarkan klausa yang ditemui."
+    }
+  }
+}

@@ -4,6 +4,35 @@
 
 ## What Leaves the Browser
 
+### Page actions and saved selections
+
+**Show on page**, section navigation, link previews, citation formatting and
+copying use local document data. Previewing a link does not request its target.
+Asking about a section, checking a claim or requesting a link summary starts
+a read-only Ask turn. These requests can send the selected context to the
+configured provider and access sources through the usual permission checks.
+
+Expanding **More paper actions** only reveals the available prompts. Choosing
+one starts a read-only Ask turn. The reading path and follow-up prompts ask the
+model to search public indexes such as OpenAlex using published titles or
+public identifiers. Paper recognition uses the tab URL locally.
+
+**Explain an area** uses the viewport screenshot path, including the user's
+redaction preference. The preview stays in the panel. Only the accepted
+crop is attached to the draft. Sending it uses the usual image attachment
+and conversation history rules.
+
+**Save selection** stores up to 100 passages of 8,000 characters each under
+`wbSavedSelections` in browser local storage. Records include the selection,
+title, timestamp, and a source URL and PDF page when available. Private
+windows cannot save or browse selections. Source links omit credentials,
+most query parameters and some private addresses. Selected text and titles
+can still contain sensitive information.
+
+**Compare** sends the chosen passages and their source details to the model
+in a selection-only Ask turn. The saved list is separate from chat history.
+Deleting an entry does not remove earlier chats or clipboard copies.
+
 ### LLM Provider Requests
 
 The user's message, the current page content (AX tree, screenshot, or extracted text), and the tool-call history are sent to the **configured LLM provider** on every turn.
@@ -110,20 +139,9 @@ requests.
 
 ### Decision models and completion verification
 
-Settings → Models → Decision has three decision-model modes. **Auto** (the
-default) sends nothing anywhere new: it uses D1 on the device once D1 is
-downloaded (with its explicit consent, in Settings → Models → Decision or from
-the Chrome install guide), for completion and scheduled checks only, whatever the
-conversation provider. While Compass is the conversation provider, Compass's
-managed Cloud decision route answers semantic decisions as before, and
-completion checks too until D1 is downloaded. With neither, no decision model
-is used. A downloaded chat or vision model never enables decisions.
-**Off** uses none, Compass's included.
-**On** selects OpenRouter, TypeSafe, a local/custom System One endpoint, D1 or
-the in-browser chat model; completion verification, watch checks, scheduled
-completion checks, classifications and browser decisions share that selection,
-each with its own switch (on unless turned off), while semantic decisions
-always use the selected provider.
+Settings → Models → Decision has three modes. **Auto** is the default. With Compass as the conversation provider, its managed endpoint handles browser decisions, classifications, semantic decisions and completion verification. Where a supported downloaded Compass VLD model or consented D1 is ready, the on-device model handles completion verification and scheduled checks. With a different conversation provider, Auto uses those local checks when available.
+
+**Off** disables decision models. **On** selects the configured provider. Completion verification, watch checks, scheduled completion checks, classifications and browser decisions each have a switch. Semantic decisions use the selected provider.
 Existing TypeSafe credentials, opted-in features and scheduler thresholds are
 retained: a profile saved before modes with System One enabled reads as On with
 its previous switches. With Compass active, On still uses Compass's managed
@@ -133,7 +151,7 @@ Each turn the user sends from the side panel also
 asks the configured decision model one `run_mode` question: the text of that
 message, the previous turn's mode and the user's earlier task in the
 conversation. The same request asks `plan_need` (whether an action turn needs
-a written plan) about the same data, so it sends nothing more. No page text,
+a written plan) and `research_intent` (whether it needs one or several sources). No page text,
 title, address or screenshot is included, and the
 question is asked only when a message is sent, never while it is typed. Without
 a decision model the turn starts in Ask; only when the active model asks to
@@ -234,7 +252,7 @@ Reset returns to Auto, deletes keys and resets those scheduler thresholds to 70%
 
 The scheduler sends bounded textual task and allowlisted tool observations to the
 selected endpoint, plus a bounded real previous observation for watches. Legacy
-TypeSafe uses `https://api.typesafe.ai/v1/systemone`, model `jev-1.13.0`. Scheduler
+TypeSafe uses `https://api.typesafe.ai/v1/systemone`, default model `jev-1.14.0` (with `jev-latest` and older `jev-1.13.0` also supported). Scheduler
 sidecar state excludes agent success summaries, full history, screenshots, audio,
 attachments, raw request bodies and credential fields. Text is redacted and wrapped
 as untrusted data. Actions invalidate earlier observations. Missing evidence skips
@@ -254,24 +272,91 @@ Strict Secret Mode disables judging; offline loopback decisions remain available
 ### WebBrain Compass improvement data
 
 Help Improve WebBrain is available under Settings → Advanced and is
-on by default. When it is on, WebBrain may retain eligible Compass prompts, model
+off by default in Chrome, Firefox and Murshid. Users can opt in during
+onboarding or in Settings. Updates preserve saved choices. Only the boolean
+value `true` enables sharing. Missing or invalid preferences keep it off.
+Sharing consent stays local to the profile. Restoring a settings backup,
+including one from a version that enabled sharing by default, cannot grant consent.
+
+When it is on, WebBrain may retain eligible Compass prompts, model
 responses, relevant page text, tool calls, browser-agent actions, feedback, and
 task outcome information for evaluation, development, improvement, fine-tuning,
 training, safety, and browser-automation research. Screenshots and uploaded
-images may be processed to answer the request, but image bytes, base64 media,
-and image URLs are excluded from WebBrain's improvement database. The extension
+images may be processed to answer the request. Ordinary Compass improvement
+records exclude image bytes, base64 media and image URLs. For eligible actions,
+the same Help Improve setting also covers masked images as described below. The extension
 sends the current preference, stable conversation id, and an allowlisted
 generation label with every WebBrain Compass model request. It never attaches
 those collection fields to local or bring-your-own providers.
+
+#### Masked screenshots for training
+
+In Chrome and Firefox, the existing **Help Improve WebBrain** preference
+covers paired, masked screenshots even when signed out of WebBrain Cloud. Upgrading
+does not write a new setting. The selected model can be Compass, Companion,
+OpenRouter, OpenAI or another provider. This does not enable text sharing for
+other providers. Masking can miss personal details.
+
+Only selected Act operations qualify. Vision reuses a model frame and the
+follow-up screen. A single DOM click, text entry, option selection or checkbox
+change can instead capture the active tab before and after the action. Several
+verified edits in one visible form can share a pair if every value still
+matches at the end. That comparison stays on the device. Mixed
+batches, ambiguous targets, ordinary browsing, private tabs, sensitive tasks
+and pages, private results, task memory and local Strict Secret Mode are
+excluded. Managed browsers keep Strict Secret Mode and require a platform
+run binding.
+
+Two isolated checks around each capture must agree on the document, viewport,
+controls and masks. The extension covers visible text, images and form field
+contents on a copy. For single-line headings, links and buttons, it can then
+draw a matching phrase from a fixed interface vocabulary over its own mask.
+This uses only a local index, a standard font and opaque colors. It never
+restores the page pixels. Unknown phrases and overlapping text stay covered. Adjacent lines can share
+mask padding without uncovering any of the original image.
+The server screens the result again and may mask additional text. Inaccessible
+frames, unsupported surfaces, scan errors and unsupported image encoders drop
+the sample. The original image stays on the normal vision path. The training request contains two masked WebP files, an opaque run and
+action ID, step number, a broad intent category, control roles and normalized
+bounds, proposed and executed targets and the observed outcome. The metadata
+excludes labels and vocabulary indices. URLs, typed values, prompts and raw
+tool results are excluded from this request.
+A dispatch alone has unknown outcome. Confirmed navigation tied to the click
+or a matching control state transition can establish click success. This does
+not verify task completion.
+
+Local Chrome and Firefox profiles send selected examples to
+`https://webbrain.cloud/api/improvement/extension-visual-actions` without
+checking a Cloud account or sending cookies, bearer tokens or model keys.
+For rate limits and withdrawal, the extension sends a pseudonymous hash
+derived from its existing device identifier, scoped to visual collection.
+This can link examples from the same profile across runs and login changes.
+The server validates each action and signs the request to Compass.
+Managed browsers use
+the platform session credential and `/v1/improvement/visual-actions`. The model
+provider never receives this upload or its authorization headers. The extension
+checks consent again before upload. Only masked copies
+enter the in-memory queue, limited to two waiting and one active. There is no
+image retry or persistent training outbox. Managed chat and terminal requests
+can carry the platform-issued run ID to distinguish authorized runs.
+
+Turning off Help Improve stops new sharing, drops pending samples and tries
+to abort an active transfer. The extension also requests revocation for up to
+16 recently submitted sessions remembered by the current background worker.
+Restarting the worker clears this list. Network failures, closed managed
+browsers and older sessions can prevent revocation. The switch cannot guarantee
+deletion of previously submitted samples.
+
+#### Compass terminal outcomes and preferences
 
 For WebBrain Compass only, an enabled Help Improve preference also allows the
 extension to retain one bounded terminal tool call/result and the final run
 status in a local durable outbox until the Compass improvement endpoint
 acknowledges it. Delivery is retried on a later Compass run after transient
 network/server failures. The outbox is not created for local or bring-your-own
-providers, and disabling Help Improve stops new terminal records; any older
-queued records are sent with the disabled preference so the server discards
-them and the client can remove them.
+providers. Disabling Help Improve stops new terminal records. When the
+extension checks the queue with sharing off, it discards pending records
+locally without uploading them.
 
 Current clients explicitly send `X-WebBrain-Help-Improve: 1` or `0`. Older
 WebBrain Compass clients that send neither the preference header nor a session id
@@ -914,24 +999,11 @@ data-flow patterns are otherwise the same, except:
 
 ### Experimental browser decisions and classifications
 
-The two additional decision switches are independent opt-ins. Existing enabled keys
-or scheduler settings do not enable them. Fast classification sends bounded
-request context; fast browser decisions send the task, up to 24 structured AX
-controls, observed options and bounded prepared field values. These may include
-ordinary personal text explicitly supplied for a form. Credential-related tasks
-and pages containing credential, payment, OTP or file controls are excluded from
-the fast path as a whole. Redaction remains best effort. Initial and automatic
-browser screenshots do not disable the AX-only path, but their pixels are never
-sent to the fast decision model. A current user attachment, explicit screenshot-tool result or unknown
-non-text input keeps that decision on the active chat provider. That provider also
-prepares free text and gives the final answer; the fast decision path receives neither screenshots nor
-full conversation history for browser decisions. Separate requests use the same
-selected model, cost accounting and untrusted-data boundaries, with a one-second
-deadline and zero retries. Unsupported operations and their target questions are
-omitted rather than sending a one-option placeholder Choice. A malformed model,
-usage or answer response stops further Jev requests for that run; exported traces
-show only its bounded reason code along with Jev decisions and usage, never the
-response or bounded request evidence.
+Fast classifications receive bounded task or source context. When research triage is enabled, the selected decision provider can receive short excerpts from retrieved sources to assess their relevance. The available switches and Auto defaults are described under “Decision models and completion verification” above.
+
+AX browser decisions send the task, observed controls and options, and bounded prepared field values. The rich AX path can include the page title, up to 64 controls, link origins and paths, and a page-text excerpt. Prepared values can contain ordinary personal text supplied for a form. Sensitive task patterns and AX snapshots flagged for sensitive controls take the existing fallback.
+
+In Vision Mode, eligible decisions send the current viewport screenshot with numbered visible controls, candidate descriptions, the task and recent actions to the configured image-capable decision provider. WebGPU processes these requests on-device. A remote provider receives the image. Screenshot redaction is best effort and visible personal information may remain in the image. A current user attachment or explicit screenshot-tool result stays with the active chat model. Fast decisions use bounded evidence, and exported decision traces contain outcome and usage metadata.
 
 ### CAPTCHA provider integration details
 

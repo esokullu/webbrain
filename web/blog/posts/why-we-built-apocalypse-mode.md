@@ -29,11 +29,18 @@ keywords:
   - local LLM
   - Emergency Box
   - WebBrain
+tags:
+  - Apocalypse Mode
+  - offline AI
+  - WebGPU
+  - Wikipedia offline
 author: Emre Sokullu
 authorUrl: https://emresokullu.com
 lede: >
   **The internet feels permanent until it isn't.** A disaster cuts power and fiber. A war isolates a region. A government blocks access. A storm floods a data center. A cable breaks, a provider fails, or an ordinary family simply loses the connection it depended on. The unexpected does not schedule an appointment—and useful knowledge should not disappear with the signal.
 ---
+
+For a printable family plan, a 72-hour kit checklist and a walkthrough with screenshots, see our [household guide to doomsday preparedness](/blog/doomsday-preparedness-guide).
 
 ## The network is powerful, not guaranteed
 

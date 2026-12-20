@@ -23,6 +23,9 @@ keywords:
   - tool calling
   - browser agent benchmark
   - local AI
+tags:
+  - WebBrain Compass Tiny v2
+  - MiniCPM5-2B
 html: true
 lede: >
   **Meet WebBrain Compass Tiny v2**, our new small model for choosing WebBrain browser tools and their arguments. Built on MiniCPM5-2B, it shows a substantial routing improvement over its base. We expect to incorporate it into WebBrain soon, subject to runtime validation and release checks.
@@ -89,6 +92,6 @@ Compass Tiny v2 is one exact match behind Qwen3.8-27B and two tool-family matche
 
 The [BF16 research preview](https://huggingface.co/webbrain-one/webbrain-compass-tiny-v2) is private on Hugging Face. ONNX compatibility work is underway; integration is planned, not shipped. Runtime checks and training-data licensing clearance remain prerequisites.
 
-Results combine our [earlier comparison](/blog/compact-tool-routing-models-compared), the author's separate MiniCPM5 base run, and Compass Tiny v2's [merged BF16 run and saved results](https://github.com/esokullu/webbrain/blob/main/test/llm/analysis/webbrain-compass-v2-bf16-20260910.md). Backends and precision differ; this is not a controlled speed comparison. Browser actions were not executed. Compass Tiny v2 retained one malformed-XML response and missed our earlier adapter-relative loose-match target (41 versus 43), so it remains experimental.
+Results combine our [earlier comparison](/blog/compact-tool-routing-models-compared), the author's separate MiniCPM5 base run, and Compass Tiny v2's [merged BF16 run and saved results](https://github.com/webbrain-one/webbrain/blob/main/test/llm/analysis/webbrain-compass-v2-bf16-20260910.md). Backends and precision differ; this is not a controlled speed comparison. Browser actions were not executed. Compass Tiny v2 retained one malformed-XML response and missed our earlier adapter-relative loose-match target (41 versus 43), so it remains experimental.
 
 Tags: #WebBrain #CompassTinyV2 #MiniCPM5 #ToolCalling #LocalAI

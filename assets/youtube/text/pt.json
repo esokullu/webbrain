@@ -1,0 +1,107 @@
+{
+  "disclosure": "Nesta demonstração, usamos uma voz gerada por IA e encurtamos alguns tempos de espera.",
+  "videos": {
+    "733": {
+      "title": "Como rastrear um pacote Python do PyPI até o commit no GitHub",
+      "tags": ["Pacotes Python", "origem do pacote", "PyPI", "Requests 2.34.2", "commit do GitHub", "PyPI Trusted Publishing"],
+      "cues": [
+        "Qual commit deu origem à versão 2.34.2 do Requests?",
+        "No PyPI, selecione “Resumir esta biblioteca”.",
+        "O WebBrain encontrou o repositório e o commit usado nos dois arquivos da versão.",
+        "Compare o código com o do commit de publicação no PyPI. Os 40 caracteres são iguais."
+      ]
+    },
+    "734": {
+      "title": "Como criar flashcards de fotossíntese com um artigo da Wikipédia",
+      "tags": ["Criar flashcards", "Wikipédia", "revisão de biologia", "fotossíntese", "recordação ativa", "cartões de estudo"],
+      "cues": [
+        "Lembra da fotossíntese? O WebBrain transforma o artigo da Wikipédia em cartões.",
+        "Por que as plantas parecem verdes? Pense um pouco e revele a resposta.",
+        "A clorofila reflete a luz verde. Passe para o próximo cartão e tente outra pergunta.",
+        "Mude para a tabela para rever a frente e o verso de todos os cartões."
+      ],
+      "note": "Esta prévia mostra um conjunto de cartões de exemplo na interface de estudo do WebBrain."
+    },
+    "735": {
+      "title": "Brown v. Board of Education – Como conferir uma citação na decisão",
+      "tags": ["Brown v. Board of Education", "Suprema Corte dos EUA", "resumo de decisão judicial", "segregação escolar", "pesquisa jurídica", "Justia"],
+      "cues": [
+        "O que levou a Suprema Corte a decidir o caso Brown assim?",
+        "Use o WebBrain para identificar as partes e a decisão.",
+        "Na página 495, procure o trecho sobre segregação nas escolas.",
+        "Antes de citar esse trecho, leia o parágrafo inteiro na decisão original."
+      ]
+    },
+    "736": {
+      "title": "Como achar as vendas líquidas da Apple no relatório 10-K de 2024",
+      "tags": ["Relatório anual da Apple", "vendas líquidas", "ano fiscal de 2024", "SEC EDGAR", "formulário 10-K", "análise de demonstrações financeiras"],
+      "cues": [
+        "Quanto a Apple faturou em vendas líquidas no ano fiscal de 2024?",
+        "Resuma o relatório anual com o WebBrain e confirme o ano.",
+        "A página 29 traz os valores em milhões de dólares.",
+        "Confira o total. São pouco mais de 391 bilhões de dólares."
+      ]
+    },
+    "737": {
+      "title": "Como consultar a fórmula e a massa molecular da cafeína no PubChem",
+      "tags": ["Como usar o PubChem", "fórmula da cafeína", "massa molecular", "CID 2519", "estudo de química", "C8H10N4O2"],
+      "cues": [
+        "Qual é a massa molar da cafeína? Abra a ficha dela no PubChem.",
+        "Selecione “Resumir este composto” e confira se os números de registro coincidem.",
+        "O WebBrain mostra a fórmula e a massa molar de 194,19 gramas por mol.",
+        "Compare os dois dados com a ficha original. Anote o número junto com a unidade."
+      ]
+    },
+    "738": {
+      "title": "Como ler uma reivindicação de patente com blocos de montar",
+      "tags": ["Reivindicações de patente", "blocos de montar", "Google Patents", "desenho industrial", "desenhos de patente", "US3005282A"],
+      "cues": [
+        "Como esses blocos se encaixam? Abra a patente de 1961.",
+        "Peça um resumo ao WebBrain. Procure a explicação da primeira reivindicação.",
+        "Ela descreve como um pino fica preso entre um tubo e uma parede lateral.",
+        "Veja a figura 2. Cada grupo de quatro pinos segura um tubo no centro."
+      ]
+    },
+    "739": {
+      "title": "Quanto a Vercel paga em São Francisco na área de engenharia de software?",
+      "tags": ["Salário-base", "vaga na Vercel", "São Francisco", "engenharia de software", "trabalho híbrido", "Greenhouse"],
+      "cues": [
+        "Quanto paga esta vaga de engenharia de software em São Francisco?",
+        "Peça ao WebBrain a faixa salarial, os requisitos e os benefícios.",
+        "O trabalho é híbrido, com três dias por semana no escritório.",
+        "Para São Francisco, a vaga informa um salário-base anual de 196 mil a 294 mil dólares."
+      ]
+    },
+    "740": {
+      "title": "Como achar a taxa anual de condomínio em um anúncio da Rightmove",
+      "tags": ["Rightmove", "taxa de condomínio", "comprar apartamento na Inglaterra", "anúncio de imóvel", "despesas anuais", "service charge"],
+      "cues": [
+        "Além do preço do apartamento, quanto custa o condomínio por ano?",
+        "Confira o anúncio da Rightmove com o WebBrain.",
+        "A taxa fica em torno de 3.500 libras.",
+        "Veja como o anúncio descreve o valor. É uma estimativa para o ano inteiro."
+      ]
+    },
+    "741": {
+      "title": "Como checar uma notícia sobre os anéis de Netuno no site da NASA",
+      "tags": ["Checagem de fatos", "anéis de Netuno", "telescópio James Webb", "comunicado da NASA", "fonte primária", "The Guardian"],
+      "cues": [
+        "Há quanto tempo não víamos os anéis de Netuno tão nítidos?",
+        "Peça ao WebBrain para rastrear a origem da notícia.",
+        "Abra o comunicado da NASA e compare as datas.",
+        "Mais de 30 anos. Faz sentido o jornal ter falado em décadas."
+      ]
+    },
+    "742": {
+      "title": "A Travelodge reembolsa o café da manhã e o Wi-Fi se você cancelar?",
+      "tags": ["Reembolso de hotel", "Travelodge", "cancelamento de reserva", "café da manhã pré-pago", "Wi-Fi pago", "serviços extras"],
+      "cues": [
+        "O reembolso integral da Travelodge inclui o café da manhã e o Wi-Fi?",
+        "Peça ao WebBrain para localizar as cláusulas de reembolso nas condições da reserva.",
+        "Cancele antes do meio-dia da data de chegada para receber de volta o valor do quarto e do café da manhã pré-pago.",
+        "O Wi-Fi pago fica de fora. Essa exceção aparece na seção de serviços extras."
+      ],
+      "note": "Esta demonstração editada mostra uma sessão guiada do WebBrain no site público da Travelodge. Um modelo local selecionou o link para as condições e respondeu com base nas cláusulas consultadas."
+    }
+  }
+}
