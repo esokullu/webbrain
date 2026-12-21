@@ -161,6 +161,12 @@ this computer. Submitting a resulting prompt to a cloud model can send the
 - Windows and Linux x64/arm64: uses upstream CPU CLI builds (4–11 MB).
   Linux needs a compatible Ubuntu/glibc runtime.
 
+In Chrome and Firefox, the [dictation preview](../../docs/privacy-and-data-flow.md#microphone-dictation)
+usually updates every two to three seconds or when you pause. Updates may
+take longer on slower devices. The extension sends short WAV clips to
+Companion for previews and the full recording when you stop. Only the
+final transcript goes into your draft.
+
 The loopback-only API requires `X-WebBrain-Client: extension`. Check
 `GET /v1/audio/status` for `ready` and `model`. An extension origin can
 `POST /v1/audio/transcriptions` with multipart `file` (canonical mono PCM16

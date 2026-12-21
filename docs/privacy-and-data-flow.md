@@ -30,7 +30,13 @@ Companion → Models → Offline dictation. This choice always uses the local
 service even if a custom transcription URL is saved. Only the configured
 loopback port is used, default 8327. If Companion or Whisper is unavailable
 recording does not start. The microphone audio stays on this computer.
-Sending the finished text to a chat provider is a separate action.
+
+As you speak, the Chrome and Firefox extensions send short WAV clips of
+recent audio to Companion on this computer. The preview usually updates
+every two to three seconds or when you pause. Slower devices may update
+less often. When you stop, Companion transcribes the full recording locally.
+The preview can change, and only the final transcript enters your draft.
+Sending that text to a chat provider is a separate action.
 
 Cloud dictation opens a single-use ticket and streams 100 ms PCM frames over
 WSS through Compass to OpenAI while you speak. The service meters forwarded
