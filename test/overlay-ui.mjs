@@ -294,9 +294,20 @@ test('overlay-ui adapts to host page light/dark theme, isolates Shadow DOM, and 
     await mic();
     await consentAction('.wb-dictation-action.is-primary');
     assert.equal(await consentPage.evaluate(() => window.__webbrainOverlayUi.getStage()), 'idle');
-    assert.deepEqual(await consentPage.evaluate(() => window.__wbSent.at(-1)), {
+    const [original, retry] = await consentPage.evaluate(() => window.__wbSent.filter(m => m.startDictation).slice(-2));
+    assert.equal(original.draftText, 'Keep my draft');
+    assert.ok(original.voiceDraft.id);
+    assert.deepEqual(retry, {
       type: 'WB_OVERLAY_OPEN_SIDEPANEL', handoff: false, startDictation: true, draftText: 'Keep my draft edited',
+      voiceDraft: { id: original.voiceDraft.id, revision: original.voiceDraft.revision + 1 },
     });
+    await consentPage.evaluate(() => {
+      for (const fn of window.__wbListeners) fn({ type: 'WB_OVERLAY_TOGGLE' }, {}, () => {});
+    });
+    await consentPage.keyboard.type('Keep my draft');
+    await mic();
+    await consentAction('.wb-dictation-action.is-primary');
+    assert.notEqual(await consentPage.evaluate(() => window.__wbSent.at(-1).voiceDraft.id), retry.voiceDraft.id);
     await consentPage.close();
 
     const filesPage = await createMockPage('<main>File reader</main>');
@@ -1342,7 +1353,7 @@ test('Chrome waits for an explicit side panel click and reviews each dictation h
   const bg = readFileSync(chromeBgPath, 'utf8');
   const panel = readFileSync(path.join(root, 'src/chrome/src/ui/sidepanel.js'), 'utf8');
   const states = new Map(), active = new Set([5]), messages = [];
-  let visible = false, rejectOpening = true, opens = 0;
+  let visible = false, rejectOpening = true, opens = 0, delayOpen = false, finishOpen;
   const listener = new Function('chrome', 'overlayStateByTab', 'activeOverlayTabs', 'sidePanelPresence', 'openSidePanelSynchronously', `
     let activeOverlayDictationTab, pendingOverlayDictationTab, overlayDictationSeq = 0;
     return function(msg, sender, sendResponse) {
@@ -1354,6 +1365,7 @@ test('Chrome waits for an explicit side panel click and reviews each dictation h
   }, states, active, { isVisibleInWindow: () => visible }, async () => {
     opens++;
     if (rejectOpening) throw Error('cannot open panel');
+    if (delayOpen) await new Promise(resolve => { finishOpen = resolve; });
   });
   const send = msg => new Promise(resolve => listener(msg, { tab: { id: 5, windowId: 7 }, frameId: 0 }, resolve));
   const request = { type: 'WB_OVERLAY_OPEN_SIDEPANEL', startDictation: true, draftText: 'from page' };
@@ -1411,4 +1423,50 @@ test('Chrome waits for an explicit side panel click and reviews each dictation h
   setup = false;
   assert.equal(apply(firstOpen), false);
   assert.equal(reviews, 2, 'finishing setup must not start a queued session');
+
+  const review = async (id, revision, draftText) => {
+    const response = await send({ ...request, voiceDraft: { id, revision }, draftText });
+    assert.equal(response.ok, true);
+    return messages.at(-1);
+  };
+  input.value = 'In panel';
+  const snapshot = await review('first-draft', 1, 'Keep my draft');
+  receive(snapshot);
+  assert.equal(input.value, 'In panel Keep my draft');
+  input.value += ' + panel note';
+  const retry = await review('first-draft', 2, 'Keep my draft edited');
+  assert.equal(apply(states.get(5).pendingSidepanelHandoff), true);
+  receive(retry);
+  receive(snapshot);
+  assert.equal(input.value, 'In panel Keep my draft edited + panel note');
+  assert.equal(reviews, 4, 'live, restore and stale deliveries each apply at most once');
+  receive(await review('first-draft', 3, 'Corrected draft'));
+  assert.equal(input.value, 'In panel Corrected draft + panel note');
+  input.value = 'I changed this in the panel';
+  receive(await review('first-draft', 4, 'Corrected again'));
+  assert.equal(input.value, 'I changed this in the panel Corrected again');
+  receive(await review('second-draft', 1, 'Corrected again today'));
+  assert.equal(input.value, 'I changed this in the panel Corrected again Corrected again today',
+    'a new overlay draft can repeat the same text');
+
+  input.value = 'Untouched';
+  const missed = await review('cold', 1, 'First');
+  receive(await review('cold', 2, 'Latest'));
+  receive(missed);
+  assert.equal(input.value, 'Untouched Latest', 'the latest transfer also works without an earlier snapshot');
+  receive(await review('cold', 3, ''));
+  assert.equal(input.value, 'Untouched', 'deleting the draft also removes its separator');
+
+  visible = false;
+  delayOpen = true;
+  const opening = review('racing', 1, 'Stale');
+  visible = true;
+  const latest = await review('racing', 2, 'Updated');
+  receive(latest);
+  states.get(5).pendingSidepanelHandoff = null; // A restore already took the latest revision.
+  finishOpen();
+  await opening;
+  assert.equal(messages.at(-1), latest);
+  assert.equal(states.get(5).pendingSidepanelHandoff, null, 'a late open must not requeue the original snapshot');
+  assert.equal(input.value, 'Untouched Updated');
 });

@@ -3364,12 +3364,25 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
       const draftText = !commandText && typeof msg.draftText === 'string'
         ? msg.draftText.slice(0, 12000)
         : '';
-      // The live message and a starting panel's restore can both arrive.
-      // Keep the consent request and draft under the same one-shot handoff ID.
+      // An edited retry can reach an already visible panel before the original
+      // open() resolves. Keep the latest draft for both live delivery and restore.
+      const voiceDraft = reviewDictation && msg.voiceDraft;
+      const revision = typeof voiceDraft?.id === 'string' && voiceDraft.id
+        && Number.isSafeInteger(voiceDraft.revision) && voiceDraft.revision > 0 ? voiceDraft.revision : 0;
+      const id = revision
+        ? `voice-${tabId}-${voiceDraft.id}`
+        : `ovh-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
+      if (revision) {
+        if (st.voiceDraft?.id === id && st.voiceDraft.revision >= revision) {
+          sendResponse({ ok: true });
+          return;
+        }
+        st.voiceDraft = { id, revision };
+      }
       const handoff = (commandText || draftText || reviewDictation)
         ? {
-          ...(reviewDictation ? { reviewDictationAt: Date.now() } : {}),
-          id: `ovh-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
+          ...(reviewDictation ? { reviewDictationAt: Date.now(), draftRevision: revision } : {}),
+          id,
           commandText,
           draftText,
           autoSubmit: commandText ? msg.autoSubmit === true : false,
