@@ -173,7 +173,7 @@ func (e editor) matches(other editor) bool {
 
 // Dictate is called only from the native shortcut worker. It does not create
 // a vision pilot, request screen access, contact a model or dispatch keys.
-func Dictate(ctx context.Context, text string) error {
+func Dictate(ctx context.Context, text string, target *DictationTarget) error {
 	if err := ctx.Err(); err != nil {
 		return err
 	}
@@ -195,13 +195,21 @@ func Dictate(ctx context.Context, text string) error {
 	}
 	ctx, cancel := context.WithTimeout(ctx, 20*time.Second)
 	defer cancel()
-	before, err := focusedEditor()
-	if err != nil {
-		return err
-	}
-	defer before.close()
-	if _, err := ask(ctx, before.review(text)); err != nil {
-		return err
+	var before editor
+	if target != nil {
+		if err := target.check(); err != nil {
+			return err
+		}
+		before = target.editor
+	} else {
+		before, err = focusedEditor()
+		if err != nil {
+			return err
+		}
+		defer before.close()
+		if _, err := ask(ctx, before.review(text)); err != nil {
+			return err
+		}
 	}
 	current, err := focusedEditor()
 	if err != nil {
@@ -213,6 +221,15 @@ func Dictate(ctx context.Context, text string) error {
 	}
 	if pid, bundle := front(); pid != before.pid || bundle != before.app.bundle || !trusted() || secureInput() {
 		return errChanged
+	}
+	// front() rechecks app files. Verify the insertion point again after it.
+	if pos, ok := selection(before.control); !ok || pos != before.state.selected || !singleSelection(before.control) {
+		return errChanged
+	}
+	if target != nil {
+		if err := target.check(); err != nil {
+			return err
+		}
 	}
 	if err := ctx.Err(); err != nil {
 		return err

@@ -340,10 +340,14 @@ registered during a command and can be unavailable if another app uses it.
 
 Place the cursor in a TextEdit document with no text selected. Hold
 **Control + Shift + Space** and say **Desktop, type meet at the north gate**
-or **Masaüstü, kuzey kapısında buluşalım yaz**. Check the app, document
-title and exact text, then choose **Insert** once. Choose **×** to cancel.
-Companion inserts a single line of up to 280 characters at the cursor.
-It never presses Return. A change of editor or cursor cancels the insertion.
+or **Masaüstü, kuzey kapısında buluşalım yaz**. Release the keys to insert
+the text at the cursor. Press Escape while speaking to cancel.
+
+TextEdit and Stickies accept direct dictation when the same editor and
+cursor are still active. Moving the cursor or selecting text stops the
+insertion. Other supported native editors show the app, document and text
+for review. Choose **Insert** or **×**. Companion inserts a single line of
+up to 280 characters. It never presses Return.
 
 This shortcut requires Accessibility permission and a supported native
 editor. It works with both command models off, takes no screenshots and
