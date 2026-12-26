@@ -20,6 +20,18 @@ foreach ($bad in @('', 'WB1:!!!!', 'WB1:/w==', 'WB1:YQ==extra', (New-TestFrame "
         (New-TestFrame ('a' + [char]0x2028)), (New-TestFrame ('a' + [char]0x202e)))) {
     if ($null -ne (& $decode $bad)) { throw 'Accepted an invalid draft' }
 }
+$idleNode = $ast.Find({
+    param($node)
+    $node -is [Management.Automation.Language.AssignmentStatementAst] -and $node.Left.Extent.Text -eq '$inputIdle'
+}, $true)
+$inputIdle = $idleNode.Right.Expression.ScriptBlock.GetScriptBlock()
+$queue = [Collections.Generic.Queue[string]]::new()
+if (-not (& $inputIdle $queue $false)) { throw 'Empty input rejected' }
+if (& $inputIdle $null $false) { throw 'Unknown input queue accepted' }
+if (& $inputIdle $queue $true) { throw 'Pending console input accepted' }
+$queue.Enqueue('Enter')
+if (& $inputIdle $queue $false) { throw 'Buffered PSReadLine Enter accepted' }
+if ($queue.Count -ne 1) { throw 'The check consumed a key' }
 $methods = $ast.FindAll({
     param($node)
     $node -is [Management.Automation.Language.InvokeMemberExpressionAst] -and

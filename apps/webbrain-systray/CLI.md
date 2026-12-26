@@ -54,7 +54,9 @@ the extracted Windows CLI folder.
 Tap **Ctrl + Shift + F9**, release the keys, then hold **Ctrl** within
 seven seconds and speak. Release to insert one line at the cursor. **Esc**
 cancels. Keep this tab in front and leave the keyboard idle while Whisper
-transcribes. The shortcut requires a terminal that shows title changes.
+transcribes. The shortcut requires a terminal that shows title changes
+and a PSReadLine version that exposes the pending input count. Pending
+input in either the console or the editor cancels insertion.
 
 Whisper runs locally. The shortcut inserts up to 500 printable characters
 without reading the command line or using the clipboard. Review all text,

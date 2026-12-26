@@ -15,6 +15,23 @@ if (Get-PSReadLineKeyHandler -Chord $chord -ErrorAction Stop) {
     throw "$chord already has a binding. WebBrain left it unchanged."
 }
 
+# PSReadLine can read a batch containing both the shortcut and Enter.
+# Those pending events are invisible to Console.KeyAvailable. There is no
+# public queue-count API. Inspect the count only, never enumerate or consume
+# keys. A version without a verifiable queue cannot enable this shortcut.
+$readerType = [Microsoft.PowerShell.PSConsoleReadLine]
+$singleton = $readerType.GetField('_singleton', 'NonPublic, Static')
+$reader = if ($null -ne $singleton) { $singleton.GetValue($null) }
+$queueField = $readerType.GetField('_queuedKeys', 'NonPublic, Instance')
+if ($null -eq $reader -or $null -eq $queueField -or
+    $queueField.GetValue($reader) -isnot [Collections.ICollection]) {
+    throw 'This version of PSReadLine cannot verify pending input.'
+}
+$inputIdle = {
+    param([object] $queue, [bool] $consolePending)
+    return ($queue -is [Collections.ICollection] -and $queue.Count -eq 0 -and -not $consolePending)
+}
+
 # The helper returns one bounded UTF-8 line in an ASCII envelope. Treat every
 # character as text, including dollar signs, quotes and shell operators.
 $decode = {
@@ -46,7 +63,7 @@ $runHelper = {
 
 $handler = {
     param($key, $arg)
-    if ([Console]::KeyAvailable) { return }
+    if (-not (& $inputIdle ($queueField.GetValue($reader)) ([Console]::KeyAvailable))) { return }
     $id = [Guid]::NewGuid().ToString('N')
     $previous = [Console]::Title
     $title = "WebBrain: hold Ctrl to dictate, release to insert, Esc cancels - $id"
@@ -55,7 +72,8 @@ $handler = {
         $frame = & $runHelper $exe $id
         $text = & $decode $frame
         # A queued Enter must never apply to the new draft.
-        if ($text -and [Console]::Title -ceq $title -and -not [Console]::KeyAvailable) {
+        if ($text -and [Console]::Title -ceq $title -and
+            (& $inputIdle ($queueField.GetValue($reader)) ([Console]::KeyAvailable))) {
             [Microsoft.PowerShell.PSConsoleReadLine]::Insert($text)
         }
     } finally {
