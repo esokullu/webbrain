@@ -257,8 +257,8 @@ while busy. Older extensions can omit the header for independent requests.
 
 On Windows x64 or ARM64, install Whisper under **Local models → Offline
 dictation**. Choose **Enable until quit** there or **Enable dictation** in
-the tray. Put the cursor in a multiline editor such as Notepad without
-selecting text. Hold **Ctrl + left Alt + Space** and speak. Release to
+the tray. Put the cursor in a text field or editor such as Notepad
+without selecting text. Hold **Ctrl + left Alt + Space** and speak. Release to
 insert the transcript. **Esc** cancels recording or transcription. A small
 status label leaves the editor focused.
 
@@ -267,10 +267,10 @@ phrases like “open Notes”. There is no command interpretation, browser
 pairing, clipboard copy, automatic submission or upload. Check the result
 in the editor. Use the editor’s Undo command to revert an insertion.
 
-- Supported controls are standard Windows multiline Edit and RichEdit
-  controls. Custom editors, terminals, browsers, password fields and
-  read-only controls are excluded. Use the browser extension’s
-  **Ctrl + Shift + Space** shortcut on websites.
+- Supported controls are standard Windows Edit and RichEdit controls,
+  including single-line text fields. Custom editors, terminals, browsers,
+  password fields, dialog boxes and read-only controls are excluded.
+  Use the browser extension’s **Ctrl + Shift + Space** shortcut on websites.
 - Dictate a single line of up to 500 characters. Common secret patterns
   are blocked. Avoid dictating private credentials.
 - A changed window, selection or cursor stops insertion. Recordings are

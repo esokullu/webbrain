@@ -52,7 +52,7 @@ func TestNativeDictation(t *testing.T) {
 		runEditor(t, class)
 		return
 	}
-	for _, class := range []string{"Edit", "RICHEDIT50W"} {
+	for _, class := range []string{"SingleLine", "Edit", "RICHEDIT50W"} {
 		t.Run(class, func(t *testing.T) { testEditor(t, class) })
 	}
 }
@@ -206,7 +206,12 @@ func runEditor(t *testing.T, class string) {
 	}
 	root := window("Static", fixtureTitle, 0x10CF0000, 0)
 	password := window("Edit", "", wsChild|esPassword|0x10800000, root)
-	field := window(class, "A  B", wsChild|esMultiline|0x10800000, root)
+	style := uintptr(wsChild | esMultiline | 0x10800000)
+	if class == "SingleLine" {
+		class = "Edit"
+		style = wsChild | 0x10800080 // ES_AUTOHSCROLL
+	}
+	field := window(class, "A  B", style, root)
 	user32.NewProc("SetForegroundWindow").Call(root)
 	user32.NewProc("SetFocus").Call(field)
 	user32.NewProc("SendMessageW").Call(field, 0x00B1, 2, 2)

@@ -8,10 +8,10 @@ import (
 func TestEditorControls(t *testing.T) {
 	const style = wsChild | esMultiline
 	for _, class := range []string{"Edit", "RichEdit20W", "RICHEDIT50W", "RichEditD2DPT"} {
-		if !editable(class, style) {
+		if !editable(class, style) || !editable(class, wsChild) {
 			t.Errorf("ordinary %s refused", class)
 		}
-		for _, bad := range []uint32{esMultiline, wsChild, style | wsDisabled, style | esPassword, style | esNumber, style | esReadOnly} {
+		for _, bad := range []uint32{esMultiline, 0, wsChild | esPassword, wsChild | esReadOnly, wsChild | esNumber, style | wsDisabled, style | esPassword, style | esNumber, style | esReadOnly} {
 			if editable(class, bad) {
 				t.Errorf("%s allowed style %x", class, bad)
 			}
@@ -35,7 +35,7 @@ func TestOnlyOrdinaryEditorWindows(t *testing.T) {
 			t.Errorf("accepted %s", app)
 		}
 	}
-	for _, title := range []string{"", "Enter password", "API_KEY", "Sign in", "Debug Console", "Private Key", "Şifre"} {
+	for _, title := range []string{"", "Run", "ComboBox", "ComboBoxEx32", "#32770", "Enter password", "API_KEY", "Sign in", "Debug Console", "Private Key", "Şifre"} {
 		if ordinaryWindow("notes.exe", title) {
 			t.Errorf("accepted %s", title)
 		}
