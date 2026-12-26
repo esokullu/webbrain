@@ -485,6 +485,7 @@
     .voice-download { margin-top: auto; display: inline-flex; align-items: center; gap: 9px; padding: 11px 16px; background: var(--accent-hover); color: #fff; border-radius: 9px; font-weight: 650; }
     .voice-download img { border-radius: 50%; background: #fff; }
     .voice-setup details { border-block: 1px solid var(--border-strong); }
+    .voice-setup details + details { border-block-start: 0; }
     .voice-setup summary { padding-block: 20px; font-size: 20px; font-weight: 650; cursor: pointer; }
     .voice-setup details p { max-width: 74ch; }
     .voice-setup details p:last-child { margin-bottom: 28px; }
@@ -717,6 +718,11 @@
       <a class="voice-download" href="/companion/zh/#download"><img src="/companion/assets/img/logo-128.png" width="22" height="22" alt="">下载 Companion</a>
     </div>
   </div>
+  <details id="windows">
+    <summary>如何在 Windows 上使用听写？</summary>
+    <p>在 Chrome 中，请使用上方的快捷键。如果你的 Companion 支持 Windows 听写，请在“Offline dictation”中安装 Whisper 并启用快捷键。</p>
+    <p>在记事本（Notepad）等受支持的编辑器中，按住 Ctrl + 左 Alt + Space 说话。松开按键后，电脑会在本地将语音转换成文字并插入文档。按 Esc 取消。</p>
+  </details>
   <details>
     <summary>我的语音会发送到哪里？</summary>
     <p>默认情况下，Chrome 中的 WebBrain 会先征得你的同意，再通过 WebBrain Cloud 将音频发送给 OpenAI。如果希望音频留在电脑上，请在 Companion 中安装 Whisper，然后在扩展程序的“设置 → 语音”中选择 WebBrain Companion · Whisper。听写无需配对密钥。</p>

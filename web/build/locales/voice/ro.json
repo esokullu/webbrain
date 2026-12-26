@@ -18,6 +18,9 @@
   "macTitle": "Dă o comandă pe Mac",
   "mac": "În Companion, instalează Whisper din Local models → Offline dictation. Alege Enable voice commands din bara de meniu și permite accesul la microfon. Reactivează comenzile vocale de fiecare dată când repornești Companion.",
   "finder": "În Finder, ține apăsate tastele, spune „Open Notes”, apoi eliberează tastele. Pentru a edita documente, folosește macOS 14 sau o versiune ulterioară și acordă aplicației Companion permisiunea de accesibilitate. Dacă trebuie să vadă o fereastră, îți va cere și permisiunea de a înregistra ecranul.",
+  "windowsTitle": "Cum dictez în Windows?",
+  "windows": "În Chrome, folosește combinația de taste de mai sus. Dacă în Companion ai opțiunea de dictare în Windows, instalează Whisper și activează combinația de taste în secțiunea Offline dictation.",
+  "windowsKeys": "Într-un editor compatibil precum Notepad, ține apăsate tastele Ctrl + Alt din stânga + Space în timp ce vorbești. Eliberează tastele pentru a insera textul procesat local. Apasă Esc pentru a anula.",
   "privacy": "Unde ajunge vocea mea?",
   "audio": "În mod implicit, Chrome îți cere permisiunea înainte de a trimite înregistrarea audio către OpenAI prin WebBrain Cloud. Pentru ca înregistrarea să rămână pe computer, instalează Whisper în Companion și alege Setări → Vorbire → WebBrain Companion · Whisper în extensie. Pentru dictare nu ai nevoie de o cheie de asociere.",
   "models": "Companion transcrie comenzile vocale pe Mac și execută local comenzile simple, precum „Open Notes”. Cu setările implicite, textul altor solicitări poate fi trimis către WebBrain Compass. Tu alegi ce previzualizări ale ferestrelor partajezi cu modelul de analiză a imaginilor. Când trimiți o solicitare în Chrome, modelul ales poate primi atât solicitarea, cât și informații din pagină."

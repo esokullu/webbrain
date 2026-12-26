@@ -485,6 +485,7 @@
     .voice-download { margin-top: auto; display: inline-flex; align-items: center; gap: 9px; padding: 11px 16px; background: var(--accent-hover); color: #fff; border-radius: 9px; font-weight: 650; }
     .voice-download img { border-radius: 50%; background: #fff; }
     .voice-setup details { border-block: 1px solid var(--border-strong); }
+    .voice-setup details + details { border-block-start: 0; }
     .voice-setup summary { padding-block: 20px; font-size: 20px; font-weight: 650; cursor: pointer; }
     .voice-setup details p { max-width: 74ch; }
     .voice-setup details p:last-child { margin-bottom: 28px; }
@@ -717,6 +718,11 @@
       <a class="voice-download" href="/companion/#download"><img src="/companion/assets/img/logo-128.png" width="22" height="22" alt="">Λήψη Companion</a>
     </div>
   </div>
+  <details id="windows">
+    <summary>Πώς υπαγορεύω κείμενο στα Windows;</summary>
+    <p>Στο Chrome, χρησιμοποιήστε τη συντόμευση που φαίνεται παραπάνω. Αν το Companion υποστηρίζει υπαγόρευση στα Windows, εγκαταστήστε το Whisper και ενεργοποιήστε τη συντόμευση στην ενότητα Offline dictation.</p>
+    <p>Σε ένα υποστηριζόμενο πρόγραμμα επεξεργασίας κειμένου όπως το Notepad, κρατήστε πατημένα τα πλήκτρα Ctrl + αριστερό Alt + Space όσο μιλάτε. Αφήστε τα για να εισαχθεί το κείμενο τοπικά στον υπολογιστή σας. Πατήστε Esc για ακύρωση.</p>
+  </details>
   <details>
     <summary>Πού πηγαίνει η φωνή μου;</summary>
     <p>Από προεπιλογή, το Chrome ζητά άδεια πριν στείλει τον ήχο στην OpenAI μέσω του WebBrain Cloud. Για να παραμείνει ο ήχος στον υπολογιστή σας, εγκαταστήστε το Whisper στο Companion και επιλέξτε Ρυθμίσεις → Ομιλία → WebBrain Companion · Whisper στην επέκταση. Η υπαγόρευση δεν απαιτεί κλειδί ζευγοποίησης.</p>

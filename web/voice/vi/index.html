@@ -485,6 +485,7 @@
     .voice-download { margin-top: auto; display: inline-flex; align-items: center; gap: 9px; padding: 11px 16px; background: var(--accent-hover); color: #fff; border-radius: 9px; font-weight: 650; }
     .voice-download img { border-radius: 50%; background: #fff; }
     .voice-setup details { border-block: 1px solid var(--border-strong); }
+    .voice-setup details + details { border-block-start: 0; }
     .voice-setup summary { padding-block: 20px; font-size: 20px; font-weight: 650; cursor: pointer; }
     .voice-setup details p { max-width: 74ch; }
     .voice-setup details p:last-child { margin-bottom: 28px; }
@@ -717,6 +718,11 @@
       <a class="voice-download" href="/companion/vi/#download"><img src="/companion/assets/img/logo-128.png" width="22" height="22" alt="">Tải Companion</a>
     </div>
   </div>
+  <details id="windows">
+    <summary>Làm thế nào để nhập liệu bằng giọng nói trên Windows?</summary>
+    <p>Trong Chrome, hãy dùng phím tắt ở trên. Nếu Companion có tùy chọn nhập liệu bằng giọng nói trên Windows, hãy cài Whisper và bật phím tắt trong mục Offline dictation.</p>
+    <p>Trong trình soạn thảo được hỗ trợ như Notepad, nhấn giữ Ctrl + Alt trái + Space khi nói. Thả phím để chèn văn bản được xử lý ngay trên máy tính của bạn. Nhấn Esc để hủy.</p>
+  </details>
   <details>
     <summary>Giọng nói của tôi được gửi đi đâu?</summary>
     <p>Theo mặc định, WebBrain trong Chrome sẽ xin phép trước khi gửi âm thanh đến OpenAI qua WebBrain Cloud. Để giữ âm thanh trên máy tính, hãy cài Whisper trong Companion rồi chọn WebBrain Companion · Whisper ở mục Cài đặt → Giọng nói của tiện ích. Bạn không cần khóa ghép nối để nhập liệu bằng giọng nói.</p>

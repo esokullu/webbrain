@@ -485,6 +485,7 @@
     .voice-download { margin-top: auto; display: inline-flex; align-items: center; gap: 9px; padding: 11px 16px; background: var(--accent-hover); color: #fff; border-radius: 9px; font-weight: 650; }
     .voice-download img { border-radius: 50%; background: #fff; }
     .voice-setup details { border-block: 1px solid var(--border-strong); }
+    .voice-setup details + details { border-block-start: 0; }
     .voice-setup summary { padding-block: 20px; font-size: 20px; font-weight: 650; cursor: pointer; }
     .voice-setup details p { max-width: 74ch; }
     .voice-setup details p:last-child { margin-bottom: 28px; }
@@ -717,6 +718,11 @@
       <a class="voice-download" href="/companion/ja/#download"><img src="/companion/assets/img/logo-128.png" width="22" height="22" alt="">Companion をダウンロード</a>
     </div>
   </div>
+  <details id="windows">
+    <summary>Windows で音声入力するには？</summary>
+    <p>Chrome では上記のショートカットを使います。Companion で Windows の音声入力が利用できる場合は、「Offline dictation」で Whisper をインストールし、ショートカットを有効にしてください。</p>
+    <p>メモ帳（Notepad）などの対応エディタで、Ctrl + 左 Alt + Space を押したまま話します。キーを離すと、パソコン上で音声が文字に変換され、テキストが挿入されます。Esc でキャンセルできます。</p>
+  </details>
   <details>
     <summary>音声はどこに送られますか？</summary>
     <p>初期設定では、Chrome の WebBrain は、WebBrain Cloud 経由で音声を OpenAI に送る前に許可を求めます。音声をパソコンの外に送らずに使うには、Companion に Whisper をインストールし、拡張機能の「設定 → 音声」で「WebBrain Companion · Whisper」を選びます。音声入力にペアリングキーは不要です。</p>

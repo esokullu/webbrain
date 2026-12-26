@@ -18,6 +18,9 @@
   "macTitle": "Mac-a əmr verin",
   "mac": "Companion-da Local models → Offline dictation bölməsindən Whisper-i quraşdırın. Menyu sətrində Enable voice commands seçin və mikrofona girişə icazə verin. Companion hər dəfə yenidən başladıqda səsli əmrləri yenidən aktivləşdirin.",
   "finder": "Finder-də qısayol düymələrini basılı saxlayın, “Open Notes” deyin və buraxın. Sənədləri redaktə etmək üçün macOS 14 və ya daha yeni versiyadan istifadə edin və Companion-a Accessibility icazəsi verin. Pəncərəni görməli olsa, Screen Recording icazəsi də istəyəcək.",
+  "windowsTitle": "Windows-da səslə necə yaza bilərəm?",
+  "windows": "Chrome-da yuxarıda göstərilən qısayoldan istifadə edin. Companion-da Windows üçün səslə yazma seçimi varsa, Offline dictation bölməsindən Whisper-i quraşdırın və qısayolu aktivləşdirin.",
+  "windowsKeys": "Notepad kimi dəstəklənən redaktorda danışarkən Ctrl + sol Alt + Space düymələrini basılı saxlayın. Düymələri buraxanda mətn kompüterinizdə emal olunub sənədə əlavə edilir. Ləğv etmək üçün Esc düyməsini basın.",
   "privacy": "Səsim hara gedir?",
   "audio": "Standart ayarlarla Chrome-da WebBrain səsi WebBrain Cloud vasitəsilə OpenAI-a göndərməzdən əvvəl icazə istəyir. Səsi kompüterdə saxlamaq üçün Companion-da Whisper-i quraşdırın və genişləndirmədə Ayarlar → Nitq bölməsində WebBrain Companion · Whisper seçin. Diktə üçün qoşalaşdırma açarı lazım deyil.",
   "models": "Companion Mac əmrlərini cihazda mətnə çevirir. “Open Notes” kimi sadə əmrlər yerli olaraq icra olunur. Digər sorğuların mətni standart ayarlarla WebBrain Compass-a göndərilə bilər. Görüntü modeli ilə hansı pəncərənin önizləməsini paylaşacağınızı siz seçirsiniz. Chrome-da sorğunu göndərəndə seçdiyiniz modelə sorğu və səhifə məlumatları ötürülə bilər."

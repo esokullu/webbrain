@@ -485,6 +485,7 @@
     .voice-download { margin-top: auto; display: inline-flex; align-items: center; gap: 9px; padding: 11px 16px; background: var(--accent-hover); color: #fff; border-radius: 9px; font-weight: 650; }
     .voice-download img { border-radius: 50%; background: #fff; }
     .voice-setup details { border-block: 1px solid var(--border-strong); }
+    .voice-setup details + details { border-block-start: 0; }
     .voice-setup summary { padding-block: 20px; font-size: 20px; font-weight: 650; cursor: pointer; }
     .voice-setup details p { max-width: 74ch; }
     .voice-setup details p:last-child { margin-bottom: 28px; }
@@ -717,6 +718,11 @@
       <a class="voice-download" href="/companion/bn/#download"><img src="/companion/assets/img/logo-128.png" width="22" height="22" alt="">Companion ডাউনলোড করুন</a>
     </div>
   </div>
+  <details id="windows">
+    <summary>Windows-এ মুখে বলে কীভাবে লিখব?</summary>
+    <p>Chrome-এ উপরের শর্টকাটটি ব্যবহার করুন। Companion-এ Windows-এর জন্য ডিকটেশন অপশন থাকলে Offline dictation থেকে Whisper ইনস্টল করে শর্টকাটটি চালু করুন।</p>
+    <p>Notepad-এর মতো সমর্থিত এডিটরে কথা বলার সময় Ctrl + বাঁ দিকের Alt + Space চেপে রাখুন। কীগুলো ছেড়ে দিলে আপনার কম্পিউটারেই কথাগুলো লেখায় রূপান্তরিত হয়ে এডিটরে যোগ হবে। বাতিল করতে Esc চাপুন।</p>
+  </details>
   <details>
     <summary>আমার কণ্ঠস্বর কোথায় পাঠানো হয়?</summary>
     <p>Chrome-এ ডিফল্ট সেটিংস ব্যবহার করলে WebBrain প্রথমে আপনার অনুমতি চায়, তারপর WebBrain Cloud-এর মাধ্যমে OpenAI-এ অডিও পাঠায়। অডিও নিজের কম্পিউটারে রাখতে Companion-এ Whisper ইনস্টল করুন এবং এক্সটেনশনের সেটিংস → কথা থেকে WebBrain Companion · Whisper বেছে নিন। মুখে বলে লিখতে পেয়ারিং কী লাগে না।</p>

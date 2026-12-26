@@ -485,6 +485,7 @@
     .voice-download { margin-top: auto; display: inline-flex; align-items: center; gap: 9px; padding: 11px 16px; background: var(--accent-hover); color: #fff; border-radius: 9px; font-weight: 650; }
     .voice-download img { border-radius: 50%; background: #fff; }
     .voice-setup details { border-block: 1px solid var(--border-strong); }
+    .voice-setup details + details { border-block-start: 0; }
     .voice-setup summary { padding-block: 20px; font-size: 20px; font-weight: 650; cursor: pointer; }
     .voice-setup details p { max-width: 74ch; }
     .voice-setup details p:last-child { margin-bottom: 28px; }
@@ -717,6 +718,11 @@
       <a class="voice-download" href="/companion/ru/#download"><img src="/companion/assets/img/logo-128.png" width="22" height="22" alt="">Скачать Companion</a>
     </div>
   </div>
+  <details id="windows">
+    <summary>Как диктовать текст в Windows?</summary>
+    <p>В Chrome используйте сочетание клавиш, показанное выше. Если в Companion доступна диктовка для Windows, установите Whisper и включите сочетание клавиш в разделе Offline dictation.</p>
+    <p>В поддерживаемом редакторе, например в «Блокноте» (Notepad), удерживайте Ctrl + левый Alt + Space, пока говорите. Отпустите клавиши, чтобы вставить текст, распознанный на вашем компьютере. Для отмены нажмите Esc.</p>
+  </details>
   <details>
     <summary>Куда отправляется мой голос?</summary>
     <p>По умолчанию Chrome спрашивает разрешение перед отправкой аудиозаписи в OpenAI через WebBrain Cloud. Чтобы запись оставалась на компьютере, установите Whisper в Companion и выберите в расширении Настройки → Речь → WebBrain Companion · Whisper. Для диктовки ключ сопряжения не нужен.</p>

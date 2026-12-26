@@ -18,6 +18,9 @@
   "macTitle": "Beri arahan kepada Mac anda",
   "mac": "Dalam Companion, pasang Whisper di bawah Local models → Offline dictation. Pilih Enable voice commands daripada bar menu dan benarkan akses kepada mikrofon. Aktifkan semula pilihan ini setiap kali anda memulakan semula Companion.",
   "finder": "Dalam Finder, tahan kekunci pintasan, sebut “Open Notes” (buka Nota), kemudian lepaskan kekunci. Untuk menyunting dokumen, gunakan macOS 14 atau lebih baharu dan berikan kebenaran Kebolehcapaian kepada Companion. Jika perlu melihat tetingkap, Companion juga akan meminta kebenaran Rakaman Skrin.",
+  "windowsTitle": "Bagaimanakah cara untuk mengimlak teks dalam Windows?",
+  "windows": "Dalam Chrome, gunakan pintasan yang ditunjukkan di atas. Jika Companion menawarkan fungsi imlak untuk Windows, pasang Whisper dan aktifkan pintasan di bawah Offline dictation.",
+  "windowsKeys": "Dalam penyunting yang disokong seperti Notepad, tekan dan tahan Ctrl + Alt kiri + Space semasa bercakap. Lepaskan kekunci untuk menyisipkan teks yang diproses pada komputer anda. Tekan Esc untuk membatalkan.",
   "privacy": "Ke mana suara saya dihantar?",
   "audio": "Secara lalai, WebBrain dalam Chrome meminta kebenaran sebelum menghantar audio kepada OpenAI melalui WebBrain Cloud. Untuk memastikan audio kekal pada komputer anda, pasang Whisper dalam Companion dan pilih WebBrain Companion · Whisper di bawah Tetapan → Pertuturan dalam sambungan. Imlak tidak memerlukan kunci berpasangan.",
   "models": "Companion menukar arahan suara kepada teks pada Mac anda. Arahan mudah seperti “Open Notes” juga dijalankan pada Mac anda. Dengan tetapan lalai, teks permintaan lain mungkin dihantar kepada WebBrain Compass. Anda memilih pratonton tetingkap yang hendak dikongsi dengan model penglihatan. Apabila anda menghantar permintaan dalam Chrome, model pilihan anda boleh menerima arahan dan konteks halaman."

@@ -485,6 +485,7 @@
     .voice-download { margin-top: auto; display: inline-flex; align-items: center; gap: 9px; padding: 11px 16px; background: var(--accent-hover); color: #fff; border-radius: 9px; font-weight: 650; }
     .voice-download img { border-radius: 50%; background: #fff; }
     .voice-setup details { border-block: 1px solid var(--border-strong); }
+    .voice-setup details + details { border-block-start: 0; }
     .voice-setup summary { padding-block: 20px; font-size: 20px; font-weight: 650; cursor: pointer; }
     .voice-setup details p { max-width: 74ch; }
     .voice-setup details p:last-child { margin-bottom: 28px; }
@@ -717,6 +718,11 @@
       <a class="voice-download" href="/companion/th/#download"><img src="/companion/assets/img/logo-128.png" width="22" height="22" alt="">ดาวน์โหลด Companion</a>
     </div>
   </div>
+  <details id="windows">
+    <summary>จะพิมพ์ด้วยเสียงใน Windows ได้อย่างไร</summary>
+    <p>ใน Chrome ให้ใช้ปุ่มลัดที่แสดงด้านบน หาก Companion มีตัวเลือกพิมพ์ด้วยเสียงสำหรับ Windows ให้ติดตั้ง Whisper และเปิดใช้ปุ่มลัดในส่วน Offline dictation</p>
+    <p>ในโปรแกรมแก้ไขข้อความที่รองรับ เช่น Notepad ให้กด Ctrl + Alt ซ้าย + Space ค้างไว้ขณะพูด เมื่อปล่อยปุ่ม ระบบจะแปลงเสียงเป็นข้อความบนคอมพิวเตอร์ของคุณแล้วแทรกข้อความให้ กด Esc เพื่อยกเลิก</p>
+  </details>
   <details>
     <summary>เสียงของฉันถูกส่งไปที่ไหน</summary>
     <p>ตามค่าเริ่มต้น WebBrain ใน Chrome จะขออนุญาตก่อนส่งเสียงไปยัง OpenAI ผ่าน WebBrain Cloud หากต้องการเก็บเสียงไว้ในคอมพิวเตอร์ ให้ติดตั้ง Whisper ใน Companion แล้วเลือก WebBrain Companion · Whisper ในเมนูการตั้งค่า → เสียงพูดของส่วนขยาย การป้อนข้อความด้วยเสียงไม่ต้องใช้คีย์จับคู่</p>

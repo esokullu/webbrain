@@ -485,6 +485,7 @@
     .voice-download { margin-top: auto; display: inline-flex; align-items: center; gap: 9px; padding: 11px 16px; background: var(--accent-hover); color: #fff; border-radius: 9px; font-weight: 650; }
     .voice-download img { border-radius: 50%; background: #fff; }
     .voice-setup details { border-block: 1px solid var(--border-strong); }
+    .voice-setup details + details { border-block-start: 0; }
     .voice-setup summary { padding-block: 20px; font-size: 20px; font-weight: 650; cursor: pointer; }
     .voice-setup details p { max-width: 74ch; }
     .voice-setup details p:last-child { margin-bottom: 28px; }
@@ -717,6 +718,11 @@
       <a class="voice-download" href="/companion/#download"><img src="/companion/assets/img/logo-128.png" width="22" height="22" alt="">ჩამოტვირთეთ Companion</a>
     </div>
   </div>
+  <details id="windows">
+    <summary>როგორ ვუკარნახო ტექსტი Windows-ში?</summary>
+    <p>Chrome-ში გამოიყენეთ ზემოთ ნაჩვენები კლავიშთა კომბინაცია. თუ Companion-ს Windows-ში კარნახის ფუნქცია აქვს, სექციაში Offline dictation დააყენეთ Whisper და გაააქტიურეთ კლავიშთა კომბინაცია.</p>
+    <p>მხარდაჭერილ რედაქტორში, მაგალითად, Notepad-ში, საუბრისას გეჭიროთ Ctrl + მარცხენა Alt + Space. კლავიშების გაშვებისას ხმა თქვენს კომპიუტერზე დამუშავდება და ტექსტი რედაქტორში ჩაისმება. გასაუქმებლად დააჭირეთ Esc-ს.</p>
+  </details>
   <details>
     <summary>სად იგზავნება ჩემი ხმა?</summary>
     <p>ნაგულისხმევი პარამეტრებით Chrome ნებართვას გთხოვთ, სანამ აუდიოჩანაწერს WebBrain Cloud-ის მეშვეობით OpenAI-ს გაუგზავნის. ჩანაწერი თქვენს კომპიუტერში რომ დარჩეს, დააყენეთ Whisper Companion-ში და გაფართოებაში აირჩიეთ პარამეტრები → მეტყველება → WebBrain Companion · Whisper. კარნახისთვის დაწყვილების გასაღები საჭირო არ არის.</p>

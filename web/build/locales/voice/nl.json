@@ -18,6 +18,9 @@
   "macTitle": "Geef je Mac een opdracht",
   "mac": "Installeer in Companion Whisper via Local models → Offline dictation. Kies ‘Enable voice commands’ in de menubalk en geef toegang tot de microfoon. Schakel spraakopdrachten opnieuw in als je Companion opnieuw start.",
   "finder": "Houd in Finder de toetsen ingedrukt, zeg ‘Open Notes’ en laat de toetsen los. Om documenten te bewerken heb je macOS 14 of hoger nodig. Geef Companion toegang tot Toegankelijkheid. Als Companion een venster moet kunnen zien, vraagt het ook toestemming voor schermopname.",
+  "windowsTitle": "Hoe dicteer ik in Windows?",
+  "windows": "Gebruik in Chrome de sneltoets die hierboven staat. Als Companion dicteren in Windows ondersteunt, installeer je Whisper en schakel je de sneltoets in onder Offline dictation.",
+  "windowsKeys": "Houd in een ondersteunde teksteditor zoals Kladblok (Notepad) Ctrl + linker Alt + Space ingedrukt terwijl je praat. Laat de toetsen los om de tekst lokaal in te voegen. Met Esc annuleer je het dicteren.",
   "privacy": "Waar gaat mijn stem naartoe?",
   "audio": "In Chrome vraagt WebBrain standaard toestemming voordat het audio via WebBrain Cloud naar OpenAI stuurt. Wil je dat de audio op je computer blijft? Installeer dan Whisper in Companion en kies in de extensie onder Instellingen → Spraak voor WebBrain Companion · Whisper. Voor dicteren heb je geen koppelcode nodig.",
   "models": "Companion zet je opdrachten op je Mac om in tekst en voert eenvoudige opdrachten zoals ‘Open Notes’ lokaal uit. Met de standaardinstellingen kan de tekst van andere opdrachten naar WebBrain Compass gaan. Je kiest zelf welke venstervoorbeelden je met het beeldmodel deelt. Als je in Chrome een vraag verstuurt, kan het gekozen model je vraag en de context van de pagina ontvangen."

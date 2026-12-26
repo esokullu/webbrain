@@ -485,6 +485,7 @@
     .voice-download { margin-top: auto; display: inline-flex; align-items: center; gap: 9px; padding: 11px 16px; background: var(--accent-hover); color: #fff; border-radius: 9px; font-weight: 650; }
     .voice-download img { border-radius: 50%; background: #fff; }
     .voice-setup details { border-block: 1px solid var(--border-strong); }
+    .voice-setup details + details { border-block-start: 0; }
     .voice-setup summary { padding-block: 20px; font-size: 20px; font-weight: 650; cursor: pointer; }
     .voice-setup details p { max-width: 74ch; }
     .voice-setup details p:last-child { margin-bottom: 28px; }
@@ -717,6 +718,11 @@
       <a class="voice-download" href="/companion/#download"><img src="/companion/assets/img/logo-128.png" width="22" height="22" alt="">Descarcă Companion</a>
     </div>
   </div>
+  <details id="windows">
+    <summary>Cum dictez în Windows?</summary>
+    <p>În Chrome, folosește combinația de taste de mai sus. Dacă în Companion ai opțiunea de dictare în Windows, instalează Whisper și activează combinația de taste în secțiunea Offline dictation.</p>
+    <p>Într-un editor compatibil precum Notepad, ține apăsate tastele Ctrl + Alt din stânga + Space în timp ce vorbești. Eliberează tastele pentru a insera textul procesat local. Apasă Esc pentru a anula.</p>
+  </details>
   <details>
     <summary>Unde ajunge vocea mea?</summary>
     <p>În mod implicit, Chrome îți cere permisiunea înainte de a trimite înregistrarea audio către OpenAI prin WebBrain Cloud. Pentru ca înregistrarea să rămână pe computer, instalează Whisper în Companion și alege Setări → Vorbire → WebBrain Companion · Whisper în extensie. Pentru dictare nu ai nevoie de o cheie de asociere.</p>

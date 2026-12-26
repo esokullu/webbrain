@@ -485,6 +485,7 @@
     .voice-download { margin-top: auto; display: inline-flex; align-items: center; gap: 9px; padding: 11px 16px; background: var(--accent-hover); color: #fff; border-radius: 9px; font-weight: 650; }
     .voice-download img { border-radius: 50%; background: #fff; }
     .voice-setup details { border-block: 1px solid var(--border-strong); }
+    .voice-setup details + details { border-block-start: 0; }
     .voice-setup summary { padding-block: 20px; font-size: 20px; font-weight: 650; cursor: pointer; }
     .voice-setup details p { max-width: 74ch; }
     .voice-setup details p:last-child { margin-bottom: 28px; }
@@ -717,6 +718,11 @@
       <a class="voice-download" href="/companion/#download"><img src="/companion/assets/img/logo-128.png" width="22" height="22" alt="">Companion daxe</a>
     </div>
   </div>
+  <details id="windows">
+    <summary>Ez çawa dikarim di Windows de bi deng binivîsim?</summary>
+    <p>Di Chrome de kurteriya ku li jor hatiye nîşandan bi kar bîne. Ger Companion di Windows de nivîsandina bi deng pêşkêş dike, di beşa Offline dictation de Whisper saz bike û kurteriyê çalak bike.</p>
+    <p>Di edîtoreke piştgirîkirî wekî Notepad de, dema ku diaxivî, bişkokên Ctrl + Alt ya çepê + Space pêve bigire. Dema ku tu bişkokan berdidî, nivîs li ser kompîtura te tê amadekirin û tê zêdekirin. Ji bo betalkirinê li Esc bixe.</p>
+  </details>
   <details>
     <summary>Dengê min diçe ku derê?</summary>
     <p>Bi mîhengên standard, WebBrain di Chrome de berî ku deng bi rêya WebBrain Cloud bişîne OpenAI destûrê dixwaze. Ji bo ku deng li ser kompîtura te bimîne, di Companion de Whisper saz bike û di pêvekê de ji Mîheng → Axaftin, WebBrain Companion · Whisper hilbijêre. Ji bo dîktekirinê mifta cotkirinê ne pêwîst e.</p>

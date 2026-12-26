@@ -485,6 +485,7 @@
     .voice-download { margin-top: auto; display: inline-flex; align-items: center; gap: 9px; padding: 11px 16px; background: var(--accent-hover); color: #fff; border-radius: 9px; font-weight: 650; }
     .voice-download img { border-radius: 50%; background: #fff; }
     .voice-setup details { border-block: 1px solid var(--border-strong); }
+    .voice-setup details + details { border-block-start: 0; }
     .voice-setup summary { padding-block: 20px; font-size: 20px; font-weight: 650; cursor: pointer; }
     .voice-setup details p { max-width: 74ch; }
     .voice-setup details p:last-child { margin-bottom: 28px; }
@@ -717,6 +718,11 @@
       <a class="voice-download" href="/companion/tr/#download"><img src="/companion/assets/img/logo-128.png" width="22" height="22" alt="">Companion’ı indir</a>
     </div>
   </div>
+  <details id="windows">
+    <summary>Windows’ta nasıl dikte edebilirim?</summary>
+    <p>Chrome’da yukarıdaki kısayolu kullanın. Companion’da Windows diktesi seçeneğini görüyorsanız Çevrimdışı dikte bölümünden Whisper’ı yükleyip kısayolu etkinleştirin.</p>
+    <p>Not Defteri gibi desteklenen bir düzenleyicide Ctrl + sol Alt + Space tuşlarını basılı tutarak konuşun. Tuşları bırakınca Companion sesi bilgisayarınızda yazıya çevirir ve metni imlecin olduğu yere ekler. İptal etmek için Esc’ye basın.</p>
+  </details>
   <details>
     <summary>Sesim nereye gidiyor?</summary>
     <p>Varsayılan ayarda WebBrain, sesi Chrome’dan WebBrain Cloud üzerinden OpenAI’a göndermeden önce izninizi ister. Ses bilgisayarınızda kalsın istiyorsanız Companion’a Whisper’ı yükleyin. Eklentide Ayarlar → Konuşma bölümünden WebBrain Companion · Whisper’ı seçin. Dikte için eşleştirme anahtarı gerekmez.</p>

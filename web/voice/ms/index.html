@@ -485,6 +485,7 @@
     .voice-download { margin-top: auto; display: inline-flex; align-items: center; gap: 9px; padding: 11px 16px; background: var(--accent-hover); color: #fff; border-radius: 9px; font-weight: 650; }
     .voice-download img { border-radius: 50%; background: #fff; }
     .voice-setup details { border-block: 1px solid var(--border-strong); }
+    .voice-setup details + details { border-block-start: 0; }
     .voice-setup summary { padding-block: 20px; font-size: 20px; font-weight: 650; cursor: pointer; }
     .voice-setup details p { max-width: 74ch; }
     .voice-setup details p:last-child { margin-bottom: 28px; }
@@ -717,6 +718,11 @@
       <a class="voice-download" href="/companion/ms/#download"><img src="/companion/assets/img/logo-128.png" width="22" height="22" alt="">Muat turun Companion</a>
     </div>
   </div>
+  <details id="windows">
+    <summary>Bagaimanakah cara untuk mengimlak teks dalam Windows?</summary>
+    <p>Dalam Chrome, gunakan pintasan yang ditunjukkan di atas. Jika Companion menawarkan fungsi imlak untuk Windows, pasang Whisper dan aktifkan pintasan di bawah Offline dictation.</p>
+    <p>Dalam penyunting yang disokong seperti Notepad, tekan dan tahan Ctrl + Alt kiri + Space semasa bercakap. Lepaskan kekunci untuk menyisipkan teks yang diproses pada komputer anda. Tekan Esc untuk membatalkan.</p>
+  </details>
   <details>
     <summary>Ke mana suara saya dihantar?</summary>
     <p>Secara lalai, WebBrain dalam Chrome meminta kebenaran sebelum menghantar audio kepada OpenAI melalui WebBrain Cloud. Untuk memastikan audio kekal pada komputer anda, pasang Whisper dalam Companion dan pilih WebBrain Companion · Whisper di bawah Tetapan → Pertuturan dalam sambungan. Imlak tidak memerlukan kunci berpasangan.</p>

@@ -485,6 +485,7 @@
     .voice-download { margin-top: auto; display: inline-flex; align-items: center; gap: 9px; padding: 11px 16px; background: var(--accent-hover); color: #fff; border-radius: 9px; font-weight: 650; }
     .voice-download img { border-radius: 50%; background: #fff; }
     .voice-setup details { border-block: 1px solid var(--border-strong); }
+    .voice-setup details + details { border-block-start: 0; }
     .voice-setup summary { padding-block: 20px; font-size: 20px; font-weight: 650; cursor: pointer; }
     .voice-setup details p { max-width: 74ch; }
     .voice-setup details p:last-child { margin-bottom: 28px; }
@@ -717,6 +718,11 @@
       <a class="voice-download" href="/companion/tl/#download"><img src="/companion/assets/img/logo-128.png" width="22" height="22" alt="">I-download ang Companion</a>
     </div>
   </div>
+  <details id="windows">
+    <summary>Paano ako magdidikta sa Windows?</summary>
+    <p>Sa Chrome, gamitin ang shortcut sa itaas. Kung may opsyon ang Companion para sa pagdidikta sa Windows, i-install ang Whisper at i-on ang shortcut sa Offline dictation.</p>
+    <p>Sa editor na sinusuportahan gaya ng Notepad, pindutin nang matagal ang Ctrl + kaliwang Alt + Space habang nagsasalita. Bitawan ang mga key para maipasok ang tekstong naproseso sa computer mo mismo. Pindutin ang Esc para kanselahin.</p>
+  </details>
   <details>
     <summary>Saan ipinapadala ang boses ko?</summary>
     <p>Sa default na setting, hihingi muna ng pahintulot ang WebBrain sa Chrome bago ipadala ang audio sa OpenAI sa pamamagitan ng WebBrain Cloud. Para manatili ang audio sa computer mo, i-install ang Whisper sa Companion at piliin ang WebBrain Companion · Whisper sa Mga Setting → Pagsasalita ng extension. Hindi kailangan ng pairing key para magdikta.</p>

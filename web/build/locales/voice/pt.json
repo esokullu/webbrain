@@ -18,6 +18,9 @@
   "macTitle": "Dê um comando ao Mac",
   "mac": "No Companion, instale o Whisper em Local models → Offline dictation. Na barra de menus, escolha “Enable voice commands” e permita o acesso ao microfone. Reative os comandos de voz sempre que reiniciar o Companion.",
   "finder": "No Finder, mantenha as teclas do atalho pressionadas, diga “Open Notes” e solte as teclas. Para editar documentos, use o macOS 14 ou posterior e conceda ao Companion a permissão de Acessibilidade. Se precisar ver uma janela, ele também pedirá permissão para gravar a tela.",
+  "windowsTitle": "Como posso ditar no Windows?",
+  "windows": "No Chrome, use o atalho indicado acima. Se o Companion oferecer ditado no Windows, instale o Whisper e ative o atalho em Offline dictation.",
+  "windowsKeys": "Em um editor compatível, como o Bloco de Notas (Notepad), mantenha Ctrl + Alt esquerdo + Space pressionados enquanto fala. Solte as teclas para inserir o texto processado no seu computador. Pressione Esc para cancelar.",
   "privacy": "Para onde vai minha voz?",
   "audio": "Por padrão, o WebBrain no Chrome pede permissão antes de enviar o áudio à OpenAI pelo WebBrain Cloud. Para manter o áudio no computador, instale o Whisper no Companion e selecione WebBrain Companion · Whisper em Configurações → Fala na extensão. O ditado dispensa a chave de emparelhamento.",
   "models": "O Companion transcreve os comandos no Mac e executa os mais simples, como “Open Notes”, no próprio computador. Por padrão, ele pode enviar o texto de outras solicitações ao WebBrain Compass. Você escolhe quais prévias das janelas compartilhar com o modelo de visão. No Chrome, ao enviar uma pergunta, o modelo escolhido pode receber a pergunta e o contexto da página."

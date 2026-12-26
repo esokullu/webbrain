@@ -485,6 +485,7 @@
     .voice-download { margin-top: auto; display: inline-flex; align-items: center; gap: 9px; padding: 11px 16px; background: var(--accent-hover); color: #fff; border-radius: 9px; font-weight: 650; }
     .voice-download img { border-radius: 50%; background: #fff; }
     .voice-setup details { border-block: 1px solid var(--border-strong); }
+    .voice-setup details + details { border-block-start: 0; }
     .voice-setup summary { padding-block: 20px; font-size: 20px; font-weight: 650; cursor: pointer; }
     .voice-setup details p { max-width: 74ch; }
     .voice-setup details p:last-child { margin-bottom: 28px; }
@@ -717,6 +718,11 @@
       <a class="voice-download" href="/companion/fa/#download"><img src="/companion/assets/img/logo-128.png" width="22" height="22" alt="">دانلود Companion</a>
     </div>
   </div>
+  <details id="windows">
+    <summary>چطور در Windows با صدا تایپ کنم؟</summary>
+    <p>در Chrome از میان‌بر بالا استفاده کنید. اگر Companion قابلیت تایپ صوتی در Windows را دارد، در بخش Offline dictation مدل Whisper را نصب و میان‌بر را فعال کنید.</p>
+    <p>در ویرایشگری که پشتیبانی می‌شود، مثل Notepad، هنگام صحبت کلیدهای Ctrl + Alt + Space را نگه دارید و از کلید Alt سمت چپ استفاده کنید. با رها کردن کلیدها، متن روی دستگاه خودتان پردازش و درج می‌شود. برای لغو Esc را بزنید.</p>
+  </details>
   <details>
     <summary>صدای من به کجا می‌رود؟</summary>
     <p>در حالت پیش‌فرض، WebBrain در Chrome پیش از ارسال صدا از طریق WebBrain Cloud به OpenAI از شما اجازه می‌گیرد. برای اینکه صدا روی رایانه‌تان بماند، Whisper را در Companion نصب کنید و در افزونه از بخش تنظیمات ← گفتار، گزینهٔ WebBrain Companion · Whisper را انتخاب کنید. برای تایپ صوتی نیازی به کلید جفت‌سازی ندارید.</p>

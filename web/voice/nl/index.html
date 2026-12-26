@@ -485,6 +485,7 @@
     .voice-download { margin-top: auto; display: inline-flex; align-items: center; gap: 9px; padding: 11px 16px; background: var(--accent-hover); color: #fff; border-radius: 9px; font-weight: 650; }
     .voice-download img { border-radius: 50%; background: #fff; }
     .voice-setup details { border-block: 1px solid var(--border-strong); }
+    .voice-setup details + details { border-block-start: 0; }
     .voice-setup summary { padding-block: 20px; font-size: 20px; font-weight: 650; cursor: pointer; }
     .voice-setup details p { max-width: 74ch; }
     .voice-setup details p:last-child { margin-bottom: 28px; }
@@ -717,6 +718,11 @@
       <a class="voice-download" href="/companion/nl/#download"><img src="/companion/assets/img/logo-128.png" width="22" height="22" alt="">Companion downloaden</a>
     </div>
   </div>
+  <details id="windows">
+    <summary>Hoe dicteer ik in Windows?</summary>
+    <p>Gebruik in Chrome de sneltoets die hierboven staat. Als Companion dicteren in Windows ondersteunt, installeer je Whisper en schakel je de sneltoets in onder Offline dictation.</p>
+    <p>Houd in een ondersteunde teksteditor zoals Kladblok (Notepad) Ctrl + linker Alt + Space ingedrukt terwijl je praat. Laat de toetsen los om de tekst lokaal in te voegen. Met Esc annuleer je het dicteren.</p>
+  </details>
   <details>
     <summary>Waar gaat mijn stem naartoe?</summary>
     <p>In Chrome vraagt WebBrain standaard toestemming voordat het audio via WebBrain Cloud naar OpenAI stuurt. Wil je dat de audio op je computer blijft? Installeer dan Whisper in Companion en kies in de extensie onder Instellingen → Spraak voor WebBrain Companion · Whisper. Voor dicteren heb je geen koppelcode nodig.</p>

@@ -485,6 +485,7 @@
     .voice-download { margin-top: auto; display: inline-flex; align-items: center; gap: 9px; padding: 11px 16px; background: var(--accent-hover); color: #fff; border-radius: 9px; font-weight: 650; }
     .voice-download img { border-radius: 50%; background: #fff; }
     .voice-setup details { border-block: 1px solid var(--border-strong); }
+    .voice-setup details + details { border-block-start: 0; }
     .voice-setup summary { padding-block: 20px; font-size: 20px; font-weight: 650; cursor: pointer; }
     .voice-setup details p { max-width: 74ch; }
     .voice-setup details p:last-child { margin-bottom: 28px; }
@@ -717,6 +718,11 @@
       <a class="voice-download" href="/companion/ko/#download"><img src="/companion/assets/img/logo-128.png" width="22" height="22" alt="">Companion 다운로드</a>
     </div>
   </div>
+  <details id="windows">
+    <summary>Windows에서 받아쓰기를 하려면 어떻게 하나요?</summary>
+    <p>Chrome에서는 위에 나온 단축키를 사용하세요. Companion에서 Windows 받아쓰기를 지원하는 경우 Offline dictation에서 Whisper를 설치하고 단축키를 켜세요.</p>
+    <p>메모장(Notepad) 등 지원되는 편집기에서 Ctrl + 왼쪽 Alt + Space를 누른 채 말하세요. 키를 놓으면 컴퓨터에서 음성이 텍스트로 변환되어 입력됩니다. 취소하려면 Esc를 누르세요.</p>
+  </details>
   <details>
     <summary>내 음성은 어디로 전송되나요?</summary>
     <p>기본 설정에서는 Chrome의 WebBrain이 WebBrain Cloud를 통해 음성을 OpenAI에 전송하기 전에 동의를 구합니다. 음성을 컴퓨터 안에서만 처리하려면 Companion에 Whisper를 설치한 뒤 확장 프로그램의 설정 → 음성에서 WebBrain Companion · Whisper를 선택하세요. 받아쓰기에는 페어링 키가 필요 없습니다.</p>

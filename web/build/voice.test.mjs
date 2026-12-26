@@ -37,6 +37,10 @@ test('each locale has complete voice copy, discovery links and two captioned dem
     assert.ok(sitemap.includes(`<loc>${url}</loc>`), code);
     assert.doesNotMatch(html, /\{\{|<video[^>]*autoplay/);
     assert.equal(html.match(/<video /g)?.length, 2);
+    const windows = html.match(/<details id="windows">([\s\S]*?)<\/details>/)?.[1];
+    assert.ok(windows && windows.includes('Whisper'), code);
+    assert.match(windows, /Ctrl.*Alt.*Space/, code);
+    assert.ok(windows.includes('Esc'), code);
     for (const name of ['chrome', 'companion']) {
       assert.ok(html.includes(`aria-controls="${name}-video"`));
       assert.ok(html.includes(`<video id="${name}-video"`));

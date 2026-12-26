@@ -485,6 +485,7 @@
     .voice-download { margin-top: auto; display: inline-flex; align-items: center; gap: 9px; padding: 11px 16px; background: var(--accent-hover); color: #fff; border-radius: 9px; font-weight: 650; }
     .voice-download img { border-radius: 50%; background: #fff; }
     .voice-setup details { border-block: 1px solid var(--border-strong); }
+    .voice-setup details + details { border-block-start: 0; }
     .voice-setup summary { padding-block: 20px; font-size: 20px; font-weight: 650; cursor: pointer; }
     .voice-setup details p { max-width: 74ch; }
     .voice-setup details p:last-child { margin-bottom: 28px; }
@@ -717,6 +718,11 @@
       <a class="voice-download" href="/companion/he/#download"><img src="/companion/assets/img/logo-128.png" width="22" height="22" alt="">הורדת Companion</a>
     </div>
   </div>
+  <details id="windows">
+    <summary>איך מכתיבים טקסט ב־Windows?</summary>
+    <p>ב־Chrome השתמשו בקיצור המקשים שמופיע למעלה. אם ב־Companion יש אפשרות להכתבה ב־Windows, התקינו את Whisper והפעילו את קיצור המקשים תחת Offline dictation.</p>
+    <p>בעורך נתמך כמו Notepad, החזיקו את המקשים Ctrl + Alt + Space לחוצים בזמן הדיבור. השתמשו במקש Alt השמאלי. שחררו את המקשים כדי להוסיף את הטקסט בעיבוד מקומי במחשב שלכם. לחצו על Esc לביטול.</p>
+  </details>
   <details>
     <summary>לאן נשלחת ההקלטה שלי?</summary>
     <p>כברירת מחדל, WebBrain ב־Chrome מבקש אישור לפני שליחת ההקלטה ל־OpenAI דרך WebBrain Cloud. כדי להשאיר את ההקלטה במחשב, התקינו את Whisper ב־Companion ובחרו ב־WebBrain Companion · Whisper תחת הגדרות ← דיבור בתוסף. להכתבה אין צורך במפתח צימוד.</p>

@@ -485,6 +485,7 @@
     .voice-download { margin-top: auto; display: inline-flex; align-items: center; gap: 9px; padding: 11px 16px; background: var(--accent-hover); color: #fff; border-radius: 9px; font-weight: 650; }
     .voice-download img { border-radius: 50%; background: #fff; }
     .voice-setup details { border-block: 1px solid var(--border-strong); }
+    .voice-setup details + details { border-block-start: 0; }
     .voice-setup summary { padding-block: 20px; font-size: 20px; font-weight: 650; cursor: pointer; }
     .voice-setup details p { max-width: 74ch; }
     .voice-setup details p:last-child { margin-bottom: 28px; }
@@ -717,6 +718,11 @@
       <a class="voice-download" href="/companion/de/#download"><img src="/companion/assets/img/logo-128.png" width="22" height="22" alt="">Companion herunterladen</a>
     </div>
   </div>
+  <details id="windows">
+    <summary>Wie diktiere ich unter Windows?</summary>
+    <p>Verwenden Sie in Chrome die oben gezeigte Tastenkombination. Wenn Companion die Diktierfunktion für Windows anbietet, installieren Sie unter Offline dictation Whisper und aktivieren Sie dort die Tastenkombination.</p>
+    <p>Halten Sie in einem unterstützten Editor wie Notepad beim Sprechen Ctrl + linke Alt-Taste + Space gedrückt. Lassen Sie die Tasten los, um den Text lokal einzufügen. Mit Esc brechen Sie ab.</p>
+  </details>
   <details>
     <summary>Wohin gehen meine Sprachaufnahmen?</summary>
     <p>In Chrome bittet WebBrain standardmäßig um Erlaubnis, bevor es Audio über WebBrain Cloud an OpenAI sendet. Damit das Audio auf Ihrem Computer bleibt, installieren Sie Whisper in Companion und wählen Sie in der Erweiterung unter Einstellungen → Sprache die Option „WebBrain Companion · Whisper“. Zum Diktieren brauchen Sie keinen Kopplungsschlüssel.</p>

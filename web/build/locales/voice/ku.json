@@ -18,6 +18,9 @@
   "macTitle": "Fermanekê bide Mac-a xwe",
   "mac": "Di Companion de ji beşa Local models → Offline dictation, Whisper saz bike. Ji darikê menuyê Enable voice commands hilbijêre û destûra mîkrofonê bide. Her car ku tu Companion ji nû ve didî destpêkirin, fermanên bi deng ji nû ve çalak bike.",
   "finder": "Di Finder de bişkokên kurterê pêlêkirî bigire, bibêje “Open Notes” û berde. Ji bo sererastkirina belgeyan macOS 14 an guhertoyekî nûtir bi kar bîne û destûra Accessibility bide Companion. Heke pêdivî bi dîtina paceyê hebe, dê destûra Screen Recording jî bixwaze.",
+  "windowsTitle": "Ez çawa dikarim di Windows de bi deng binivîsim?",
+  "windows": "Di Chrome de kurteriya ku li jor hatiye nîşandan bi kar bîne. Ger Companion di Windows de nivîsandina bi deng pêşkêş dike, di beşa Offline dictation de Whisper saz bike û kurteriyê çalak bike.",
+  "windowsKeys": "Di edîtoreke piştgirîkirî wekî Notepad de, dema ku diaxivî, bişkokên Ctrl + Alt ya çepê + Space pêve bigire. Dema ku tu bişkokan berdidî, nivîs li ser kompîtura te tê amadekirin û tê zêdekirin. Ji bo betalkirinê li Esc bixe.",
   "privacy": "Dengê min diçe ku derê?",
   "audio": "Bi mîhengên standard, WebBrain di Chrome de berî ku deng bi rêya WebBrain Cloud bişîne OpenAI destûrê dixwaze. Ji bo ku deng li ser kompîtura te bimîne, di Companion de Whisper saz bike û di pêvekê de ji Mîheng → Axaftin, WebBrain Companion · Whisper hilbijêre. Ji bo dîktekirinê mifta cotkirinê ne pêwîst e.",
   "models": "Companion fermanan li ser Mac-a te vediguherîne nivîsê. Fermanên hêsan wek “Open Notes” li ser cîhazê tên bicihanîn. Bi mîhengên standard, nivîsa daxwazên din dikare ji WebBrain Compass re were şandin. Tu hilbijêrî ku tu pêşdîtina kîjan paceyê bi modela dîtinê re parve bikî. Dema ku tu di Chrome de daxwazê dişînî, modela ku te hilbijartiye dikare daxwaza te û naveroka têkildar a rûpelê bistîne."
