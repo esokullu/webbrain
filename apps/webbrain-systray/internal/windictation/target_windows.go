@@ -123,7 +123,7 @@ func (t *Target) Insert(ctx context.Context, text string) error {
 		return ErrText
 	}
 	n := uintptr(len(buf) - 1)
-	ctx, cancel := context.WithTimeout(ctx, 350*time.Millisecond)
+	ctx, cancel := context.WithTimeout(ctx, 1500*time.Millisecond)
 	defer cancel()
 	s, ok := inspect(ctx)
 	if err := ctx.Err(); err != nil {
@@ -137,10 +137,11 @@ func (t *Target) Insert(ctx context.Context, text string) error {
 	}
 
 	// EM_REPLACESEL at a collapsed selection is an undoable insertion at
-	// this control only. Never synthesize keystrokes or submit the document.
+	// this control only. Give the editor time to load fonts and render
+	// Unicode on first use. This is a single bounded call, never a retry.
 	var result uintptr
 	sent, _, _ := sendTimeout.Call(uintptr(s.field), emReplaceSel, 1, uintptr(unsafe.Pointer(&buf[0])),
-		sendFlags, 100, uintptr(unsafe.Pointer(&result)))
+		sendFlags, 1000, uintptr(unsafe.Pointer(&result)))
 	if sent == 0 {
 		return ErrUnconfirmed
 	}

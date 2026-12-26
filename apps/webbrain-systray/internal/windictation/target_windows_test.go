@@ -121,8 +121,12 @@ func testEditor(t *testing.T, class string) {
 	}
 	defer live.Close()
 	const sentence = "Kuzey kapısında buluşalım. 🌍"
+	began := time.Now()
 	if err := live.Insert(ctx, sentence); err != nil {
-		t.Fatal(err)
+		elapsed := time.Since(began)
+		pos, gotCaret := caret(ctx, field)
+		count, gotLength := query(ctx, field, wmGetTextLength)
+		t.Fatalf("fixture insert after %s: %v (caret %d valid %v, length %d valid %v)", elapsed, err, pos, gotCaret, count, gotLength)
 	}
 	if !errors.Is(live.Insert(ctx, "again"), ErrChanged) {
 		t.Fatal("reused target")
