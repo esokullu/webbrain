@@ -2395,6 +2395,8 @@
       ...(!commandText && draftText ? { draftText } : {}),
     };
     sendBg(payload).then((res) => {
+      // The panel received only the original snapshot. Leave later edits in place.
+      if (payload.startDictation && (draftInput !== activeDraftInput() || draftInput?.value !== draftText)) return;
       if (!res?.ok) {
         if (commandText && draftInput && !draftInput.value) draftInput.value = commandText;
         if (res?.manualRequired) showSidebarGestureHint();

@@ -3348,6 +3348,10 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
       sendResponse({ ok: false });
       return false;
     }
+    if (reviewDictation && typeof msg.draftText === 'string' && msg.draftText.length > 12000) {
+      sendResponse({ ok: false, error: 'Shorten the draft to 12,000 characters or fewer to review it in the side panel.' });
+      return false;
+    }
     const deliver = () => {
       let st = overlayStateByTab.get(tabId);
       if (!st) {

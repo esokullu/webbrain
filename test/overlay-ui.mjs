@@ -264,6 +264,7 @@ test('overlay-ui adapts to host page light/dark theme, isolates Shadow DOM, and 
         if (msg.type === 'WB_OVERLAY_DICTATION') return callback({ ok: true, needsSidePanelConsent: true });
         if (msg.type !== 'WB_OVERLAY_OPEN_SIDEPANEL') return original(msg, callback);
         window.__wbSent.push(msg);
+        if (window.delayOpen) { window.finishOpen = callback; return; }
         callback({ ok: !!window.panelOpened });
       };
       for (const fn of window.__wbListeners) fn({ type: 'WB_OVERLAY_TOGGLE' }, {}, () => {});
@@ -279,12 +280,22 @@ test('overlay-ui adapts to host page light/dark theme, isolates Shadow DOM, and 
     await consentAction('.wb-dictation-action.is-primary');
     assert.equal(await consentPage.evaluate(() => window.__webbrainOverlayUi.getBarInputValue()), 'Keep my draft');
     assert.equal(await consentPage.evaluate(() => window.__webbrainOverlayUi.getStage()), 'bar');
-    await consentPage.evaluate(() => { window.panelOpened = true; });
+    await consentPage.evaluate(() => { window.delayOpen = true; });
+    await mic();
+    await consentAction('.wb-dictation-action.is-primary');
+    await consentPage.keyboard.type(' edited');
+    await consentPage.evaluate(() => {
+      window.finishOpen({ ok: true });
+      window.delayOpen = false;
+      window.panelOpened = true;
+    });
+    assert.equal(await consentPage.evaluate(() => window.__webbrainOverlayUi.getBarInputValue()), 'Keep my draft edited');
+    assert.equal(await consentPage.evaluate(() => window.__webbrainOverlayUi.getStage()), 'bar');
     await mic();
     await consentAction('.wb-dictation-action.is-primary');
     assert.equal(await consentPage.evaluate(() => window.__webbrainOverlayUi.getStage()), 'idle');
     assert.deepEqual(await consentPage.evaluate(() => window.__wbSent.at(-1)), {
-      type: 'WB_OVERLAY_OPEN_SIDEPANEL', handoff: false, startDictation: true, draftText: 'Keep my draft',
+      type: 'WB_OVERLAY_OPEN_SIDEPANEL', handoff: false, startDictation: true, draftText: 'Keep my draft edited',
     });
     await consentPage.close();
 
@@ -1349,6 +1360,10 @@ test('Chrome waits for an explicit side panel click and reviews each dictation h
   for (visible of [true, false]) {
     assert.deepEqual(await send({ type: 'WB_OVERLAY_DICTATION' }), { ok: true, needsSidePanelConsent: true });
   }
+  const overLimit = await send({ ...request, draftText: 'x'.repeat(12001) });
+  assert.equal(overLimit.ok, false);
+  assert.match(overLimit.error, /12,000/);
+  assert.equal(opens, 0, 'an over-limit draft stays intact in the overlay');
   assert.equal((await send(request)).ok, false);
   assert.equal(states.size, 0);
   assert.equal(active.has(5), true);
@@ -1357,20 +1372,29 @@ test('Chrome waits for an explicit side panel click and reviews each dictation h
   const input = { value: 'In panel' };
   let reviews = 0;
   let setup = false;
-  const apply = new Function('inputEl', 'dictation', 'document', `
+  const start = panel.indexOf('const consumedOverlayHandoffIds');
+  const end = panel.indexOf('\n});', panel.indexOf('\nchrome.runtime.onMessage.addListener', start)) + 4;
+  const { apply, receive, render } = new Function('inputEl', 'dictation', 'document', `
     const currentTabId = 5, isBtwWindow = false, isTabChat = false;
+    let renderedTabId = 4, receive;
+    const chrome = { runtime: { onMessage: { addListener: fn => { receive = fn; } } } };
     const sameTabId = (a, b) => a === b, handleInput = () => {}, focusComposerFromHandoff = () => {};
-    ${panel.slice(panel.indexOf('const consumedOverlayHandoffIds'), panel.indexOf('\nchrome.runtime.onMessage.addListener', panel.indexOf('const consumedOverlayHandoffIds')))}
-    return applyOverlaySidePanelHandoff;
+    ${panel.slice(start, end)}
+    return { apply: applyOverlaySidePanelHandoff, receive, render: () => { renderedTabId = currentTabId; } };
   `)(input, { reviewConsent: () => { reviews++; } }, { hidden: false, querySelector: () => setup });
   rejectOpening = false;
   assert.equal((await send(request)).ok, true);
   const pending = states.get(5).pendingSidepanelHandoff;
   assert.equal(states.get(5).startDictationOnSidePanel, false);
   assert.equal(messages[0].action, 'overlay_handoff');
+  receive(messages[0]);
+  assert.equal(input.value, 'In panel', 'do not append to the previous tab during loadTabChat');
+  assert.equal(reviews, 0);
+  render();
+  input.value = 'Restored';
   assert.equal(apply(pending), true);
   assert.equal(apply(messages[0].handoff), false);
-  assert.equal(input.value, 'In panel from page');
+  assert.equal(input.value, 'Restored from page');
   assert.equal(reviews, 1);
   visible = true;
   await send({ ...request, draftText: '' });

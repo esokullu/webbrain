@@ -11521,6 +11521,9 @@ function applyOverlaySidePanelHandoff(handoff, tabId = currentTabId) {
 chrome.runtime.onMessage.addListener((msg) => {
   if (msg?.target !== 'sidepanel' || !['focus_composer', 'start_dictation', 'overlay_handoff'].includes(msg.action)) return;
   if (msg.tabId != null && !sameTabId(currentTabId, msg.tabId)) return;
+  // During a tab switch the composer still belongs to the previous tab.
+  // restoreActiveRunState takes the pending handoff after the new draft is in place.
+  if (msg.handoff?.reviewDictationAt && !sameTabId(renderedTabId, msg.tabId)) return;
   if (Array.isArray(msg.overlayTurns) && msg.overlayTurns.length) {
     hydrateOverlayTurnsIntoPanel(msg.overlayTurns);
   }
