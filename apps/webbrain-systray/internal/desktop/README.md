@@ -4,11 +4,13 @@ Use the Companion voice shortcut with the first window in front. For a direct de
 
 ## Insert dictated text
 
-In TextEdit, place the cursor without selecting text. Say “Desktop, type hello” or “Masaüstü, merhaba yaz”. Release the shortcut to insert one line (up to 280 characters). Press Escape during recording to cancel. The command never presses Return.
+In Notes, TextEdit or another native editor, place the cursor without selecting text. Say “Desktop, type hello” or “Masaüstü, merhaba yaz”. Release the shortcut to insert one line (up to 280 characters). Press Escape during recording to cancel. The command never presses Return.
 
-For the system copies of TextEdit and Stickies, Companion checks the focused editor and caret at key-down. A slow or failed check disables insertion for that gesture. Companion compares the target again after transcription and writes directly only within 10 seconds of key-up. Other supported editors still show the target and text for review. Choose **Insert** once or **×** to cancel. Approval expires after 20 seconds.
+Companion checks the focused control and caret at key-down. An installed app can support direct typing through a native, writable `AXTextField` or `AXTextArea` with a single visible caret. A slow or failed capture stops insertion for that gesture. The deadline for direct insertion is 10 seconds after key-up.
 
-Only the native shortcut can call `desktop.Dictate` from the original Whisper transcript. It requires Accessibility and a writable native text area. It rechecks the app, window, control, bounds, cursor, visible range and character count before setting `AXSelectedText` once. Protected targets, unsupported editors, selections and failed checks stop the command locally. There is no screenshot, command model request or fallback to vision.
+Notes can reuse its editor. Companion also pins the single selected row in the Notes list and checks it again before writing. A different note cancels insertion. In layouts without a verifiable note row, check the target and text, then choose **Insert** or **×**.
+
+Only the native shortcut can call `desktop.Dictate` from the original Whisper transcript. It requires Accessibility and rechecks the app, window, control, bounds, cursor, visible range and character count before setting `AXSelectedText` once. Protected targets, embedded web areas, selections and failed checks stop the command locally. There is no screenshot, command model request or fallback to vision.
 
 ## Work with a window
 
@@ -44,5 +46,7 @@ go test -race ./internal/desktop
 The tests use synthetic JPEGs and a loopback test server. The macOS binding check loads the system frameworks and checks a synthetic callback and frame geometry. It never opens a window, captures the screen or dispatches input.
 
 To check local dictation, open a new TextEdit document. Say “Desktop, type hello”. Press Escape while speaking and check that the document stays empty. Repeat and release the keys. Verify a single insertion without a confirmation dialog or newline. Repeat with text selected, with the cursor moved during speech and with the window moved during transcription. Verify that none of these attempts change the document or start a vision task.
+
+Repeat in a writable single-line field and the Notes list view. Change notes while dictating between two notes with the same title, length and caret offset. Check that neither note changes. Verify that password fields receive no text.
 
 For a vision smoke test in an isolated session, use a new TextEdit document and a vision-capable model. Say “Desktop, add a greeting to this document”. First cancel the preview. Repeat and decline the insertion. Repeat, move the window before approving, and check that the operation aborts. Finally approve insertion and verify the new text, then stop and confirm the next capture is not shared. In Calculator, try two button presses and stop after one. From a terminal window, check that the picker appears before any capture. Choose a blank document. Switch to a second document in the same app and then to Calculator. Decline the new preview each time and check that it stays local.

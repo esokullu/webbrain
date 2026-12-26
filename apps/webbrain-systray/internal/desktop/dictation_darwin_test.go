@@ -85,6 +85,9 @@ func TestDictationReviewBoundToEditor(t *testing.T) {
 		"selected":    func(e *editor) { e.state.selected[1]++ },
 		"scrolled":    func(e *editor) { e.state.visible[0]++ },
 		"edited":      func(e *editor) { e.state.length++ },
+		"role":        func(e *editor) { e.state.role = "AXTextField" },
+		"identifier":  func(e *editor) { e.state.identifier = "recipient" },
+		"placeholder": func(e *editor) { e.state.placeholder = "Subject" },
 	} {
 		after := before
 		change(&after)
@@ -94,22 +97,60 @@ func TestDictationReviewBoundToEditor(t *testing.T) {
 	}
 }
 
-func TestDirectDictationRequiresSystemDocumentEditor(t *testing.T) {
-	for _, tc := range []struct {
-		bundle, path string
-		want         bool
-	}{
-		{"com.apple.TextEdit", "/System/Applications/TextEdit.app", true},
-		{"com.apple.Stickies", "/System/Applications/Stickies.app", true},
-		{"com.apple.TextEdit", "/Applications/TextEdit.app", false},
-		{"com.apple.TextEdit", "/System/Applications/Stickies.app", false},
-		{"com.apple.Terminal", "/System/Applications/TextEdit.app", false},
-		{"com.apple.Notes", "/System/Applications/Notes.app", false},
-		{"com.apple.iChat", "/System/Applications/Messages.app", false},
-		{"", "", false},
-	} {
-		if got := directEditor(tc.bundle, tc.path); got != tc.want {
-			t.Errorf("%q at %q: got direct=%t", tc.bundle, tc.path, got)
+func TestDirectDictationRequiresNativeTextControl(t *testing.T) {
+	for _, role := range []string{"AXTextField", "AXTextArea"} {
+		if !textEditorRole(role) {
+			t.Errorf("rejected %q", role)
+		}
+	}
+	for _, role := range []string{"AXSecureTextField", "AXStaticText", "AXButton", "AXWebArea", "AXComboBox", ""} {
+		if textEditorRole(role) {
+			t.Errorf("accepted %q", role)
+		}
+	}
+	for _, bundle := range []string{"com.apple.TextEdit", "com.apple.Stickies", "com.apple.Notes", "org.example.WritingApp", "com.apple.iChat"} {
+		e := editor{app: application{bundle: bundle, path: "/Applications/Example.app"}, state: editorState{role: "AXTextField"}}
+		target := &DictationTarget{editor: e}
+		target.EndRecording()
+		if err := target.check(); err != nil || e.needsReview() {
+			t.Errorf("unexpected app restriction for %q: %v", bundle, err)
+		}
+	}
+	for _, bundle := range []string{"com.apple.Terminal", "com.apple.keychainaccess", "com.apple.systempreferences", ""} {
+		target := &DictationTarget{editor: editor{app: application{bundle: bundle, path: "/Applications/Example.app"}}}
+		target.EndRecording()
+		if !errors.Is(target.check(), errUnsafe) {
+			t.Errorf("accepted protected app %q", bundle)
+		}
+	}
+}
+
+func TestDictationPinsNoteEvenIfTheEditorIsReused(t *testing.T) {
+	runtime.LockOSThread()
+	defer runtime.UnlockOSThread()
+	if err := setupPanels(); err != nil {
+		t.Fatal(err)
+	}
+	pool := cls("NSAutoreleasePool").Send(sel("new"))
+	defer pool.Send(sel("drain"))
+	info, err := os.Stat(".")
+	if err != nil {
+		t.Fatal(err)
+	}
+	e := editor{app: application{bundle: "com.apple.Notes", path: "/System/Applications/Notes.app", dir: info, plist: info, executable: info},
+		pid: 42, window: ns("Notes"), control: ns("editor"), state: editorState{role: "AXTextArea", length: 4, selected: [2]int64{4, 0}}}
+	if !e.needsReview() {
+		t.Fatal("automatic insertion without a note identity")
+	}
+	e.note = noteSelection{table: ns("notes"), row: ns("one")}
+	if e.needsReview() || !e.matches(e) {
+		t.Fatal("rejected same note")
+	}
+	for _, other := range []noteSelection{{}, {table: ns("notes"), row: ns("two")}, {table: ns("other"), row: ns("one")}} {
+		changed := e
+		changed.note = other
+		if e.matches(changed) {
+			t.Error("followed the editor across notes")
 		}
 	}
 }

@@ -17,31 +17,22 @@ type DictationTarget struct {
 	expires time.Time
 }
 
-// Use the operating system's document editors only. A bundle identifier
-// alone is insufficient. Other native text areas can be message composers.
-func directEditor(bundle, path string) bool {
-	switch bundle {
-	case "com.apple.TextEdit":
-		return path == "/System/Applications/TextEdit.app"
-	case "com.apple.Stickies":
-		return path == "/System/Applications/Stickies.app"
-	}
-	return false
-}
-
-// PinDictationTarget runs on the AppKit hotkey callback before recording.
-// Unrelated apps do not incur AX inspection. Do not let a slow editor hold
-// up microphone startup or make a late snapshot eligible for insertion.
+// Check the editor's capabilities, not a list of app names. runningInfo
+// verifies its installed bundle and executable on the capture worker.
+// Keep AX off the hotkey thread and never accept a late snapshot.
 func PinDictationTarget(ctx context.Context) *DictationTarget {
-	if ctx.Err() != nil || setupPanels() != nil || !trusted() || secureInput() {
+	if setupPanels() != nil || !trusted() {
 		return nil
+	}
+	if ctx.Err() != nil || secureInput() {
+		return &DictationTarget{err: errUnsafe}
 	}
 	app := cls("NSWorkspace").Send(sel("sharedWorkspace")).Send(sel("frontmostApplication"))
 	bundle := str(app.Send(sel("bundleIdentifier")))
 	path := str(app.Send(sel("bundleURL")).Send(sel("path")))
 	pid := objc.Send[int32](app, sel("processIdentifier"))
-	if pid <= 0 || !directEditor(bundle, path) {
-		return nil
+	if pid <= 0 || !permitted(bundle) || !applicationPath(path) {
+		return &DictationTarget{err: errUnsafe}
 	}
 	return pinEditor(ctx, 45*time.Millisecond, func() (editor, error) {
 		panel, err := newVoiceReview()
@@ -105,7 +96,7 @@ func (t *DictationTarget) check() error {
 	if t.err != nil {
 		return t.err
 	}
-	if !directEditor(t.editor.app.bundle, t.editor.app.path) {
+	if !permitted(t.editor.app.bundle) || !applicationPath(t.editor.app.path) {
 		return errUnsafe
 	}
 	if !time.Now().Before(t.expires) {
