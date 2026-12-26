@@ -250,6 +250,44 @@ test('overlay-ui adapts to host page light/dark theme, isolates Shadow DOM, and 
     assert.deepEqual(transferred, { stage: 'idle', drafts: ['Draft', 'Draft edited'], micRequests: 1 });
     await gesturePage.close();
 
+    const consentPage = await createMockPage('<main>First dictation</main>');
+    await consentPage.evaluate(() => {
+      const attach = Element.prototype.attachShadow;
+      Element.prototype.attachShadow = function (options) {
+        const root = attach.call(this, options);
+        if (this.id === 'webbrain-overlay-host') window.consentRoot = root;
+        return root;
+      };
+      const runtime = window.chrome.runtime;
+      const original = runtime.sendMessage;
+      runtime.sendMessage = (msg, callback) => {
+        if (msg.type === 'WB_OVERLAY_DICTATION') return callback({ ok: true, needsSidePanelConsent: true });
+        if (msg.type !== 'WB_OVERLAY_OPEN_SIDEPANEL') return original(msg, callback);
+        window.__wbSent.push(msg);
+        callback({ ok: !!window.panelOpened });
+      };
+      for (const fn of window.__wbListeners) fn({ type: 'WB_OVERLAY_TOGGLE' }, {}, () => {});
+    });
+    await consentPage.keyboard.type('Keep');
+    const mic = () => consentPage.evaluate(() => window.__webbrainOverlayUi.clickMic());
+    const consentAction = selector => consentPage.evaluate(sel => window.consentRoot.querySelector(sel).click(), selector);
+    await mic();
+    await consentAction('.wb-dictation-action:not(.is-primary)');
+    await consentPage.keyboard.type(' my draft');
+    assert.equal(await consentPage.evaluate(() => window.__wbSent.some(m => m.startDictation)), false);
+    await mic();
+    await consentAction('.wb-dictation-action.is-primary');
+    assert.equal(await consentPage.evaluate(() => window.__webbrainOverlayUi.getBarInputValue()), 'Keep my draft');
+    assert.equal(await consentPage.evaluate(() => window.__webbrainOverlayUi.getStage()), 'bar');
+    await consentPage.evaluate(() => { window.panelOpened = true; });
+    await mic();
+    await consentAction('.wb-dictation-action.is-primary');
+    assert.equal(await consentPage.evaluate(() => window.__webbrainOverlayUi.getStage()), 'idle');
+    assert.deepEqual(await consentPage.evaluate(() => window.__wbSent.at(-1)), {
+      type: 'WB_OVERLAY_OPEN_SIDEPANEL', handoff: false, startDictation: true, draftText: 'Keep my draft',
+    });
+    await consentPage.close();
+
     const filesPage = await createMockPage('<main>File reader</main>');
     await filesPage.evaluate(() => {
       const attach = Element.prototype.attachShadow;
@@ -1287,4 +1325,66 @@ test('background offscreen dictation scopes stop/cancel to owning tab and notifi
   assert.equal(stopOwnerB.ok, true);
   assert.equal(stopOwnerB.state, 'processing');
   assert.ok(offscreenCalls.some((c) => c.action === 'stop' && c.tabId === 202));
+});
+
+test('Chrome waits for an explicit side panel click and reviews each dictation handoff once', async () => {
+  const bg = readFileSync(chromeBgPath, 'utf8');
+  const panel = readFileSync(path.join(root, 'src/chrome/src/ui/sidepanel.js'), 'utf8');
+  const states = new Map(), active = new Set([5]), messages = [];
+  let visible = false, rejectOpening = true, opens = 0;
+  const listener = new Function('chrome', 'overlayStateByTab', 'activeOverlayTabs', 'sidePanelPresence', 'openSidePanelSynchronously', `
+    let activeOverlayDictationTab, pendingOverlayDictationTab, overlayDictationSeq = 0;
+    return function(msg, sender, sendResponse) {
+      ${bg.slice(bg.indexOf("if (msg.type === 'WB_OVERLAY_DICTATION')"), bg.indexOf("if (msg.type === 'WB_OVERLAY_CREATE_SHARE')"))}
+    };
+  `)({
+    storage: { local: { get: async () => ({}) } },
+    runtime: { sendMessage: async m => messages.push(m) },
+  }, states, active, { isVisibleInWindow: () => visible }, async () => {
+    opens++;
+    if (rejectOpening) throw Error('cannot open panel');
+  });
+  const send = msg => new Promise(resolve => listener(msg, { tab: { id: 5, windowId: 7 }, frameId: 0 }, resolve));
+  const request = { type: 'WB_OVERLAY_OPEN_SIDEPANEL', startDictation: true, draftText: 'from page' };
+  for (visible of [true, false]) {
+    assert.deepEqual(await send({ type: 'WB_OVERLAY_DICTATION' }), { ok: true, needsSidePanelConsent: true });
+  }
+  assert.equal((await send(request)).ok, false);
+  assert.equal(states.size, 0);
+  assert.equal(active.has(5), true);
+  assert.equal(messages.length, 0);
+
+  const input = { value: 'In panel' };
+  let reviews = 0;
+  let setup = false;
+  const apply = new Function('inputEl', 'dictation', 'document', `
+    const currentTabId = 5, isBtwWindow = false, isTabChat = false;
+    const sameTabId = (a, b) => a === b, handleInput = () => {}, focusComposerFromHandoff = () => {};
+    ${panel.slice(panel.indexOf('const consumedOverlayHandoffIds'), panel.indexOf('\nchrome.runtime.onMessage.addListener', panel.indexOf('const consumedOverlayHandoffIds')))}
+    return applyOverlaySidePanelHandoff;
+  `)(input, { reviewConsent: () => { reviews++; } }, { hidden: false, querySelector: () => setup });
+  rejectOpening = false;
+  assert.equal((await send(request)).ok, true);
+  const pending = states.get(5).pendingSidepanelHandoff;
+  assert.equal(states.get(5).startDictationOnSidePanel, false);
+  assert.equal(messages[0].action, 'overlay_handoff');
+  assert.equal(apply(pending), true);
+  assert.equal(apply(messages[0].handoff), false);
+  assert.equal(input.value, 'In panel from page');
+  assert.equal(reviews, 1);
+  visible = true;
+  await send({ ...request, draftText: '' });
+  assert.equal(opens, 2, 'an open panel should not be reopened');
+  assert.equal(apply(messages[1].handoff), true);
+  assert.equal(apply(states.get(5).pendingSidepanelHandoff), false);
+  assert.equal(reviews, 2);
+  assert.equal(apply({ id: 'late', reviewDictationAt: Date.now() - 60000 }), true);
+  assert.equal(reviews, 2, 'restoring an old draft should not prompt');
+  setup = true;
+  const firstOpen = { id: 'first', reviewDictationAt: Date.now(), draftText: 'before setup' };
+  assert.equal(apply(firstOpen), true);
+  assert.match(input.value, /before setup$/);
+  setup = false;
+  assert.equal(apply(firstOpen), false);
+  assert.equal(reviews, 2, 'finishing setup must not start a queued session');
 });

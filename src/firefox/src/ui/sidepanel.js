@@ -6431,9 +6431,9 @@ async function applyActiveRunState(numericTabId, state, { shouldContinue = () =>
   } else if (state?.focusComposer === true) {
     focusComposerFromHandoff();
   }
-  if (state?.startDictation === true) {
+  if (state?.startDictation === true && canStartPanelDictation(numericTabId)) {
     setTimeout(() => {
-      if (document.visibilityState !== 'hidden') dictation?.toggle?.();
+      if (canStartPanelDictation(numericTabId)) dictation?.toggle?.();
     }, 160);
   }
   if (runUi?.requestId) {
@@ -11005,8 +11005,16 @@ function focusComposerFromHandoff() {
 
 const consumedOverlayHandoffIds = new Set();
 
+// The setup screens cover Stop. Keep the draft and require a fresh mic click
+// after setup rather than starting a recording behind either screen.
+function canStartPanelDictation(tabId) {
+  return sameTabId(currentTabId, tabId) && !document.hidden
+    && !document.querySelector('#pin-coachmark:not(.hidden), #onboarding:not(.hidden)');
+}
+
 function applyOverlaySidePanelHandoff(handoff, tabId = currentTabId) {
   if (!handoff || typeof handoff !== 'object' || !inputEl) return false;
+  if (handoff.reviewDictationAt && (isBtwWindow || isTabChat || document.hidden)) return false;
   const handoffId = String(handoff.id || '');
   if (handoffId && consumedOverlayHandoffIds.has(handoffId)) return false;
   if (handoffId) {
@@ -11020,6 +11028,19 @@ function applyOverlaySidePanelHandoff(handoff, tabId = currentTabId) {
 
   const commandText = typeof handoff.commandText === 'string' ? handoff.commandText.trim() : '';
   const draftText = typeof handoff.draftText === 'string' ? handoff.draftText : '';
+
+  if (handoff.reviewDictationAt) {
+    if (draftText) {
+      inputEl.value += (inputEl.value && !/\s$/.test(inputEl.value) ? ' ' : '') + draftText;
+      handleInput();
+    }
+    focusComposerFromHandoff();
+    // Keep a delayed draft, but never reopen a consent dialog on a later visit.
+    if (canStartPanelDictation(tabId) && Date.now() - handoff.reviewDictationAt < 10000) {
+      dictation?.reviewConsent();
+    }
+    return true;
+  }
 
   if (commandText && handoff.autoSubmit === true) {
     resetComposerHistoryNavigation(currentTabId);
@@ -11086,8 +11107,10 @@ browser.runtime.onMessage.addListener((msg) => {
     return;
   }
   focusComposerFromHandoff();
-  if (msg.action === 'start_dictation' && document.visibilityState !== 'hidden') {
-    setTimeout(() => { dictation?.toggle?.(); }, 120);
+  if (msg.action === 'start_dictation' && canStartPanelDictation(msg.tabId)) {
+    setTimeout(() => {
+      if (canStartPanelDictation(msg.tabId)) dictation?.toggle?.();
+    }, 120);
   }
 });
 

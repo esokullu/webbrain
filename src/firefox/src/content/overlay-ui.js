@@ -2390,6 +2390,7 @@
     const payload = {
       type: 'WB_OVERLAY_OPEN_SIDEPANEL',
       handoff: !!req,
+      ...(options.startDictation === true ? { startDictation: true } : {}),
       ...(commandText ? { commandText, autoSubmit } : {}),
       ...(!commandText && draftText ? { draftText } : {}),
     };
@@ -2399,6 +2400,7 @@
         if (res?.manualRequired) showSidebarGestureHint();
         else if (activeDraftInput()) {
           showDictationBar({ mode: 'error', text: res?.error || 'Could not open the side panel.', autoHideMs: 5200 });
+          focusNoScroll(activeDraftInput());
         }
         return;
       }
@@ -2859,17 +2861,23 @@
       setMicActiveVisual(false);
       showDictationBar({
         mode: 'processing',
-        text: 'One-time audio consent is needed in Side Panel.',
+        text: 'Voice input needs your consent.',
         buttons: [
           {
-            label: 'Allow in Side Panel ↗',
+            label: 'Review in side panel ↗',
             primary: true,
             onClick: () => {
               hideDictationBar();
-              sendBg({ type: 'WB_OVERLAY_OPEN_SIDEPANEL', startDictation: true }).then(() => setStage('idle'));
+              handOffToSidePanel({ startDictation: true });
             },
           },
-          { label: 'Dismiss', onClick: () => hideDictationBar() },
+          {
+            label: 'Dismiss',
+            onClick: () => {
+              hideDictationBar();
+              focusNoScroll(activeDraftInput());
+            },
+          },
         ],
       });
       return;

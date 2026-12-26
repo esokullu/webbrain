@@ -3144,8 +3144,9 @@ function openSidePanelSynchronously(tab) {
     path: 'src/ui/sidepanel.html',
     enabled: true,
   });
-  chrome.sidePanel.open({ tabId: tab.id });
+  const opening = chrome.sidePanel.open({ tabId: tab.id });
   ensureWebBrainGroup(tab).catch(() => {});
+  return opening;
 }
 
 async function toggleInPageOverlay(tab) {
@@ -3284,17 +3285,7 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
       // Cloud/remote transcription requires prior one-time audio consent in Side Panel.
       if (!isCompanion && stored.dictationPermission !== expectedTargetUrl) {
         if (pendingOverlayDictationTab === tabId) pendingOverlayDictationTab = null;
-        let st = overlayStateByTab.get(tabId);
-        if (!st) {
-          st = { turns: [] };
-          overlayStateByTab.set(tabId, st);
-        }
-        st.handedOffToSidePanel = true;
-        st.openOverlay = false;
-        st.focusComposerOnSidePanel = true;
-        st.startDictationOnSidePanel = true;
-        activeOverlayTabs.delete(tabId);
-        chrome.runtime.sendMessage({ target: 'sidepanel', action: 'start_dictation', tabId }).catch(() => {});
+        // Dismissing the overlay must not leave a mic request for the next panel open.
         sendResponse({ ok: true, needsSidePanelConsent: true });
         return;
       }
@@ -3352,21 +3343,28 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
   }
   if (msg.type === 'WB_OVERLAY_OPEN_SIDEPANEL') {
     const tabId = sender?.tab?.id;
-    if (tabId) {
-      openSidePanelSynchronously(sender.tab);
+    const reviewDictation = msg.startDictation === true;
+    if (!tabId || (reviewDictation && sender.frameId !== 0)) {
+      sendResponse({ ok: false });
+      return false;
+    }
+    const deliver = () => {
       let st = overlayStateByTab.get(tabId);
       if (!st) {
         st = { turns: [] };
         overlayStateByTab.set(tabId, st);
       }
-      const commandText = typeof msg.commandText === 'string'
+      const commandText = !reviewDictation && typeof msg.commandText === 'string'
         ? msg.commandText.trim().slice(0, 12000)
         : '';
       const draftText = !commandText && typeof msg.draftText === 'string'
         ? msg.draftText.slice(0, 12000)
         : '';
-      const handoff = (commandText || draftText)
+      // The live message and a starting panel's restore can both arrive.
+      // Keep the consent request and draft under the same one-shot handoff ID.
+      const handoff = (commandText || draftText || reviewDictation)
         ? {
+          ...(reviewDictation ? { reviewDictationAt: Date.now() } : {}),
           id: `ovh-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
           commandText,
           draftText,
@@ -3376,7 +3374,7 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
       st.handedOffToSidePanel = true;
       st.openOverlay = false;
       st.focusComposerOnSidePanel = true;
-      if (msg.startDictation === true) st.startDictationOnSidePanel = true;
+      if (reviewDictation) st.startDictationOnSidePanel = false;
       if (handoff) st.pendingSidepanelHandoff = handoff;
       activeOverlayTabs.delete(tabId);
       const overlayTurns = Array.isArray(st.turns)
@@ -3389,15 +3387,24 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
         : [];
       chrome.runtime.sendMessage({
         target: 'sidepanel',
-        action: msg.startDictation === true
-          ? 'start_dictation'
-          : (handoff ? 'overlay_handoff' : 'focus_composer'),
+        action: handoff ? 'overlay_handoff' : 'focus_composer',
         tabId,
         ...(handoff ? { handoff } : {}),
         overlayTurns,
       }).catch(() => {});
+      sendResponse({ ok: true });
+    };
+    if (reviewDictation) {
+      // Chrome needs the user gesture synchronously. Reopening a visible panel
+      // can tear down its existing composer and consent dialog.
+      if (!sidePanelPresence.isVisibleInWindow(sender.tab.windowId)) {
+        openSidePanelSynchronously(sender.tab).then(deliver, () => sendResponse({ ok: false }));
+        return true;
+      }
+    } else {
+      openSidePanelSynchronously(sender.tab);
     }
-    sendResponse({ ok: true });
+    deliver();
     return false;
   }
   if (msg.type === 'WB_OVERLAY_CREATE_SHARE') {
