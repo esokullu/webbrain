@@ -63,16 +63,17 @@ type App struct {
 	compassMu   sync.Mutex
 	compassGUID string
 
-	mu        sync.Mutex
-	creds     []core.Credential
-	credsErr  string
-	quotas    map[string]quota.State
-	compass   compass.State
-	models    []string
-	logins    map[string]*login
-	notice    string
-	quotaBusy bool
-	hermes    hermesState
+	mu          sync.Mutex
+	creds       []core.Credential
+	credsErr    string
+	quotas      map[string]quota.State
+	compass     compass.State
+	models      []string
+	logins      map[string]*login
+	notice      string
+	quotaBusy   bool
+	hermes      hermesState
+	cloudAgents cloudAgentState
 
 	subsMu sync.Mutex
 	subs   map[chan struct{}]struct{}
@@ -122,6 +123,7 @@ func New(version string, store *settings.Store) *App {
 		internalKey: "wbc-local-" + settings.RandomSecret(),
 	}
 	a.ctx, a.cancel = context.WithCancel(context.Background())
+	a.cloudAgents = newCloudAgentState(store.Get())
 	a.upd.kick = make(chan struct{}, 1)
 	a.exe = osutil.Executable()
 	a.exec = update.Exec
@@ -460,6 +462,7 @@ func (a *App) refreshAccounts() {
 		a.models = models
 	}
 	a.mu.Unlock()
+	a.syncCloudAgents(false)
 	a.changed()
 }
 

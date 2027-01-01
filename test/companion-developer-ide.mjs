@@ -34,11 +34,19 @@ async function settings(t, language = 'en', available = true) {
           Object.assign(snapshot.developer_ide, patch);
           this.dispatchEvent(new MessageEvent('state', { data: JSON.stringify(snapshot) }));
         };
+        window.patchAgents = agents => {
+          snapshot.agents = agents;
+          this.dispatchEvent(new MessageEvent('state', { data: JSON.stringify(snapshot) }));
+        };
       }
     };
     window.fetch = async (path, { method, headers, body }) => {
       if (headers['X-Companion-Key'] !== 'fixture') throw Error('missing panel key');
       if (path === '/companion/api/state' && method === 'GET') return Response.json(snapshot);
+      if (method === 'POST' && path.startsWith('/companion/api/agents/')) {
+        posts.push([path.split('/').at(-1), body ? JSON.parse(body) : null]);
+        return Response.json({ ok: true });
+      }
       if (method !== 'POST' || body !== undefined || !path.startsWith('/companion/api/developer-ide/')) throw Error('unexpected request');
       posts.push(path.split('/').at(-1));
       if (window.failure) return Response.json({ error: failure }, { status: 409 });
@@ -125,4 +133,43 @@ test('Companion hides the Developer IDE controls when unavailable', async t => {
   const { region, posts } = await settings(t, 'en', false);
   assert.equal(await region.count(), 0);
   assert.deepEqual(await posts(), []);
+});
+
+test('Agents keeps local Pi Web and Hermes separate from identically named Cloud agents', async t => {
+  const { page, update, posts } = await settings(t, 'tr');
+  await page.keyboard.press('Escape');
+  await update({ enabled: true, phase: 'ready' });
+  const writer = { kind: 'hermes', id: 'writer', name: 'Yazar', running: true };
+  const local = { can_link: true, webapp: true, local: [writer] };
+  const patch = view => page.evaluate(v => patchAgents(v), view);
+  const agents = page.getByRole('region', { name: 'Ajanlar' });
+  const button = name => agents.getByRole('button', { name });
+  await patch(local);
+  await button(/WebBrain Cloud’u bağla/).click();
+  const id = 'bs_0123456789abcdef01234567';
+  const connected = { ...local, linked: true, email: 'ada@example.test', desktops: [
+    { id, name: 'Stüdyo', status: 'ready', agents: [
+      { ...writer, running: false }, { kind: 'pi', id: 'default', name: 'Pi Web', running: null },
+    ] },
+  ] };
+  await patch(connected);
+  assert.equal(await agents.getByText('Yazar', { exact: true }).count(), 2);
+  assert.equal(await agents.getByText('Pi Web', { exact: true }).count(), 2);
+  await button(/Yazar.*Bu bilgisayar/).click();
+  await button(/Yazar.*WebBrain Cloud.*Stüdyo/).click();
+  await button(/Pi Web.*Bu bilgisayar/).click();
+  await button(/Yenile/).click();
+  await patch({ ...connected, local: [], desktops: [
+    { ...connected.desktops[0], status: 'paused', name: '<img src=x>' },
+  ] });
+  assert.equal(await agents.locator('img').count(), 0);
+  assert.equal(await agents.getByText(/Duraklatıldı/).count(), 2);
+  await button(/Bağlantıyı kes/).click();
+  await patch(local);
+  assert.equal(await agents.getByText('Yazar', { exact: true }).count(), 1);
+  assert.equal(await agents.getByText('ada@example.test').count(), 0);
+  assert.deepEqual(await posts(), [
+    ['connect', null], ['open', { local: 'writer' }], ['open', { desktop: id }], 'open',
+    ['refresh', null], ['disconnect', null],
+  ]);
 });

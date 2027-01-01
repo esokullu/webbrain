@@ -22,6 +22,7 @@ var catalog = map[string]map[string]string{
 		"tray_bot_check":      "Checking profiles…",
 
 		"hermes_agents":  "Hermes agents",
+		"agent_unknown":  "Status unknown",
 		"hermes_default": "Default",
 		"hermes_online":  "Gateway running",
 		"hermes_offline": "Gateway stopped",
@@ -110,6 +111,7 @@ var catalog = map[string]map[string]string{
 		"tray_bot_check":      "Profiller kontrol ediliyor…",
 
 		"hermes_agents":  "Hermes botları",
+		"agent_unknown":  "Durum bilinmiyor",
 		"hermes_default": "Varsayılan",
 		"hermes_online":  "Gateway açık",
 		"hermes_offline": "Gateway kapalı",

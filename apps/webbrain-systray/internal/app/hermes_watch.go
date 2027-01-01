@@ -9,7 +9,7 @@ import (
 	"github.com/fsnotify/fsnotify"
 )
 
-// WatchHermes runs only in the interactive Linux tray. Watch the parent as
+// WatchHermes runs only in the desktop app. Watch the parent as
 // well: a first profile can create both .hermes and profiles at once.
 func (a *App) WatchHermes() {
 	home, err := os.UserHomeDir()
