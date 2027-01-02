@@ -225,6 +225,12 @@ h2 {
 }
 .item:hover { background: var(--hover); }
 .item.sub-item { grid-template-columns: 30px minmax(0, 1fr) 112px 42px; }
+.item.agent-item { grid-template-columns: 30px minmax(0, 1fr) auto; }
+.agent-item .txt .sub, .agent-link .sub { display: block; }
+.agent-item > .sub { overflow: visible; }
+.agent-item:disabled { cursor: default; opacity: 1; background: transparent; }
+.agent-link { display: flex; gap: 8px; align-items: center; justify-content: space-between; margin-top: 9px; }
+.agent-link button { flex: none; }
 .badge {
   width: 30px; height: 30px; border-radius: 9px;
   display: grid; place-items: center; flex: none;

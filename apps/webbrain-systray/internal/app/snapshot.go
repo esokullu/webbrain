@@ -39,8 +39,9 @@ type Snapshot struct {
 	Network     bool     `json:"network"`
 	NetworkURLs []string `json:"network_urls,omitempty"`
 	// Only the private Companion panel needs to know if the install guide applies.
-	GNOMETray         bool `json:"gnome_tray,omitempty"`
-	ShowHermesInstall bool `json:"show_hermes_install,omitempty"`
+	GNOMETray         bool       `json:"gnome_tray,omitempty"`
+	ShowHermesInstall bool       `json:"show_hermes_install,omitempty"`
+	Agents            *agentView `json:"agents,omitempty"`
 	// TrayHidden: macOS reports the menu bar icon as not visible (a full
 	// menu bar hides it behind the notch).
 	TrayHidden bool `json:"tray_hidden"`
@@ -137,6 +138,9 @@ func (a *App) Snapshot() Snapshot {
 	snap.Notice = a.notice
 	snap.QuotaBusy = a.quotaBusy
 	snap.ShowHermesInstall = a.hermes.offerInstall()
+	if !a.Headless && !demoMode() {
+		snap.Agents = a.agentsLocked()
+	}
 	for _, l := range a.logins {
 		snap.Logins = append(snap.Logins, *l)
 	}

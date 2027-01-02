@@ -335,9 +335,7 @@ func main() {
 		Tooltip: tooltip,
 		Menu:    menu,
 		OnReady: func() {
-			if runtime.GOOS == "linux" {
-				go a.WatchHermes()
-			}
+			go a.WatchHermes()
 			// Opening the app by hand shows the panel (the icon can be hidden in a
 			// full menu bar or the Windows overflow area); starting at login
 			// (--background) stays quiet.

@@ -10,7 +10,7 @@ import (
 	"github.com/esokullu/webbrain-systray/internal/tray"
 )
 
-// Guarded by App.mu. Only the availability of the install guide reaches the panel.
+// Guarded by App.mu. Keep CLI paths and command output out of the panel.
 type hermesState struct {
 	cli        hermes.Installation
 	checked    time.Time
@@ -46,16 +46,12 @@ func (a *App) refreshHermes() {
 	go func() {
 		cli, err := prior.Refresh(a.ctx)
 		a.mu.Lock()
-		offered := h.offerInstall()
 		changed := h.checked.IsZero() || h.failed != (err != nil) || h.cli.Path != cli.Path ||
 			h.cli.Webapp != cli.Webapp || !slices.Equal(h.cli.Agents, cli.Agents)
 		h.cli, h.failed, h.refreshing, h.checked = cli, err != nil, false, time.Now()
 		again := h.pending
-		panelChanged := offered != h.offerInstall()
 		a.mu.Unlock()
-		if panelChanged && a.ctx.Err() == nil {
-			a.changed()
-		} else if changed {
+		if changed {
 			a.hermesChanged()
 		}
 		if again && a.ctx.Err() == nil {
@@ -65,8 +61,8 @@ func (a *App) refreshHermes() {
 }
 
 func (a *App) hermesChanged() {
-	if a.ctx.Err() == nil && a.OnChange != nil {
-		a.OnChange()
+	if a.ctx.Err() == nil {
+		a.changed()
 	}
 }
 

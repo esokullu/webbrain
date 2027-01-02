@@ -91,6 +91,26 @@ Confirm the download in GNOME. Minimal distributions may need the `unzip`
 package. If extensions are restricted, you can still open the panel by
 running `webbrain-companion` again. KDE Plasma needs no GNOME extension.
 
+### Local and Cloud agents
+
+The desktop panel groups local Hermes profiles and enabled Pi Web with your
+Murshid OS agents under **Agents**. Local agents work without a Cloud account.
+To add Cloud agents, sign in to a subscription that reports your email, then
+choose **Connect WebBrain Cloud** and approve the connection in your browser.
+This requires access to the Murshid OS pilot on webbrain.cloud.
+
+Companion checks the verified Cloud email against active subscription emails
+on this device. It never uploads your local accounts. The directory grant is
+read-only and is separate from your model providers and billing. Companion
+saves its rotating refresh token in your user settings. **Disconnect** removes
+the link and requests revocation. Signing out of the matching subscription
+hides Cloud agents. A mismatch or service outage leaves local agents available.
+
+The Cloud list refreshes with the account check, about every 30 seconds.
+Choosing a Cloud agent opens its desktop in the Cloud dashboard. You decide
+when to connect or resume. Paused desktops and desktops without a recent
+report show only their bundled Pi Web and Hermes apps.
+
 ### Local Hermes agents
 
 If Hermes is missing, the tray hides the entire section. Open **Settings →

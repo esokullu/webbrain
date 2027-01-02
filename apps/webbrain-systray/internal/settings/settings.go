@@ -84,6 +84,8 @@ type Settings struct {
 	VoiceModel          string   `json:"voice_model"`
 	VoiceVisionModel    string   `json:"voice_vision_model"`
 	PanelToken          string   `json:"panel_token"`
+	CloudAgentEmail     string   `json:"cloud_agent_email,omitempty"`
+	CloudAgentRefresh   string   `json:"cloud_agent_refresh,omitempty"`
 	Autostart           bool     `json:"autostart"`
 	QuotaRefreshMinutes int      `json:"quota_refresh_minutes"`
 	Language            string   `json:"language,omitempty"`

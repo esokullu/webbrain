@@ -258,6 +258,35 @@ func developerItems(s Snapshot, act MenuActions, action func(string) error) []tr
 	return items
 }
 
+// Keep the desktop in each title so matching local and remote profile names
+// remain unambiguous, even on hosts that do not display tooltips.
+func (a *App) cloudTrayItems(s Snapshot) []tray.Item {
+	if s.Agents == nil {
+		return nil
+	}
+	var rows []tray.Item
+	for _, d := range s.Agents.Desktops {
+		for _, agent := range d.Agents {
+			title := agent.Name + "   ·   " + d.Name
+			switch {
+			case d.Status == "paused":
+				title += "   ·   " + i18n.T("paused")
+			case agent.Running == nil:
+				title += "   ·   " + i18n.T("agent_unknown")
+			case *agent.Running:
+				title += "   ·   " + i18n.T("running")
+			default:
+				title += "   ·   " + i18n.T("stopped")
+			}
+			rows = append(rows, tray.Item{Title: title, OnClick: func() { a.openAgent("", d.ID) }})
+		}
+	}
+	if len(rows) == 0 {
+		return nil
+	}
+	return []tray.Item{{Title: fmt.Sprintf("WebBrain Cloud (%d)", len(rows)), Children: rows}}
+}
+
 // Menu renders the tray menu from the current panel state.
 func (a *App) Menu(act MenuActions) []tray.Item {
 	s := a.Snapshot()
@@ -273,6 +302,13 @@ func (a *App) Menu(act MenuActions) []tray.Item {
 		items = append(items, tray.Item{Title: i18n.T("add"), OnClick: func() { act.OpenPanel("add") }})
 	}
 	items = append(items, compassItem(act, s))
+	if s.Agents != nil && len(s.Agents.Local) > 0 {
+		a.mu.Lock()
+		h := a.hermes
+		a.mu.Unlock()
+		items = append(items, tray.Item{Title: i18n.T("hermes_agents"), Children: agentRows(h, a.openHermes)})
+	}
+	items = append(items, a.cloudTrayItems(s)...)
 	items = append(items, developerItems(s, act, a.IDE.Action)...)
 	items = append(items, tray.Item{Separator: true})
 	items = append(items, a.updateItems(s)...)

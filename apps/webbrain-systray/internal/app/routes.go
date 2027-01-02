@@ -179,6 +179,9 @@ func (a *App) routes(e *gin.Engine) {
 	})
 
 	api := e.Group("/companion/api", a.guardPanel)
+	if !a.Headless {
+		a.agentRoutes(api)
+	}
 	a.speechRoutes(e, api)
 	a.voiceRoutes(e, api)
 	if runtime.GOOS == "linux" && !a.Headless {

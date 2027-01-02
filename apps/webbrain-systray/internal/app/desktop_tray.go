@@ -54,6 +54,7 @@ func (a *App) LinuxMenu(act MenuActions) []tray.Item {
 		}
 		items = append(items, tray.Item{Title: title, Children: rows})
 	}
+	items = append(items, a.cloudTrayItems(s)...)
 	ide := developerItems(s, act, a.IDE.Action)
 	for i := range ide {
 		ide[i].Title = strings.Replace(ide[i].Title, "Developer IDE", "Pi Web", 1)

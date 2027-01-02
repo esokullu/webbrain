@@ -309,6 +309,22 @@
       agentBusy: "Creating agent…",
       agentFailed: "Couldn’t create this agent. Check the name and your Hermes installation.",
       agentCreated: "Agent created. The tray menu will update automatically.",
+      agents: "Agents",
+      agentHere: "This computer",
+      agentConnect: "Connect WebBrain Cloud",
+      agentDisconnect: "Disconnect",
+      agentConnecting: "Approve access in your browser to see your Murshid OS agents.",
+      agentHintCloud: "Use the same email as a signed-in subscription to see your Murshid OS agents.",
+      agentMismatch: "Sign in to a subscription with the same email as your WebBrain Cloud account.",
+      agentDenied: "Cloud access was denied or expired. Check your account and Murshid OS pilot access.",
+      agentOffline: "Couldn’t load Cloud agents. Try refreshing.",
+      agentSaveFailed: "Couldn’t save the Cloud connection on this computer.",
+      agentEmpty: "No ready or paused Murshid OS desktops on this account.",
+      agentUnknown: "Status unknown",
+      agentOpenCloud: "View desktop on WebBrain Cloud",
+      agentOpening: "Opening…",
+      agentOpenFailed: "Couldn’t open Hermes. Check your installation.",
+      agentLocalFailed: "Couldn’t list local Hermes profiles.",
       ideLinux: "Open Pi Web from the tray menu. Turning it off keeps Pi Web installed and preserves its profile and sessions.",
       trayHidden: "macOS is hiding the WebBrain Companion icon because the menu bar is full. You can always come back here by opening WebBrain Companion again. To make room, hide menu bar icons you don't use in System Settings, Menu Bar.",
       translocated: "WebBrain Companion is running from a temporary copy that macOS made because the app wasn't moved to Applications. Quit it, move it to your Applications folder and open it from there; starting at login needs that.",
@@ -633,6 +649,22 @@
       agentBusy: "Bot oluşturuluyor…",
       agentFailed: "Bot oluşturulamadı. Adı ve Hermes kurulumunu kontrol et.",
       agentCreated: "Bot oluşturuldu. Tepsi menüsü kendiliğinden güncellenecek.",
+      agents: "Ajanlar",
+      agentHere: "Bu bilgisayar",
+      agentConnect: "WebBrain Cloud’u bağla",
+      agentDisconnect: "Bağlantıyı kes",
+      agentConnecting: "Murshid OS ajanlarını görmek için tarayıcıda erişimi onaylayın.",
+      agentHintCloud: "Murshid OS ajanlarını görmek için oturum açtığınız abonelikle aynı e-postayı kullanın.",
+      agentMismatch: "WebBrain Cloud hesabınızla aynı e-postaya sahip bir abonelikte oturum açın.",
+      agentDenied: "Cloud izni verilmedi veya süresi doldu. Hesabınızı ve Murshid OS pilot erişiminizi kontrol edin.",
+      agentOffline: "Cloud ajanları yüklenemedi. Yenilemeyi deneyin.",
+      agentSaveFailed: "Cloud bağlantısı bu bilgisayara kaydedilemedi.",
+      agentEmpty: "Bu hesapta hazır veya duraklatılmış Murshid OS masaüstü yok.",
+      agentUnknown: "Durum bilinmiyor",
+      agentOpenCloud: "Masaüstünü WebBrain Cloud’da göster",
+      agentOpening: "Açılıyor…",
+      agentOpenFailed: "Hermes açılamadı. Kurulumu kontrol edin.",
+      agentLocalFailed: "Yerel Hermes profilleri listelenemedi.",
       ideLinux: "Pi Web’i sistem tepsisi menüsünden açabilirsin. Kapattığında Pi Web kurulu kalır, profili ve oturumları korunur.",
       trayHidden: "Menü çubuğu dolu olduğu için macOS, WebBrain Companion simgesini gizliyor. Bu panele her zaman WebBrain Companion'ı yeniden açarak dönebilirsin. Yer açmak için kullanmadığın simgeleri Sistem Ayarları, Menü Çubuğu bölümünden gizle.",
       translocated: "WebBrain Companion, Uygulamalar klasörüne taşınmadığı için macOS'un oluşturduğu geçici bir kopyadan çalışıyor. Uygulamadan çık, Uygulamalar klasörüne taşı ve oradan aç; oturum açılınca başlatma için bu gerekli.",
@@ -1096,6 +1128,56 @@
     </section>`;
   }
 
+  function agentsSection() {
+    const view = state.agents;
+    if (!view) return "";
+    const rows = [];
+    function row(agent, desktop, action, disabled, status) {
+      const pi = agent.kind === "pi";
+      const name = !pi && agent.name === "default" ? "Hermes" : agent.name;
+      const where = desktop ? "WebBrain Cloud · " + desktop.name : t("agentHere");
+      const whereLabel = !desktop && !pi && name !== "Hermes" ? "Hermes · " + where : where;
+      const paused = desktop?.status === "paused";
+      const label = status || t(paused ? "paused" : agent.running == null ? "agentUnknown" : agent.running ? "running" : "stopped");
+      const title = desktop ? t("agentOpenCloud") + " · " + desktop.name : name;
+      rows.push(`<li><button class="item agent-item" data-act="${action}" data-id="${esc(desktop?.id || agent.id)}"
+          title="${esc(title)}" ${disabled ? "disabled" : ""}>
+        <span class="badge" style="--h:${pi ? 204 : 268}" aria-hidden="true">${pi ? "Pi" : "H"}</span>
+        <span class="txt"><span class="name">${esc(name)}</span><span class="sub">${esc(whereLabel)}</span></span>
+        <span class="sub"><span class="dot ${!paused && agent.running ? "on" : ""}"></span>${label}${desktop ? " ↗" : ""}</span>
+      </button></li>`);
+    }
+    const ide = state.developer_ide;
+    if (ide?.enabled && ide.available) {
+      const phase = { ready: "ready", starting: "ideStarting", installing: "phase_installing", stopping: "stopping" }[ide.phase];
+      row({ name: "Pi Web", kind: "pi", id: "pi", running: ide.phase === "running" }, null, "ide-open",
+        ui.ideBusy || !["ready", "running"].includes(ide.phase), phase && t(phase));
+    }
+    for (const agent of view.local || []) {
+      row(agent, null, "agent-local", !view.webapp || view.opening, view.opening === agent.id && t("agentOpening"));
+    }
+    for (const desktop of view.desktops || []) {
+      for (const agent of desktop.agents) row(agent, desktop, "agent-cloud");
+    }
+    const connecting = view.status === "connecting";
+    const note = { connecting: "agentConnecting", mismatch: "agentMismatch", denied: "agentDenied",
+      offline: "agentOffline", save_failed: "agentSaveFailed" }[view.status] ||
+      (view.linked ? (!view.desktops?.length && "agentEmpty") : view.can_link && "agentHintCloud");
+    if (!rows.length && !note && !view.local_failed && !view.linked) return "";
+    const action = view.linked || connecting ? "disconnect" : "connect";
+    const text = connecting ? "cancel" : view.linked ? "agentDisconnect" : "agentConnect";
+    return `<section aria-labelledby="h-agents">
+      <div class="sec-head"><h2 id="h-agents">${t("agents")}</h2>
+        ${rows.length || view.linked || view.local_failed ? `<button class="btn small" data-act="agents-refresh">${t("refreshUsage")}</button>` : ""}</div>
+      ${rows.length ? `<ul class="rows">${rows.join("")}</ul>` : ""}
+      ${view.local_failed || view.open_failed ? `<p class="sheet-note warn">${t(view.local_failed ? "agentLocalFailed" : "agentOpenFailed")}</p>` : ""}
+      ${note ? `<p class="sheet-note" role="status">${t(note)}</p>` : ""}
+      ${view.can_link || view.linked || connecting ? `<div class="agent-link">
+        ${view.email ? `<span class="sub" title="${esc(view.email)}">${esc(view.email)}</span>` : ""}
+        <button class="btn small" data-act="agents-${action}">${t(text)}</button></div>` : ""}
+    </section>`;
+  }
+
   function progressOf(p, busy) {
     if (busy || !p || !p.total) return { busy: true };
     return { pct: (p.done / p.total) * 100 };
@@ -1507,7 +1589,7 @@
     if (!state) return;
     lang = state.language === "tr" ? "tr" : "en";
     document.documentElement.lang = lang;
-    swap($app, header() + banners() + addressCard() + subsSection() + modelsSection() + footer());
+    swap($app, header() + banners() + addressCard() + subsSection() + agentsSection() + modelsSection() + footer());
     if (firstPaint) {
       firstPaint = false;
       requestAnimationFrame(() => requestAnimationFrame(() => {
@@ -2014,6 +2096,10 @@
         setTimeout(() => { ui.compassBusy = false; reRender(); }, 15000);
         break;
       case "settings": openSheet({ view: "settings" }, "btn-settings"); break;
+      case "agents-connect": case "agents-disconnect": case "agents-refresh":
+        run(api("POST", "/agents/" + act.slice(7))); break;
+      case "agent-cloud": run(api("POST", "/agents/open", { desktop: el.dataset.id })); break;
+      case "agent-local": run(api("POST", "/agents/open", { local: el.dataset.id })); break;
       case "ide-enable": case "ide-disable": case "ide-open": case "ide-stop":
         await changeIDE(act.slice(4)); break;
       case "pick": startLogin(el.dataset.id); break;
